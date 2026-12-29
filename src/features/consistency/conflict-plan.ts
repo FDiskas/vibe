@@ -1,15 +1,14 @@
 import type { Conflict } from "@/db/rows";
 import type { ConflictId } from "@/db/schema";
+import {
+  conflictIdentity,
+  isSettled,
+  withoutSettled,
+  type FoundConflict,
+} from "./conflict-identity";
 import { parseSource } from "./consistency-context";
 
-export interface FoundConflict {
-  readonly statementA: string;
-  readonly statementB: string;
-  readonly sourceA: string;
-  readonly sourceB: string;
-}
-
-type StoredConflict = Pick<Conflict, "id" | "status" | keyof FoundConflict>;
+type StoredConflict = Pick<Conflict, "id" | "status"> & FoundConflict;
 
 export interface ConflictPlan {
   readonly added: FoundConflict[];
@@ -24,15 +23,6 @@ export function reviewReason({ sourceA, sourceB }: FoundConflict) {
   return null;
 }
 
-function pairKey(conflict: FoundConflict) {
-  const { sourceA, sourceB, statementA, statementB } = conflict;
-  // Several independent contradictions can occur within one description.
-  const sides = reviewReason(conflict)
-    ? [JSON.stringify([sourceA, statementA]), JSON.stringify([sourceB, statementB])]
-    : [sourceA, sourceB];
-  return sides.toSorted().join("|");
-}
-
 /** Keeps known conflicts, adds new ones, and drops open ones that the new check no longer finds. */
 export const planConflicts = (
   stored: ReadonlyArray<StoredConflict>,
@@ -42,19 +32,23 @@ export const planConflicts = (
   const incomplete = found.some(({ sourceA, sourceB }) =>
     [sourceA, sourceB].includes("unverified"),
   );
-  const knownPairs = new Set(stored.map(pairKey));
-  const foundPairs = new Set(found.map(pairKey));
-  const added = new Map<string, FoundConflict>();
-  for (const conflict of found) {
-    const key = pairKey(conflict);
-    if (!knownPairs.has(key) && !added.has(key)) added.set(key, conflict);
+  const open = stored.filter((conflict) => !isSettled(conflict));
+  const known = new Set(open.map(conflictIdentity));
+  const reported = withoutSettled(found, stored);
+  const reportedIdentities = new Set(reported.map(conflictIdentity));
+  const added: FoundConflict[] = [];
+  for (const conflict of reported) {
+    const identity = conflictIdentity(conflict);
+    if (known.has(identity)) continue;
+    known.add(identity);
+    added.push(conflict);
   }
   return {
-    added: [...added.values()],
+    added,
     solvedIds: incomplete
       ? []
-      : stored
-          .filter((conflict) => conflict.status === "open" && !foundPairs.has(pairKey(conflict)))
+      : open
+          .filter((conflict) => !reportedIdentities.has(conflictIdentity(conflict)))
           .map(({ id }) => id),
   };
 };

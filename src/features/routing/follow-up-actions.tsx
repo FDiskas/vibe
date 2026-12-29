@@ -11,7 +11,7 @@ import { nameModel } from "./describe-route";
 import { Generate } from "./generate";
 import { MissingModelNote } from "./missing-model-note";
 import { tierAbove } from "./policy";
-import { parseRoute, type Route } from "./route";
+import { isLocalRetryUsed, parseRoute, type Route } from "./route";
 import { useRouting } from "./use-routing";
 
 interface FollowUpActionsProps {
@@ -45,10 +45,12 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
   const escalate = async (route: Route): Promise<void> => {
     if (await confirmPaid(JOB_KIND_LABELS[kind].name, route)) await start(route);
   };
-  const missing = failed?.tier === "local" ? missingModel("local") : null;
+  const isLocal = failed?.tier === "local";
+  const canRetryLocally = isLocal && !isLocalRetryUsed(job, plan("local").models.local);
+  const missing = canRetryLocally ? missingModel("local") : null;
   return (
     <>
-      {failed?.tier === "local" ? (
+      {canRetryLocally && (
         <ActionButton
           type="button"
           variant="outline"
@@ -59,7 +61,8 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
           <RotateCcwIcon />
           Bandyti dar kartą lokaliai · {nameModel(plan("local"))}
         </ActionButton>
-      ) : (
+      )}
+      {!isLocal && (
         <Generate
           kind={kind}
           ideaId={ideaId}

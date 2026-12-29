@@ -1,6 +1,6 @@
 import { Disclosure } from "@/components/disclosure";
 import { CallCosts, Reasons } from "@/features/costs/cost-view";
-import { callsOf, totalOf } from "@/features/costs/ledger";
+import { callsOf, isFromCache, totalOf } from "@/features/costs/ledger";
 import { ScrollTextIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +63,11 @@ const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number 
     <li className="grid gap-2 py-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{JOB_KIND_LABELS[job.jobKind].name}</span>
+        {isFromCache(job) && (
+          <Badge variant="outline" className="ml-auto">
+            Iš talpyklos
+          </Badge>
+        )}
         <Badge variant={isJobProblem(view) ? "destructive" : "secondary"}>
           {job.note === SUPERSEDED_NOTE ? "Pakeista naujesniu" : STATE_LABELS[view.state]}
         </Badge>

@@ -1,4 +1,5 @@
 import type { JobLog, Question } from "@/db/rows";
+import { resolvedQuestions } from "@/features/ai/idea-context";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { parseRoute, tiers } from "@/features/routing/route";
 import { formatResponseTime } from "@/lib/format";
@@ -71,7 +72,7 @@ const CostRow = ({ name, cost }: { readonly name: string; readonly cost: string 
 );
 
 export const countDecisions = (questions: ReadonlyArray<Question>): number =>
-  questions.filter((q) => q.status === "resolved" && q.decisionMarkdown).length;
+  resolvedQuestions(questions).length;
 
 export const labelCostPerDecision = ({ unknown }: CostSum, decisions: number): string =>
   `Vienam priimtam sprendimui${unknown > 0 && decisions > 0 ? " · dalinė suma" : ""}`;

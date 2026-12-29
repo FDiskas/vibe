@@ -8,9 +8,19 @@ import { OutputLimitError } from "./output-limit";
 import { extractJson } from "./extract-json";
 import { withSchemaOnce } from "./schema-prompt";
 
+/** An answer without the parts that the app can prove wrong, and what these parts were. */
+export interface CleanAnswer<Value> {
+  readonly value: Value;
+  readonly dropped: readonly string[];
+}
+
 export interface AiTask<Schema extends z.ZodObject> {
   readonly sentences?: readonly string[];
   readonly check?: (result: z.infer<Schema>) => string | null;
+  /** Runs after the check. It drops a bad part, so a paid answer is not lost for it. */
+  readonly clean?: (result: z.infer<Schema>) => CleanAnswer<z.infer<Schema>>;
+  /** The part of the context that decides the answer. Two equal ones share a stored answer. */
+  readonly cacheContext?: string;
   readonly name: string;
   readonly instructions: string;
   readonly context: string;
@@ -94,6 +104,8 @@ interface Attempt extends FollowUp {
 interface Result {
   text: string;
   save?: () => Promise<void>;
+  /** Remembers that the answer was no use. */
+  reject?: (problem: string) => Promise<void>;
 }
 interface Failure {
   readonly error: unknown;
@@ -131,11 +143,12 @@ const checkAnswer = <S extends z.ZodObject>(
   task: AiTask<S>,
   text: string,
   { tier, withoutReasoning }: FollowUp,
-): { readonly value: z.infer<S> } | Failure => {
+): CleanAnswer<z.infer<S>> | Failure => {
   const validation = validate(task.schema, text);
   const problem = "problem" in validation ? validation.problem : task.check?.(validation.value);
-  const isLow = isUnsure(text);
-  if ("value" in validation && !problem && !isLow) return validation;
+  const isLow = !problem && isUnsure(text);
+  if ("value" in validation && !problem && !isLow)
+    return task.clean?.(validation.value) ?? { value: validation.value, dropped: [] };
   const reason = isLow ? reasons.confidence : reasons.schema;
   const correction = `\nCheck your answer carefully. ${problem || "Resolve uncertainties using the provided facts."}`;
   return {
@@ -165,7 +178,7 @@ export async function runAiTask<S extends z.ZodObject>(
   let current = first;
   for (let mayRepeat = repeatsForFree; ; mayRepeat = false) {
     const attempt: Attempt = { ...current };
-    let result: { readonly value: z.infer<S> } | Failure;
+    let result: CleanAnswer<z.infer<S>> | Failure;
     let answer: Result | null = null;
     try {
       answer = await complete(attempt);
@@ -174,16 +187,23 @@ export async function runAiTask<S extends z.ZodObject>(
       result = describeCallFailure(error, current);
     }
     if ("value" in result) {
-      await attempt.finish?.({ status: "success", validation: "valid" });
+      const { dropped } = result;
+      await attempt.finish?.({
+        status: "success",
+        validation: "valid",
+        ...(dropped.length > 0 && { dropped }),
+      });
       await answer?.save?.();
       return result.value;
     }
     const { error, validation, next, canRepeat } = result;
     const repeats = mayRepeat && canRepeat && next !== null;
+    const message = error instanceof Error ? error.message : String(error);
+    await answer?.reject?.(message);
     await attempt.finish?.({
       status: repeats ? "repeated" : "failed",
       validation,
-      error: error instanceof Error ? error.message : String(error),
+      error: message,
       ...(next && { nextReason: next.reason }),
     });
     if (!repeats) {

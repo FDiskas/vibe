@@ -1,6 +1,8 @@
 import type { Question, GlossaryTerm } from "@/db/rows";
-import type { FoundConflict } from "./conflict-plan";
+import { resolvedQuestions } from "@/features/ai/idea-context";
+import type { FoundConflict } from "./conflict-identity";
 import { normalizeText } from "@/lib/text";
+import { questionSource } from "./consistency-context";
 
 /** Match exact, mutually exclusive assignments first. Semantic contradictions still need review. */
 export function explicitConflicts(
@@ -37,9 +39,8 @@ export function explicitConflicts(
     }
   }
   inspect("description", description);
-  for (const q of questions)
-    if (q.status === "resolved" && q.decisionMarkdown)
-      inspect("question:" + q.id, q.decisionMarkdown);
+  for (const q of resolvedQuestions(questions))
+    inspect(questionSource(q.id), q.decisionMarkdown ?? "");
   for (const term of glossary)
     inspect("glossary:" + term.id, term.term + ": " + term.definitionMarkdown);
   return found;

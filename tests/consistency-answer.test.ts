@@ -19,8 +19,13 @@ const context = buildConsistencyContext({
   questions: [buildQuestion({ decisionMarkdown: statementB })],
   glossary: [buildTerm()],
 });
-const task = consistencyTask(context, ["Q1"]);
+const task = consistencyTask(context, { changed: ["Q1"], reviewed: [] });
 const finding = { statementA, labelA: " [d] ", statementB, labelB: "[q1]" };
+
+const answerWith = (conflicts: Array<typeof finding>, affectedLabels: string[] = []) => ({
+  conflicts,
+  affectedLabels,
+});
 
 describe("consistency citations", () => {
   test("provider receives only source codes that occur in the current idea", () => {
@@ -65,6 +70,30 @@ describe("consistency citations", () => {
     const plan = planConflicts([buildConflict({ sourceB: "glossary:term-1" })], found);
     expect(plan.solvedIds).toEqual([]);
     expect(plan.added).toHaveLength(3);
+  });
+
+  test("a self-conflict and stray labels are left out, and the rest of the answer stays", () => {
+    const self = { ...finding, statementB: `${statementA} ` };
+    expect(task.check(answerWith([self]))).toContain("same text");
+    expect(task.check(answerWith([self, finding]))).toBeNull();
+    expect(task.check(answerWith([]))).toBeNull();
+    const { value, dropped } = task.clean(answerWith([self, finding], ["[q1]", "Q7", "G1"]));
+    expect(value).toEqual(answerWith([finding], ["[q1]"]));
+    expect(dropped).toEqual([
+      `self-conflict:  [d]  / [q1]: ${statementA}`,
+      "stray label: Q7",
+      "stray label: G1",
+    ]);
+  });
+
+  test("signs inside a quote keep two statements apart", () => {
+    const below = { ...finding, statementA: "Kaina < 5", statementB: "Kaina > 5" };
+    expect(task.check(answerWith([below]))).toBeNull();
+  });
+
+  test("the hints stay out of the text that decides about a stored answer", () => {
+    expect(task.context).not.toBe(context.text);
+    expect(task.cacheContext).toBe(context.text);
   });
 
   test("an exact quote can recover a wrong or repeated code, ambiguous matches cannot", () => {

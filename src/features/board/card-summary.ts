@@ -1,6 +1,7 @@
 import { costOfJobs, formatCost } from "@/features/costs/ledger";
 import type { Attachment, Conflict, JobLog, Question, VerificationItem } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
+import { openConflicts as openConflictsOf } from "@/features/consistency/open-conflicts";
 import { countStoppedAutomaticJobs, isJobUnfinished } from "@/features/jobs/job-view";
 
 export interface CardSummary {
@@ -40,7 +41,7 @@ export const summarizeCards = ({
   jobs,
 }: BoardRows): ((ideaId: string) => CardSummary) => {
   const openQuestions = countByIdea(questions.filter(({ status }) => status === "open"));
-  const openConflicts = countByIdea(conflicts.filter(({ status }) => status === "open"));
+  const openConflicts = countByIdea(openConflictsOf(conflicts, questions));
   const waitingItems = countByIdea(items.filter(({ status }) => status === "waiting"));
   const all = Map.groupBy(jobs, (j) => j.ideaId);
   const unfinishedJobs = Map.groupBy(jobs.filter(isJobUnfinished), ({ ideaId }) => ideaId);

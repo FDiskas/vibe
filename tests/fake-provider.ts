@@ -4,7 +4,7 @@ export interface Post {
   readonly body: Record<string, unknown>;
 }
 
-const createMemoryCaches = () => {
+export const createMemoryCaches = () => {
   const files = new Map<string, Response>();
   const cache = {
     match: async (key: string) => files.get(key)?.clone(),

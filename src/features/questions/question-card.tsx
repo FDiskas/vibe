@@ -20,6 +20,8 @@ import { CommentThread } from "@/features/comments/comment-thread";
 import { JobSignal } from "@/features/jobs/job-signal";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
+import { isMetaQuestion } from "./meta-question";
+import { MetaQuestionNote } from "./meta-question-note";
 import { ManualDecision, SuggestedDecision, useCancelQuestion } from "./decision-panel";
 import { reopenQuestion, setNeedsReview } from "./question-store";
 
@@ -108,12 +110,13 @@ const QuestionActions = ({ question }: Pick<QuestionThreadProps, "question">) =>
           Peržiūrėjau
         </Button>
       ) : null}
-      {question.status === "open" ? (
+      {question.status === "open" && !isMetaQuestion(question) && (
         <Button variant="ghost" className="text-muted-foreground" onClick={cancel}>
           <BanIcon />
           Atšaukti klausimą
         </Button>
-      ) : (
+      )}
+      {question.status !== "open" && (
         <Button
           variant="ghost"
           className="text-muted-foreground"
@@ -148,6 +151,7 @@ interface QuestionCardProps extends QuestionThreadProps {
 export const QuestionCard = ({ isExpanded, onExpandedChange, ...thread }: QuestionCardProps) => {
   const { question, jobs } = thread;
   const StatusIcon = STATUS_ICONS[question.status];
+  const isMeta = isMetaQuestion(question);
   return (
     <Collapsible
       open={isExpanded}
@@ -165,10 +169,12 @@ export const QuestionCard = ({ isExpanded, onExpandedChange, ...thread }: Questi
             className={question.status === "resolved" ? "text-primary" : "text-muted-foreground"}
           />
           <span className="min-w-0 flex-1 break-words">{question.title}</span>
+          {isMeta && <Badge variant="outline">Meta</Badge>}
           {!isExpanded && <QuestionMarks question={question} jobs={jobs} />}
           <ChevronDownIcon className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
         </Button>
       </CollapsibleTrigger>
+      {isMeta && question.status !== "cancelled" && <MetaQuestionNote question={question} />}
       <CollapsibleContent className="grid min-w-0 gap-4 px-4 pt-1 pb-4">
         {question.bodyMarkdown && <MarkdownView markdown={question.bodyMarkdown} />}
         {question.status === "resolved" && question.decisionMarkdown && (

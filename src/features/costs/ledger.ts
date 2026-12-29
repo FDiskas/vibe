@@ -55,6 +55,12 @@ export const callsOf = (job: CostJob): Call[] => {
   });
 };
 
+/** True when an earlier result answered the job, so no model ran. */
+export const isFromCache = (job: CostJob): boolean => {
+  const calls = callsOf(job);
+  return calls.length > 0 && calls.every(({ hit }) => hit === true);
+};
+
 /** One line of the ledger. A finished job without saved calls stays visible as an unknown price. */
 export type CostEntry = Pick<Call, "provider" | "at" | "cost">;
 
