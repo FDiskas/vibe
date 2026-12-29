@@ -14,7 +14,7 @@ updated: 2026-12-29
 - API keys and OAuth tokens sync through Evolu. They stay out of logs, exports and backups.
 - Another browser can join by scanning a short QR code.
 - Workers must update by themselves on every deployment.
-- Deployment is Dokploy with a custom Evolu relay.
+- Deployment is Dokploy. See [[infrastructure]].
 - The app is public, for many unknown users. The server does as little as possible: files and pairing codes only.
 
 ### Why
@@ -24,4 +24,4 @@ The owner asked for each point after the spec was written. The spec still says t
 - Do not move credentials out of Evolu because of acceptance criterion 4 in the spec.
 - A new table must be safe for backup. Only `credential` is excluded.
 
-Related: [[ai-access]], [[evolu-gotchas]]
+Related: [[infrastructure]], [[ai-access]], [[evolu-gotchas]]

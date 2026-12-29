@@ -1,27 +1,30 @@
-# Local or single-server start: docker compose up --build
+# Production deployment with Dokploy. Add a domain in Dokploy for the service `app`, port 3000.
+# EVOLU_RELAY_URL can be the relay of another project, because a relay keeps every account apart.
 services:
   app:
     build: .
-    ports:
-      - "${APP_PORT:-3000}:3000"
+    init: true
+    restart: unless-stopped
+    expose:
+      - "3000"
     environment:
-      EVOLU_RELAY_URL: ${EVOLU_RELAY_URL:-ws://localhost:4000}
+      EVOLU_RELAY_URL: ${EVOLU_RELAY_URL:?Set EVOLU_RELAY_URL to the public wss URL of the relay}
     logging:
       driver: local
-    restart: unless-stopped
 
+  # Starts only with COMPOSE_PROFILES=relay. It then needs its own domain, port 4000.
   evolu-relay:
-    # The image has its own health check on /health.
-    image: docker.io/evoluhq/relay:4.3.7
-    ports:
-      - "${RELAY_PORT:-4000}:4000"
+    profiles: ["relay"]
+    image: docker.io/evoluhq/relay:4
+    restart: unless-stopped
+    expose:
+      - "4000"
     environment:
       EVOLU_RELAY_MAX_OWNER_BYTES: ${EVOLU_RELAY_MAX_OWNER_BYTES:-1GiB}
     volumes:
       - evolu-relay-data:/app/data
     logging:
       driver: local
-    restart: unless-stopped
 
 volumes:
   evolu-relay-data:

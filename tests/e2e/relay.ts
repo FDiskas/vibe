@@ -2,7 +2,7 @@ import net from "node:net";
 import { $ } from "bun";
 import { waitUntilReady } from "./wait-until-ready";
 
-const RELAY_IMAGE = "docker.io/evoluhq/relay:4.3.7";
+const RELAY_IMAGE = "docker.io/evoluhq/relay:4";
 
 interface RelayOptions {
   readonly name: string;

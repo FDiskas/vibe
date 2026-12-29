@@ -9,17 +9,19 @@ A local-first board that turns a raw idea into a precise product description for
 
 ## Start
 
-You need [Bun](https://bun.com) 1.4.4 or newer.
+You need [Bun](https://bun.com) 1.4.4 or newer and Docker Desktop.
 
-```bash
-bun install
-cp .env.example .env   # then set the values
-bun run dev            # http://localhost:3000
-```
+1. `bun install`
+2. Copy `.env.example` to `.env`.
+3. `bun dev`, then open <http://localhost:3000>.
+
+`bun dev` starts the Evolu relay in Docker on port 4000, and then the server with hot reload. Ctrl+C stops both. If a relay already runs at `EVOLU_RELAY_URL`, for example from another project, `bun dev` uses it and does not stop it. Without Docker the app still works, but it does not sync.
+
+To run two projects at once, set another `PORT` in one of them.
 
 | Command | Result |
 | --- | --- |
-| `bun run dev` | Development server with hot reload |
+| `bun dev` | Development server with hot reload, and the relay |
 | `bun run build` | Production files in `dist/` |
 | `bun run start` | Production server; needs a build first |
 | `bun run test` | Unit tests |
@@ -28,26 +30,24 @@ bun run dev            # http://localhost:3000
 
 `.env.example` describes every environment variable.
 
-## Docker Compose
-
-```bash
-docker compose up --build
-```
-
-This starts the app on port 3000 and the relay on port 4000. If a port is taken, set `APP_PORT` or `RELAY_PORT` in `.env`. After a change of `RELAY_PORT`, change `EVOLU_RELAY_URL` too, because the browser uses that address.
-
-The `evolu-relay-data` volume holds the encrypted database of the relay. The app itself stores nothing on the server.
-
 ## Dokploy
 
-1. Create a **Compose** service from this repository. Set the compose path to `docker-compose.dokploy.yml`.
-2. In **Environment**, set `EVOLU_RELAY_URL=wss://relay.example.com`.
-3. In **Domains**, add one domain for `app` (port 3000) and one for `evolu-relay` (port 4000). Turn on HTTPS for both.
+1. Create a **Compose** service from this repository. It uses `docker-compose.yml`.
+2. In **Environment**, set `EVOLU_RELAY_URL` to the public address of the relay, for example `wss://relay.example.com`.
+3. In **Domains**, add a domain for `app` (port 3000) and turn on HTTPS.
 4. Deploy.
 
-Anyone who opens the address can make an account. Each account may keep up to `EVOLU_RELAY_MAX_OWNER_BYTES` on the relay (1 GiB by default), so choose a value that fits your disk.
+The app itself stores nothing on the server.
 
-If your relay already runs somewhere else, delete the `evolu-relay` service from the file and set `EVOLU_RELAY_URL` to the address of your relay.
+### Relay
+
+One relay can serve several projects, for example this one and [filmai](https://github.com/FDiskas/filmai). The relay stores each message under the id of its account, and that id comes from the random secret of the account. Accounts of two projects therefore never mix. Use a separate recovery phrase in each project: with the same phrase, both projects write to one account and share its storage limit.
+
+To run a separate relay instead, also set `COMPOSE_PROFILES=relay` and add a domain for `evolu-relay` (port 4000). The `evolu-relay-data` volume then holds its encrypted database.
+
+Anyone who opens the address can make an account. `EVOLU_RELAY_MAX_OWNER_BYTES` limits the storage of each account (1 GiB by default). For a shared relay, set it in the project that runs the relay. Without it, a relay has no limit.
+
+The Bun and relay images have the same tags as in filmai, so a server with both projects stores them once. Change a tag in both projects together.
 
 HTTPS is required outside `localhost`. The browser database, the service worker and the clipboard work only on a secure page, and a secure page can connect only to a `wss://` relay. Any other reverse proxy works too when it passes WebSocket connections to the relay.
 
@@ -92,7 +92,7 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 ## Backup
 
 - **Atsisiųsti kopiją** saves all tables and images in one JSON file, without keys and without deleted items. **Atkurti iš kopijos** shows a preview first. The same file can be imported again without making copies.
-- Back up the relay volume too if you want to keep the sync history. Without the relay, each device still has all of its data.
+- Back up the volume of the relay too if you want to keep the sync history. Without the relay, each device still has all of its data.
 
 ## Structure
 
@@ -106,6 +106,7 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 | `src/app` | Shell, routes, theme, update handling |
 | `src/components` | shadcn/ui parts and the Markdown editor and viewer |
 | `build` | Production build and the Evolu worker files |
+| `scripts` | Development start script |
 | `tests`, `tests/e2e` | Unit tests and browser tests |
 
 ### Data model
@@ -117,7 +118,7 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 - **AI jobs run in the service worker, outside the page.** They are stored as `jobLog` rows. A reload does not cancel a request and does not send it again: the page runs the job from its start, and the worker returns the running or stored answer. The worker keeps the answer on the device, without the key, until a page collects it.
 - **The browser limits background work.** After the last tab closes, the browser can stop the worker, usually within minutes. Such a job shows as interrupted and waits for the user, because a new request can cost money.
 - **Stopping a job** changes its `jobLog` row, so it works from any tab or device. "Sustabdyti DI darbus" in the header stops all jobs.
-- **`bun run dev` has no service worker.** There, requests run in the page, and a reload interrupts them.
+- **`bun dev` has no service worker.** There, requests run in the page, and a reload interrupts them.
 - **`@tanstack/ai` runs without `@tanstack/ai-react`.** The React hooks keep a chat in the memory of a component. Here an answer must be saved, synced and visible on another device, so Evolu already holds that state.
 - **The consistency check** receives the description, the questions with decisions and the glossary, never the discussions.
 - **The export** is built from data by code, not written by AI. "Sugeneruoti iš naujo" builds it again and runs the consistency check. An accepted correction from the analysis replaces only the description part, and it is dropped when the description or a decision changes.

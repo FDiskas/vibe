@@ -1,0 +1,13 @@
+# Used by `bun dev`. The relay has no Windows build, so it always runs in Docker.
+name: vibe-dev
+
+services:
+  evolu-relay:
+    image: docker.io/evoluhq/relay:4
+    ports:
+      - "${RELAY_PORT:-4000}:4000"
+    volumes:
+      - evolu-relay-data:/app/data
+
+volumes:
+  evolu-relay-data:

@@ -1,2 +1,3 @@
 - [stack-decisions](stack-decisions.md) — Bun only, cn package, secrets sync via Evolu, Dokploy; these win over the spec. tags: vite, tailwind, spec
 - [ai-access](ai-access.md) — AI runs in the browser (jobs in the service worker) with own keys; why no subscriptions and no AI on the server. tags: claude, background, chatgpt, openrouter, oauth, cors, tanstack
+- [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay
