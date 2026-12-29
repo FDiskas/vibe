@@ -10,6 +10,7 @@ import {
   createIdeaNamed,
   section,
   sectionNames,
+  openModelList,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
@@ -118,7 +119,7 @@ const auditIdea = async (page: Page, { url }: Stack): Promise<void> => {
   // The app first looks for the model in the browser, and says so.
   await missingNotes.first().waitFor();
   const missing = await missingNotes.count();
-  check("a disabled action says that its model is missing", missing > 0, `${missing} notes`);
+  check("an action says that its model is missing", missing > 0, `${missing} notes`);
   await section(page, "Klausimai");
   await addQuestionByHand(page, "Jei jūra audringa, ar jūreivis plaukia?");
   check(
@@ -169,7 +170,7 @@ const auditSettings = async (page: Page, { url }: Stack): Promise<void> => {
   }
   await page.goto(`${url}/settings/ai`);
   await auditMenu(page, "provider-list", () => page.locator("#provider").click());
-  await auditMenu(page, "model-list", () => button(page, "Modelis").click());
+  await auditMenu(page, "model-list", () => openModelList(page));
   await page.goto(`${url}/settings/data`);
   await button(page, "Rodyti frazę").click();
   await audit(page, "confirm-dialog");
@@ -177,7 +178,7 @@ const auditSettings = async (page: Page, { url }: Stack): Promise<void> => {
 
 const openConfiguredApp = async (stack: Stack, name: string): Promise<Page> => {
   const { context, page } = await newDevice(stack.browser, name);
-  await installFakeLocal(context, { isDownloaded: false });
+  await installFakeLocal(context, { downloaded: [] });
   await page.goto(stack.url);
   await button(page, "Pradėti be DI").click();
   await configureProvider(page, { url: stack.url, aiUrl: stack.ai.url, model: "fake-model" });

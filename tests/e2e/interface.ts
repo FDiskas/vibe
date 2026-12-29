@@ -108,6 +108,15 @@ const readBox = (page: Page, selector: string) =>
       return { top, bottom };
     });
 
+const checkOpeningFocus = async (page: Page): Promise<void> => {
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await page.waitForTimeout(ANIMATION_MS);
+  const isDialogFocused = await dialog.evaluate((element) => element === document.activeElement);
+  const tooltips = await page.getByRole("tooltip").count();
+  check("22 an opened idea has no active button", isDialogFocused && tooltips === 0, tooltips);
+};
+
 const lookAtNotices = async (page: Page): Promise<void> => {
   for (const status of ["Įgyvendinama", "Paruošta"]) {
     await button(page, /veiksmai/).click();
@@ -118,6 +127,7 @@ const lookAtNotices = async (page: Page): Promise<void> => {
   const notices = await page.locator("[data-sonner-toast]").count();
   check("12 a new notice replaces the old one", notices === 1, notices);
   await page.getByRole("link", { name: TITLE }).click();
+  await checkOpeningFocus(page);
   for (const viewport of [DESKTOP, PHONE]) {
     await page.setViewportSize(viewport);
     await page.waitForTimeout(ANIMATION_MS);

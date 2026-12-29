@@ -6,7 +6,8 @@ import { record } from "@/features/debug-log/store";
 import { FIRST_ATTEMPT, LocalContextError, runAiTask, toRequest } from "@/features/ai/run-ai-task";
 import type { Call } from "@/features/costs/ledger";
 import { JOB_LIMITS } from "@/features/routing/job-limits";
-import { LOCAL_CONTEXT_TOKENS } from "@/features/routing/policy";
+import { findModel } from "@/features/local/known-models";
+import { LOCAL_CONTEXT_TOKENS, usableContext } from "@/features/local/local-model";
 import type { FollowUp, Route } from "@/features/routing/route";
 import type { AiSetup, Settings } from "@/features/settings/setting-store";
 import { hashText } from "@/lib/hash";
@@ -35,7 +36,8 @@ interface Options {
   onFollowUp?: (next: FollowUp) => void;
 }
 const results = "ai-results-v1";
-const MAX_LOCAL_CHARS = 16000;
+/** Lithuanian text needs about one token for two characters. */
+const CHARS_PER_TOKEN = 16_000 / LOCAL_CONTEXT_TOKENS;
 export const createJobAsk = ({
   jobId,
   ideaId,
@@ -53,6 +55,8 @@ export const createJobAsk = ({
   const { tier } = route;
   const model = route.models[tier];
   const local = tier === "local";
+  const localModel = local ? findModel(model) : undefined;
+  const localContext = localModel ? usableContext(localModel) : LOCAL_CONTEXT_TOKENS;
   const provider = setup.credential.provider;
   const first: FollowUp = {
     ...(route.repair ?? { ...FIRST_ATTEMPT, reason: route.reasons.join(" · ") }),
@@ -80,8 +84,8 @@ export const createJobAsk = ({
         if (
           local &&
           !task.sentences &&
-          (request.user.length + request.system.length > MAX_LOCAL_CHARS ||
-            maxTokens >= LOCAL_CONTEXT_TOKENS)
+          (request.user.length + request.system.length > localContext * CHARS_PER_TOKEN ||
+            maxTokens >= localContext)
         )
           throw new LocalContextError();
         const key =

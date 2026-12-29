@@ -1,6 +1,8 @@
 /** A device with WebGPU and downloaded local models, whose answers the test writes. */
 import type { BrowserContext } from "playwright";
-import { embedding, modelCache, models } from "@/features/local/models";
+import { curatedModelsFor, embeddingModel } from "@/features/local/curated-models";
+import { modelCache } from "@/features/local/local-model";
+import type { WorkerTask } from "@/features/local/worker-messages";
 
 export interface LocalCall {
   readonly model: string;
@@ -14,6 +16,10 @@ export interface FakeLocal {
   delayMs: number;
   /** Answers one request. A thrown error becomes the error of the model. */
   answer: (call: LocalCall) => object | string;
+  /** The models that a worker was asked to load, for an answer or for a check. */
+  readonly loads: string[];
+  /** A model that the graphics card cannot load, with the error that it gives. */
+  readonly broken: Map<string, string>;
   /** The most requests that ran at the same time. */
   mostAtOnce: number;
 }
@@ -29,17 +35,51 @@ export const usualAnswer = ({ system }: LocalCall): object =>
   ANSWERS.find(([marker]) => system.includes(marker))?.[1] ?? { notes: ["Pastaba"] };
 
 const FAKE_MODEL_BYTES = "1000000";
+const DOWNLOAD_STEPS = 5;
+
+export interface FakeDevice {
+  readonly maxBufferSize?: number;
+  readonly deviceMemory?: number;
+  /** An empty text is what a browser gives for a hidden value. */
+  readonly vendor?: string;
+  readonly hasWebGpu?: boolean;
+}
+
+const ALL_MODELS = [embeddingModel, ...curatedModelsFor({ hasF16: true })].map(({ id }) => id);
+
+interface FakeLocalOptions {
+  /** The models on the device. Without a list the device has every verified one. */
+  readonly downloaded?: ReadonlyArray<string>;
+  readonly device?: FakeDevice;
+}
 
 export const installFakeLocal = async (
   context: BrowserContext,
-  { isDownloaded = true }: { readonly isDownloaded?: boolean } = {},
+  { downloaded = ALL_MODELS, device = {} }: FakeLocalOptions = {},
 ): Promise<FakeLocal> => {
   /** The workers that compute now. A real worker stops at once when the app ends it. */
   const active = new Set<string>();
-  const local: FakeLocal = { calls: [], delayMs: 100, answer: usualAnswer, mostAtOnce: 0 };
+  const local: FakeLocal = {
+    calls: [],
+    delayMs: 100,
+    answer: usualAnswer,
+    mostAtOnce: 0,
+    loads: [],
+    broken: new Map(),
+  };
   await context.exposeFunction("stopLocally", (worker: string) => void active.delete(worker));
   await context.exposeFunction("answerLocally", async (worker: string, request: string) => {
-    const { id, input } = JSON.parse(request);
+    const task = JSON.parse(request) as WorkerTask;
+    const { id } = task.model;
+    if (task.task === "download") {
+      await Bun.sleep(local.delayMs);
+      return JSON.stringify({ text: FAKE_MODEL_BYTES });
+    }
+    local.loads.push(id);
+    const error = local.broken.get(id);
+    if (error) return JSON.stringify({ error, stage: "load" });
+    if (task.task === "load") return JSON.stringify({ text: "" });
+    const { input } = task;
     const call: LocalCall = {
       model: id,
       system: input.system,
@@ -57,22 +97,28 @@ export const installFakeLocal = async (
       }
       const answer = local.answer(call);
       return JSON.stringify({ text: typeof answer === "string" ? answer : JSON.stringify(answer) });
-    } catch (error) {
-      return JSON.stringify({ error: error instanceof Error ? error.message : String(error) });
+    } catch (problem) {
+      return JSON.stringify({
+        error: problem instanceof Error ? problem.message : String(problem),
+        stage: "run",
+      });
     } finally {
       active.delete(worker);
     }
   });
   await context.addInitScript(
-    ({ caches: names, bytes }) => {
+    ({ caches: names, bytes, steps, device: fake }) => {
+      const { maxBufferSize = 2 ** 31, deviceMemory = 16, vendor = "nvidia" } = fake;
       const gpu = {
         requestAdapter: async () => ({
-          limits: { maxBufferSize: 4e9 },
+          info: { vendor, architecture: vendor && "lovelace", device: "", description: "" },
+          limits: { maxBufferSize, maxStorageBufferBindingSize: maxBufferSize },
           features: new Set(["shader-f16"]),
         }),
       };
-      Object.defineProperty(navigator, "gpu", { configurable: true, value: gpu });
-      Object.defineProperty(navigator, "deviceMemory", { configurable: true, value: 16 });
+      const value = fake.hasWebGpu === false ? undefined : gpu;
+      Object.defineProperty(navigator, "gpu", { configurable: true, value });
+      Object.defineProperty(navigator, "deviceMemory", { configurable: true, value: deviceMemory });
       Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, value: 12 });
       if (window.isSecureContext) {
         for (const name of names) {
@@ -90,10 +136,14 @@ export const installFakeLocal = async (
             worker: string,
             request: string,
           ) => Promise<string>;
-          void ask(this.#id, JSON.stringify(message)).then((data) => {
-            if (this.#isStopped) return;
-            this.dispatchEvent(new MessageEvent("message", { data: JSON.parse(data) }));
-          });
+          const send = (data: unknown): void => {
+            if (!this.#isStopped) this.dispatchEvent(new MessageEvent("message", { data }));
+          };
+          const { task, model } = message as { task: string; model: { downloadBytes: number } };
+          if (task === "download")
+            for (let step = 1; step < steps; step += 1)
+              send({ loaded: (model.downloadBytes * step) / steps });
+          void ask(this.#id, JSON.stringify(message)).then((data) => send(JSON.parse(data)));
         }
         terminate(): void {
           this.#isStopped = true;
@@ -108,8 +158,10 @@ export const installFakeLocal = async (
       });
     },
     {
-      caches: isDownloaded ? [embedding, ...Object.keys(models)].map(modelCache) : [],
+      caches: downloaded.map(modelCache),
       bytes: FAKE_MODEL_BYTES,
+      steps: DOWNLOAD_STEPS,
+      device,
     },
   );
   return local;

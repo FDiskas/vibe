@@ -6,3 +6,4 @@
 - [binding-cost-label](binding-cost-label.md) — a button's tier, model and price are binding; escalation asks; local automation. tags: cost, free, budget, trigger
 - [calm-layout](calm-layout.md) — one section at a time in the idea window, rare settings closed, one split AI button. tags: ui, layout, clutter, disclosure
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay
+- [local-models](local-models.md) — two libraries and why, live catalog, fit is advice, failure and crash rules. tags: webgpu, webllm, transformers, qwen, gemma, vram

@@ -12,6 +12,7 @@ import {
   decideByHand,
   openBlock,
   section,
+  openModelList,
 } from "./page-actions";
 import { readDebugEntries } from "./debug-entries";
 import { runWithStack, type Stack } from "./stack";
@@ -214,7 +215,7 @@ const compareTotals = async (page: Page, { url }: Stack): Promise<void> => {
 
 const useFreeModel = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await page.goto(`${url}/settings/ai`);
-  await button(page, "Modelis").click();
+  await openModelList(page);
   await button(page, FREE_MODEL).click();
   await page.goto(url);
   const before = await page.getByText(/^DI · /).innerText();

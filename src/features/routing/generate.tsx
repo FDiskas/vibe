@@ -5,7 +5,7 @@ import type { IdeaId } from "@/db/schema";
 import { useRequestJob } from "@/features/ai/use-request-job";
 import type { JobKind } from "@/shared/statuses";
 import { describeRoute } from "./describe-route";
-import { DownloadModelButton } from "./download-model-button";
+import { MissingModelNote } from "./missing-model-note";
 import type { FollowUp } from "./route";
 import { TierMenu, type TierChoice } from "./tier-menu";
 import { useRouting } from "./use-routing";
@@ -36,13 +36,13 @@ export const Generate = ({
   const reasonId = useId();
   const request = useRequestJob();
   const routing = useRouting(kind);
-  const { plan, blockerOf, isOffered } = routing;
+  const { plan, blockerOf, missingModel, isOffered } = routing;
   if (!isOffered) return null;
 
   const override = choice === "auto" ? undefined : choice;
   const route = plan(override);
-  const blocker = blockerOf(override);
-  const reason = disabledReason ?? blocker?.text ?? null;
+  const missing = missingModel(override);
+  const reason = disabledReason ?? blockerOf(override);
 
   const run = async (): Promise<void> => {
     setChoice("auto");
@@ -81,7 +81,7 @@ export const Generate = ({
           {reason}
         </small>
       )}
-      {blocker?.needsDownload && <DownloadModelButton />}
+      {missing && reason === null && <MissingModelNote model={missing} />}
       {route.reasons.length > 0 && (
         <small className="text-muted-foreground">{route.reasons.join(" · ")}</small>
       )}

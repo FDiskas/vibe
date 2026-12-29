@@ -26,6 +26,7 @@ import { ConflictsSection } from "@/features/consistency/conflicts-section";
 import { IdeaCosts } from "@/features/costs/cost-view";
 import { totalOf } from "@/features/costs/ledger";
 import { GlossarySection } from "@/features/glossary/glossary-section";
+import { DownloadBar } from "@/features/local/download-bar";
 import { AutomaticJobs } from "@/features/jobs/automatic-jobs";
 import { JobLogList } from "@/features/jobs/job-log-list";
 import { PreciseSection } from "@/features/proposals/precise-section";
@@ -175,9 +176,16 @@ const IdeaDetail = ({
         {...sections.rows}
         onMove={(status) => moveIdea(idea.id, { status, beforeId: null })}
       />
+      <DownloadBar />
       <IdeaSections key={idea.status} {...sections} />
     </>
   );
+};
+
+/** Radix focuses the first button, so the title pencil would open with a focus ring and a tooltip. */
+const focusDialogItself = (event: Event): void => {
+  event.preventDefault();
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
 };
 
 /** The address holds the open idea, so a reload or a shared link opens it again. */
@@ -186,7 +194,10 @@ export const IdeaDialog = ({ ideaId }: { readonly ideaId: IdeaId }) => {
   const idea = ideas.find(({ id }) => id === ideaId);
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && navigate(boardPath)}>
-      <DialogContent className="top-0 flex h-[calc(100dvh-var(--notice-space))] max-h-none w-full max-w-full translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-6 sm:h-[calc(100dvh-3rem-max(0px,var(--notice-space)-1.5rem))] sm:max-w-5xl sm:rounded-lg">
+      <DialogContent
+        className="top-0 flex h-[calc(100dvh-var(--notice-space))] max-h-none w-full max-w-full translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-6 sm:h-[calc(100dvh-3rem-max(0px,var(--notice-space)-1.5rem))] sm:max-w-5xl sm:rounded-lg"
+        onOpenAutoFocus={focusDialogItself}
+      >
         {idea ? (
           <IdeaDetail key={idea.id} idea={idea} ideas={ideas} />
         ) : (

@@ -121,7 +121,18 @@ The same table has a trigger for each job: **Rankinis** (button only), **Automat
 
 ### Offline models
 
-With WebGPU, open **Nustatymai → DI → Šio įrenginio modeliai** to review sizes and consent separately to each download. The app selects [Qwen3.5](https://huggingface.co/onnx-community/Qwen3.5-4B-ONNX-OPT/tree/main/onnx) at 4B, 2B or 0.8B depending on device capabilities. [Multilingual E5 small](https://huggingface.co/Xenova/multilingual-e5-small) uses about 135 MB and runs through WASM. Without WebGPU the local tier is disabled and Auto uses the cheaper API for internal tasks.
+You choose the model that runs on your device in **Nustatymai → DI → Šio įrenginio modeliai**. The choice belongs to this device and does not sync.
+
+- The list first shows the models that were tried with this app: Qwen3.5 0.8B, 2B, 4B and 9B, and Gemma 4 E2B and E4B. A search by name, or by `vision`, also covers the live [Transformers.js list on Hugging Face](https://huggingface.co/models?library=transformers.js).
+- Each model has a badge for this device, from the limits that the browser reports. The badge is an advice. Only a missing WebGPU, or a buffer above the limit of the browser, blocks a model.
+- WebGPU does not tell the memory of the graphics card. The memory needs in the list are estimates.
+- The first job with a model asks before the download and shows its size. Several models can stay on the device.
+- A model that fails to load, or that stops the tab, is marked with its error. The app then goes back to a model that worked, and does not try the failed one until you pick it again.
+- Until you choose, the app uses Qwen3.5 4B, 2B or 0.8B, by the capabilities of the device.
+
+[Multilingual E5 small](https://huggingface.co/Xenova/multilingual-e5-small) compares decisions. It uses about 135 MB and runs on the processor through WASM. Without WebGPU the local tier is off, and Auto uses the cheaper API for internal tasks.
+
+Two libraries run the models: Transformers.js for most of them, and [WebLLM](https://github.com/mlc-ai/web-llm) for Qwen3.5 9B, which has no build that Transformers.js can load.
 
 Inference runs in a cancellable dedicated worker. Model files stay in the browser Cache API. Removing a model deletes its files on this device. For offline use, install from a production build while online so the service worker can save the inference runtime as well. An escalation to an API needs a connection.
 

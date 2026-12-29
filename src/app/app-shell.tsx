@@ -12,6 +12,7 @@ import { useSettings } from "@/features/settings/setting-store";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { confirm } from "@/lib/confirm";
 import { notifyError } from "@/lib/notify";
+import { DownloadBar } from "@/features/local/download-bar";
 import { AppHeader } from "./app-header";
 import { useRoute } from "./router";
 import { rememberTheme } from "./theme";
@@ -64,6 +65,7 @@ export const AppShell = () => {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <AppHeader page={route.page} />
+      <DownloadBar />
       <Suspense fallback={<Skeleton className="m-3 flex-1" />}>
         {route.page === "settings" ? <SettingsPage tab={route.tab} /> : <BoardPage />}
       </Suspense>

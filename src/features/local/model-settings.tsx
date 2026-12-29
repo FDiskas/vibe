@@ -1,99 +1,135 @@
-import { useEffect, useState } from "react";
+import { RotateCcwIcon } from "lucide-react";
+import { Disclosure } from "@/components/disclosure";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsBlock } from "@/features/settings/settings-block";
 import { formatBytes } from "@/lib/format";
-import { models, embedding } from "./models";
-import { installed, removeModel, runWorker, useDevice } from "./runtime";
+import { embeddingModel } from "./curated-models";
+import { DeviceDetails } from "./device-details";
+import type { DeviceInfo } from "./device-info";
+import { useInstalls } from "./installs";
+import { findModel, nameLocalModel } from "./known-models";
+import { LocalModelPicker } from "./local-model-picker";
+import type { LocalModel } from "./local-model";
+import { chooseModel } from "./model-choice";
+import { ModelDetails } from "./model-details";
+import { ModelFiles } from "./model-files";
+import { useDevice } from "./use-device";
+import { useActiveModelId, useModelHealth } from "./use-local-model";
 
-function Download({ id, allowed }: { id: string; allowed: boolean }) {
-  const model = models[id]!;
-  const [size, setSize] = useState(0);
-  const [loaded, setLoaded] = useState(0);
-  const [error, setError] = useState("");
-  const [active, setActive] = useState<AbortController | null>(null);
-  useEffect(() => {
-    if (typeof caches !== "undefined") void installed(id).then(setSize);
-  }, [id]);
-  useEffect(() => () => active?.abort(), [active]);
-  const install = async () => {
-    const controller = new AbortController();
-    setActive(controller);
-    setLoaded(0);
-    setError("");
-    try {
-      await runWorker(id, controller.signal, undefined, setLoaded);
-      setSize(await installed(id));
-    } catch (e) {
-      await removeModel(id);
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setActive(null);
-    }
-  };
-  if (!allowed && !size) return null;
+interface ActiveModelProps {
+  readonly model: LocalModel;
+  readonly device: DeviceInfo;
+}
+
+const ActiveModel = ({ model, device }: ActiveModelProps) => {
+  const installs = useInstalls();
+  const failure = useModelHealth().failures[model.id];
   return (
-    <div className="grid min-w-0 gap-2 border-t pt-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <div className="grid min-w-0">
-          <span className="font-medium">{model.name}</span>
-          <span className="text-muted-foreground tabular-nums">
-            {size ? formatBytes(size) : "apie " + model.mb + " MB"}
-          </span>
-        </div>
-        {active ? (
-          <Button variant="outline" onClick={() => active.abort()}>
-            Atšaukti
-          </Button>
-        ) : size ? (
-          <Button
-            variant="ghost"
-            onClick={async () => {
-              await removeModel(id);
-              setSize(0);
-            }}
-          >
-            Pašalinti iš įrenginio
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={install}>
-            Sutinku atsisiųsti
-          </Button>
-        )}
-      </div>
-      {active && (
-        <>
-          <progress
-            className="w-full accent-primary"
-            value={loaded}
-            max={Math.max(loaded, model.mb * 1e6)}
-          />
-          <p role="status" className="text-xs">
-            Atsisiųsta {formatBytes(loaded)}
-          </p>
-        </>
+    <div className="grid min-w-0 gap-2">
+      <ModelDetails
+        model={model}
+        device={device}
+        isInstalled={Boolean(installs?.get(model.id))}
+        failure={failure}
+      />
+      {failure && (
+        <Button
+          type="button"
+          variant="outline"
+          className="justify-self-start"
+          onClick={() => chooseModel(model)}
+        >
+          <RotateCcwIcon aria-hidden />
+          Leisti bandyti iš naujo
+        </Button>
       )}
-      {error && (
-        <p role="alert" className="text-sm break-all text-destructive">
-          {error}
-        </p>
-      )}
+      <ModelFiles model={model} canDownload />
     </div>
   );
-}
-export function ModelSettings() {
-  const { model, reason } = useDevice();
+};
+
+/** A model that this version of the app does not know can still be deleted. */
+const describeStored = (id: string): LocalModel =>
+  findModel(id) ?? {
+    ...embeddingModel,
+    id,
+    name: nameLocalModel(id),
+  };
+
+const OtherModels = ({ activeId }: { readonly activeId: string | null }) => {
+  const installs = useInstalls();
+  const others = [...(installs ?? [])].filter(
+    ([id]) => id !== activeId && id !== embeddingModel.id,
+  );
+  if (others.length === 0) return null;
+  const total = others.reduce((sum, [, bytes]) => sum + bytes, 0);
   return (
-    <SettingsBlock title="Šio įrenginio modeliai">
-      <p className="text-sm text-muted-foreground">
-        {reason ||
-          "WebGPU veikia. Modeliai iš „Hugging Face“ bus saugomi tik šioje naršyklėje. Atsisiuntę galėsite dirbti ir be interneto."}
-      </p>
-      {[...new Set([model, embedding, ...Object.keys(models)])].map(
-        (id) =>
-          id && (
-            <Download key={id} id={id} allowed={!!model && (id === model || id === embedding)} />
-          ),
+    <Disclosure
+      title={`Kiti modeliai įrenginyje · ${others.length} · ${formatBytes(total)}`}
+      open={others.some(([, bytes]) => bytes === 0) || undefined}
+    >
+      <ul className="divide-y">
+        {others.map(([id, bytes]) => {
+          const model = describeStored(id);
+          return (
+            <li key={id} className="grid min-w-0 gap-1 py-2 text-sm">
+              <span className="font-medium [overflow-wrap:anywhere]">
+                {model.name}
+                {bytes === 0 && " · atsisiuntimas nebaigtas"}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {bytes > 0 && findModel(id) && (
+                  <Button type="button" variant="outline" onClick={() => chooseModel(model)}>
+                    Naudoti
+                  </Button>
+                )}
+                <ModelFiles model={model} canDownload={false} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Disclosure>
+  );
+};
+
+const EmbeddingModel = ({ canDownload }: { readonly canDownload: boolean }) => (
+  <div className="grid min-w-0 gap-1 border-t pt-3 text-sm">
+    <span className="font-medium">Sakinių palyginimo modelis (embedding)</span>
+    <span className="text-muted-foreground [overflow-wrap:anywhere]">
+      {embeddingModel.name} · {embeddingModel.note}. Jis tik randa susijusius sprendimus ir
+      neatsakinėja.
+    </span>
+    <ModelFiles model={embeddingModel} canDownload={canDownload} />
+  </div>
+);
+
+export const ModelSettings = () => {
+  const device = useDevice();
+  const activeId = useActiveModelId();
+  const active = activeId === null ? undefined : findModel(activeId);
+  return (
+    <SettingsBlock
+      title="Šio įrenginio modeliai"
+      info="Modeliai atsisiunčiami iš „Hugging Face“ ir lieka tik šioje naršyklėje. Pasirinkimas galioja tik šiame įrenginyje. Atsisiuntę galėsite dirbti ir be interneto."
+    >
+      {device ? (
+        <>
+          {device.blocker && (
+            <p role="status" className="text-sm">
+              Lokalūs modeliai neveikia: {device.blocker}. „Auto“ naudos pigų API.
+            </p>
+          )}
+          <LocalModelPicker device={device} active={active} onPick={chooseModel} />
+          {active && <ActiveModel model={active} device={device} />}
+          <OtherModels activeId={activeId} />
+          <EmbeddingModel canDownload={device.blocker === null} />
+          <DeviceDetails device={device} />
+        </>
+      ) : (
+        <Skeleton className="h-24" />
       )}
     </SettingsBlock>
   );
-}
+};

@@ -3,12 +3,14 @@ import type { Db } from "@/db/evolu";
 import { loadAllRows } from "@/db/queries";
 import { nowIso, toNumber } from "@/db/values";
 import type { CompletionRequest } from "@/features/ai/ai-request";
-import { capabilitiesFor, executeCall } from "@/features/ai/execute-call";
+import { capabilitiesFor, executeCall, localCapabilities } from "@/features/ai/execute-call";
 import { extractJson } from "@/features/ai/extract-json";
 import { withSchemaOnce } from "@/features/ai/schema-prompt";
 import { restoreImages } from "@/features/attachments/ai-images";
 import { charge, rateKey } from "@/features/costs/prices";
-import { detectDevice, installed } from "@/features/local/runtime";
+import { installedBytes } from "@/features/local/installs";
+import { withLocalModelLock } from "@/features/local/runtime";
+import { loadActiveModelId } from "@/features/local/use-local-model";
 import { CONNECTION_TEST_LIMITS, JOB_LIMITS } from "@/features/routing/job-limits";
 import { localModelFor, modelsFor } from "@/features/routing/policy";
 import type { Route, Tier } from "@/features/routing/route";
@@ -86,18 +88,16 @@ export async function replay(db: Db, original: DebugEntry, tier: Tier) {
   const api = resolveAiSetup(settings, credentials);
   const local = tier === "local";
   if (!local && !api) throw new Error("Nustatykite DI tiekėją.");
-  const device = local ? (await detectDevice()).model : null;
+  const device = local ? await loadActiveModelId() : null;
   const deviceModel =
     original.jobKind === "connection-test" ? device : localModelFor(original.jobKind, device);
   const model = modelsFor(settings, deviceModel)[tier];
   if (!model) throw new Error("Šiame įrenginyje modelis neprieinamas.");
-  if (local && !(await installed(model)))
+  if (local && !(await installedBytes(model)))
     throw new Error("Pirmiausia atsisiųskite modelį DI nustatymuose.");
 
   const { images, sentences, ...prompt } = original.prompt;
-  const capabilities = api
-    ? capabilitiesFor(api, tier, model)
-    : { vision: true, structuredOutput: false, webSearch: false };
+  const capabilities = api ? capabilitiesFor(api, tier, model) : localCapabilities(model);
   if (images.length && (!capabilities.vision || !original.ideaId))
     throw new Error("Šiam modeliui negalima perduoti vaizdų.");
   const request: CompletionRequest = {
@@ -112,12 +112,9 @@ export async function replay(db: Db, original: DebugEntry, tier: Tier) {
       images.length && original.ideaId ? await restoreImages(db, original.ideaId, images) : [],
     webSearch: prompt.webSearch && capabilities.webSearch,
   };
-  const result = await executeCall(request, {
-    tier,
-    rates: settings.rates,
-    signal: AbortSignal.timeout(JOB_STUCK_AFTER_MS),
-    sentences,
-  });
+  const signal = AbortSignal.timeout(JOB_STUCK_AFTER_MS);
+  const send = () => executeCall(request, { tier, rates: settings.rates, signal, sentences });
+  const result = await (local ? withLocalModelLock(signal, send) : send());
   const outcome = validate(original, result.response, result.error);
   const entry = makeEntry(
     original,
