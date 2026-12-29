@@ -2,7 +2,7 @@
 import type { Page } from "playwright";
 import { createImage } from "./create-image";
 import { check, createCamera, newDevice, PHONE } from "./harness";
-import { button, createIdeaNamed, section } from "./page-actions";
+import { button, createIdeaNamed } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const TITLE = "Bendra idėja";
@@ -19,7 +19,6 @@ const waitForSync = (page: Page, state: string) =>
 const prepareFirst = async ({ browser, url }: Stack): Promise<Page> => {
   const { page } = await newDevice(browser, "first");
   await page.goto(url);
-  await button(page, "Pradėti be DI").click();
   await createIdeaNamed(page, TITLE);
   await page.getByRole("link", { name: TITLE }).click();
   await page
@@ -53,12 +52,10 @@ const readMnemonic = async (page: Page, url: string): Promise<string> => {
 
 const restoreOnSecond = async ({ browser, url }: Stack, mnemonic: string): Promise<Page> => {
   const { page } = await newDevice(browser, "second");
-  await page.goto(url);
-  await button(page, "Jau turiu paskyrą").click();
+  await page.goto(`${url}/settings/data`);
   await page.getByLabel(/Atkūrimo frazė/).fill(mnemonic);
   await button(page, "Atverti paskyrą").click();
   await page.getByRole("link", { name: TITLE }).click({ timeout: SYNC_TIMEOUT });
-  await section(page, "Aprašymas");
   await page
     .getByRole("button", { name: "Atidaryti „eskizas.png“" })
     .click({ timeout: SYNC_TIMEOUT });

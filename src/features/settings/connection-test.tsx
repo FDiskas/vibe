@@ -11,9 +11,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AiErrorReport } from "@/features/ai/ai-error-report";
 import type { CompletionRequest } from "@/features/ai/ai-request";
 import { executeCall } from "@/features/ai/execute-call";
+import { usePricing } from "@/features/costs/pricing";
 import { makeEntry } from "@/features/debug-log/entry";
 import { record } from "@/features/debug-log/store";
-import { useSettings, useCredentials } from "./setting-store";
+import { useCredentials } from "./setting-store";
 import { describeError } from "@/lib/api";
 import { formatElapsed } from "@/lib/format";
 import { sanitizeSecrets } from "@/shared/sanitize";
@@ -45,14 +46,14 @@ const testRequest = ({ credential, model, capabilities }: AiSetup): CompletionRe
 
 export const ConnectionTest = ({ setup }: { readonly setup: AiSetup }) => {
   const db = useEvolu();
-  const { rates } = useSettings();
+  const pricing = usePricing();
   const credentials = useCredentials();
   const test = useMutation({
     mutationFn: async () => {
       const request = testRequest(setup);
       const result = await executeCall(request, {
         tier: "main",
-        rates,
+        pricing,
         signal: new AbortController().signal,
       });
       const error =

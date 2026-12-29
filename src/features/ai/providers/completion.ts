@@ -13,6 +13,8 @@ export interface Completion {
   model: string;
   truncated?: boolean;
   usage?: Tokens | undefined;
+  /** The company that ran the model, when a router such as OpenRouter tells it. */
+  endpoint?: string;
   /** How the provider got the thinking budget. */
   thinkingLabel?: string;
 }
@@ -23,6 +25,7 @@ const part = z.object({
 });
 const payload = z.object({
   model: z.string().optional(),
+  provider: z.string().optional().catch(undefined),
   stop_reason: z.string().nullish(),
   incomplete_details: z.object({ reason: z.string().nullish() }).nullish(),
   modelVersion: z.string().optional(),
@@ -109,5 +112,6 @@ export async function completeRequest(
     model: result.model ?? result.modelVersion ?? request.model,
     usage: reportedUsage(request.credential.provider, result.usage ?? result.usageMetadata),
     thinkingLabel,
+    ...(result.provider && { endpoint: result.provider }),
   };
 }

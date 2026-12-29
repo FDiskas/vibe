@@ -1,15 +1,17 @@
+import { usePartialBytes } from "@/features/local/installs";
 import type { LocalModel } from "@/features/local/local-model";
-import { useDownload } from "@/features/local/model-download";
 import { formatBytes } from "@/lib/format";
 
 /** Says before the click that the job first asks for a download. */
 export const MissingModelNote = ({ model }: { readonly model: LocalModel }) => {
-  const download = useDownload(model.id);
+  const partial = usePartialBytes(model.id);
+  const size = formatBytes(model.downloadBytes);
   return (
     <small className="text-muted-foreground">
-      {download
-        ? `Modelis ${model.name} dar atsisiunčiamas. Darbas prasidės, kai jis bus paruoštas.`
-        : `Modelis ${model.name} neatsisiųstas (${formatBytes(model.downloadBytes)}). Paspaudus pirma paklausime sutikimo.`}
+      {partial > 0
+        ? `Modelis ${model.name} atsisiųstas ne visas (${formatBytes(partial)} iš ${size}).`
+        : `Modelis ${model.name} neatsisiųstas (${size}).`}{" "}
+      Paspaudus pirma paklausime sutikimo.
     </small>
   );
 };

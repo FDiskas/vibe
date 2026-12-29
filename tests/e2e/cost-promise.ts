@@ -11,7 +11,8 @@ import {
   createIdeaNamed,
   decideByHand,
   openBlock,
-  section,
+  openFold,
+  routeOf,
   openModelList,
 } from "./page-actions";
 import { readDebugEntries } from "./debug-entries";
@@ -21,6 +22,7 @@ const TITLE = "Pažadėta kaina";
 const LOCAL_ERROR = "Vietinis modelis sugedo: E2E-7";
 const PAID_ANSWER = "Idėja verta dėmesio";
 const SETTLE_MS = 1200;
+const COST_BADGE = /^DI \d/;
 const RATE = "10";
 /** 1200 input, 512 of them cached, and 320 output tokens, each for 10 € a million. */
 const PAID_CALL_COST = "0,0152 €";
@@ -32,7 +34,6 @@ const failLocally = (): never => {
 
 const setUp = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await page.goto(url);
-  await button(page, "Pradėti be DI").click();
   await configureProvider(page, { url, aiUrl: ai.url, model: "fake-model" });
   await openBlock(page, "Automatinis modelių parinkimas");
   await page.locator("#cheap-model").fill("second-model");
@@ -69,14 +70,13 @@ const checkNothingPaid = async (page: Page, stack: Stack, name: string): Promise
     stack.ai.requests.length === 0 && paid.length === 0,
     `${stack.ai.requests.length} requests, ${paid.length} entries`,
   );
-  await section(page, "Fono darbų logai");
+  await openFold(page, "DI darbų žurnalas");
   const log = page.locator("li", { hasText: "Atsako laikas" });
   check(
     `${name}: the job log has no paid entry`,
     (await log.filter({ hasText: "custom /" }).count()) === 0 &&
       (await log.filter({ hasText: "Lokalus · local /" }).count()) > 0,
   );
-  await section(page, "Aprašymas ir aptarimas");
 };
 
 const checkProblem = async (page: Page, stack: Stack, { name, problem }: Attempt) => {
@@ -99,7 +99,7 @@ const failWithOverride = async (page: Page, stack: Stack, local: FakeLocal): Pro
   local.answer = failLocally;
   await chooseTier(page, "Aptarti idėją", "Lokalus");
   const start = button(page, "Aptarti idėją");
-  const label = (await start.innerText()).replaceAll("\n", " ");
+  const label = await routeOf(start);
   check(
     "the label names the tier, the model and 0 €",
     /Lokalus Qwen3\.5 .* · 0 €/.test(label),
@@ -137,9 +137,9 @@ const failWithOverride = async (page: Page, stack: Stack, local: FakeLocal): Pro
 };
 
 const failWithAuto = async (page: Page, stack: Stack, local: FakeLocal): Promise<void> => {
-  await section(page, "Vidinis DI kontekstas");
+  await openFold(page, "Vidinis kontekstas");
   const start = button(page, "Generuoti · Terminų rinkimas");
-  const label = (await start.innerText()).replaceAll("\n", " ");
+  const label = await routeOf(start);
   check("the automatic label promises 0 €", /Auto: Lokalus Qwen3\.5 .* · 0 €/.test(label), label);
   const sent = stack.ai.requests.length;
   await start.click();
@@ -165,17 +165,25 @@ const failWithAuto = async (page: Page, stack: Stack, local: FakeLocal): Promise
 };
 
 const readTotals = async (page: Page, url: string) => {
-  await section(page, "DI išlaidos");
-  const detail = await page.locator("[data-section=costs] p.text-2xl").innerText();
-  const perDecision = await page.locator("dl > div", { hasText: "Vienam priimtam" }).innerText();
+  const header = await page.getByRole("dialog").getByText(COST_BADGE).innerText();
   await page.keyboard.press("Escape");
-  const card = await page.getByText(/^DI · /).innerText();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  const card = await page.getByText(COST_BADGE).innerText();
   await page.goto(`${url}/settings/stats`);
   const block = page.locator("[data-slot=card]", { hasText: "Visų idėjų DI išlaidos" });
-  const stats = await block.locator("p.text-2xl").innerText();
+  const stats = await block.locator("p.text-2xl").first().innerText();
+  await block.locator("summary", { hasText: "Išlaidos pagal idėją" }).click();
+  const idea = block.locator("summary", { hasText: TITLE });
+  const detail = await idea.innerText();
+  await idea.click();
+  const perDecision = await block
+    .locator("dl > div", { hasText: "Vienam priimtam" })
+    .first()
+    .innerText();
   return {
-    detail: detail.trim(),
-    card: card.replace("DI · ", "").trim(),
+    header: header.trim(),
+    card: card.trim(),
+    detail: detail.replace(`${TITLE} · `, "").trim(),
     stats: stats.trim(),
     perDecision: perDecision.replaceAll("\n", " "),
     statsText: await block.innerText(),
@@ -184,21 +192,24 @@ const readTotals = async (page: Page, url: string) => {
 
 /** The cheap model has no price, so its call must stay visible as an unknown part. */
 const compareTotals = async (page: Page, { url }: Stack): Promise<void> => {
-  await section(page, "Aprašymas ir aptarimas");
   await chooseTier(page, "Aptarti idėją", "Pigus");
   const start = button(page, "Aptarti idėją");
-  check("a model without a price says so", (await start.innerText()).includes("kaina nežinoma"));
+  check("a model without a price says so", (await routeOf(start)).includes("kaina nežinoma"));
   await start.click();
   await page.getByText(PAID_ANSWER).nth(1).waitFor();
-  await section(page, "Klausimai");
   await addQuestionByHand(page, "Kas moka?");
   await decideByHand(page, "Kas moka?", "Moka klientas.");
-  const { card, detail, stats, perDecision, statsText } = await readTotals(page, url);
+  const { header, card, detail, stats, perDecision, statsText } = await readTotals(page, url);
   const expected = `${PAID_CALL_COST} + 1 nežinoma kaina`;
   check(
-    "card, detail and Stats show the same known sum and unknown count",
-    [card, detail, stats].every((total) => total === expected),
-    [card, detail, stats].join(" | "),
+    "the card and the idea show one number that admits the unknown part",
+    [card, header].every((total) => total === `DI ${PAID_CALL_COST} + nežinoma`),
+    [card, header].join(" | "),
+  );
+  check(
+    "Stats show the same known sum and the unknown count, also for the idea",
+    [detail, stats].every((total) => total === expected),
+    [detail, stats].join(" | "),
   );
   check(
     "cost per decision is a partial number",
@@ -218,10 +229,10 @@ const useFreeModel = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await openModelList(page);
   await button(page, FREE_MODEL).click();
   await page.goto(url);
-  const before = await page.getByText(/^DI · /).innerText();
+  const before = await page.getByText(COST_BADGE).innerText();
   await page.getByRole("link", { name: TITLE }).click();
   await chooseTier(page, "Aptarti idėją", "Pagrindinis");
-  const label = await button(page, "Aptarti idėją").innerText();
+  const label = await routeOf(button(page, "Aptarti idėją"));
   check("a :free model is estimated as 0 €", label.includes(`${FREE_MODEL} · 0 €`), label);
   const sent = ai.requests.length;
   await button(page, "Aptarti idėją").click();
@@ -233,11 +244,11 @@ const useFreeModel = async (page: Page, { url, ai }: Stack): Promise<void> => {
     `${entry?.model} ${entry?.cost}`,
   );
   await page.keyboard.press("Escape");
-  const after = await page.getByText(/^DI · /).innerText();
+  const after = await page.getByText(COST_BADGE).innerText();
   check("a :free model adds nothing to the total", after === before, after);
 };
 
-await runWithStack({ name: "cost-promise", portOffset: 8 }, async (stack) => {
+await runWithStack({ name: "cost-promise", portOffset: 8, hasRelay: false }, async (stack) => {
   const { context, page } = await newDevice(stack.browser, "cost-promise");
   const local = await installFakeLocal(context);
   await setUp(page, stack);

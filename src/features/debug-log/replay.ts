@@ -7,7 +7,8 @@ import { capabilitiesFor, executeCall, localCapabilities } from "@/features/ai/e
 import { extractJson } from "@/features/ai/extract-json";
 import { withSchemaOnce } from "@/features/ai/schema-prompt";
 import { restoreImages } from "@/features/attachments/ai-images";
-import { charge, rateKey } from "@/features/costs/prices";
+import { planPrice, type PlannedPrice } from "@/features/costs/estimate";
+import { loadPricing } from "@/features/costs/pricing";
 import { installedBytes } from "@/features/local/installs";
 import { withLocalModelLock } from "@/features/local/runtime";
 import { loadActiveModelId } from "@/features/local/use-local-model";
@@ -66,20 +67,14 @@ export async function planReplay(
   db: Db,
   { usage }: DebugEntry,
   tier: Exclude<Tier, "local">,
-): Promise<Pick<Route, "tier" | "models" | "estimate">> {
+): Promise<Pick<Route, "tier" | "models"> & PlannedPrice> {
   const settings = readSettings(await loadAllRows(db, "setting"));
-  const { providerId, rates } = settings;
+  const { providerId: provider } = settings;
   const models = modelsFor(settings, null);
-  if (!providerId) return { tier, models, estimate: null };
+  if (!provider) return { tier, models, estimate: null };
   const { input, cached, output } = usage ?? FALLBACK_USAGE;
-  const estimate = charge(
-    providerId,
-    models[tier],
-    nowIso().slice(0, "2026-01-01".length),
-    { input, cached, output },
-    rates[rateKey(providerId, models[tier])],
-  ).cost;
-  return { tier, models, estimate };
+  const call = { provider, model: models[tier], at: nowIso(), usage: { input, cached, output } };
+  return { tier, models, ...planPrice(call, await loadPricing(db)) };
 }
 
 export async function replay(db: Db, original: DebugEntry, tier: Tier) {
@@ -94,7 +89,7 @@ export async function replay(db: Db, original: DebugEntry, tier: Tier) {
   const model = modelsFor(settings, deviceModel)[tier];
   if (!model) throw new Error("Šiame įrenginyje modelis neprieinamas.");
   if (local && !(await installedBytes(model)))
-    throw new Error("Pirmiausia atsisiųskite modelį DI nustatymuose.");
+    throw new Error("Pirmiausia atsisiųskite modelį išplėstiniuose nustatymuose.");
 
   const { images, sentences, ...prompt } = original.prompt;
   const capabilities = api ? capabilitiesFor(api, tier, model) : localCapabilities(model);
@@ -113,7 +108,8 @@ export async function replay(db: Db, original: DebugEntry, tier: Tier) {
     webSearch: prompt.webSearch && capabilities.webSearch,
   };
   const signal = AbortSignal.timeout(JOB_STUCK_AFTER_MS);
-  const send = () => executeCall(request, { tier, rates: settings.rates, signal, sentences });
+  const pricing = await loadPricing(db);
+  const send = () => executeCall(request, { tier, pricing, signal, sentences });
   const result = await (local ? withLocalModelLock(signal, send) : send());
   const outcome = validate(original, result.response, result.error);
   const entry = makeEntry(

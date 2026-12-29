@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fetchCatalog } from "@/features/openrouter/catalog";
 import { defaultCapabilities, type ProviderId } from "@/shared/providers";
 import type { AiCredential, ModelListing } from "../ai-request";
 import { requestJson } from "./http";
@@ -19,20 +20,6 @@ const geminiSchema = z.object({
     }),
   ),
 });
-const openRouterSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      architecture: z.object({
-        input_modalities: z.array(z.string()),
-        output_modalities: z.array(z.string()),
-      }),
-      supported_parameters: z.array(z.string()).nullish(),
-    }),
-  ),
-});
-
 const OPENAI_CHAT_MODEL = /^(?:gpt-|o\d)/;
 
 const toListing = (provider: ProviderId, id: string, label = id): ModelListing => ({
@@ -81,24 +68,8 @@ const listers: Record<ProviderId, (credential: AiCredential) => Promise<ModelLis
         toListing("gemini", model.name.replace(/^models\//, ""), model.displayName ?? model.name),
       );
   },
-  openrouter: async ({ secret }) => {
-    const payload = await requestJson({
-      url: "https://openrouter.ai/api/v1/models",
-      headers: bearer(secret),
-    });
-    return openRouterSchema
-      .parse(payload)
-      .data.filter((model) => model.architecture.output_modalities.every((kind) => kind === "text"))
-      .map((model) => ({
-        id: model.id,
-        label: model.name,
-        capabilities: {
-          webSearch: model.supported_parameters?.includes("tools") ?? false,
-          structuredOutput: model.supported_parameters?.includes("structured_outputs") ?? false,
-          vision: model.architecture.input_modalities.includes("image"),
-        },
-      }));
-  },
+  openrouter: async () =>
+    (await fetchCatalog()).map(({ id, name, capabilities }) => ({ id, label: name, capabilities })),
   custom: async ({ secret, baseUrl }) => {
     const payload = await requestJson({
       url: `${baseUrl?.replace(/\/+$/, "")}/models`,

@@ -3,6 +3,7 @@ import { loadAllRows } from "@/db/queries";
 import type { JobLog } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { estimateCost } from "@/features/costs/estimate";
+import { loadPricing } from "@/features/costs/pricing";
 import { readBattery } from "@/features/jobs/job-conditions";
 import { SUPERSEDED_NOTE } from "@/features/jobs/job-note";
 import { cancelJobs, enqueueJob, whenIdle, type JobRequest } from "@/features/jobs/job-runner";
@@ -34,12 +35,15 @@ const planAutomaticJob = async (db: Db, kind: JobKind): Promise<Route | null> =>
   if (triggerOf(kind, settings.triggers) !== "auto" || !(await canTellPower())) return null;
   const setup = resolveAiSetup(settings, credentials);
   const local = localModelFor(kind, await loadActiveModelId());
-  const route = routeJob(kind, settings, setup, local);
   const now = Date.now();
-  route.estimate = estimateCost({ kind, route, jobs, rates: settings.rates, now });
+  const pricing = await loadPricing(db);
+  const { eurPerUsd } = pricing;
+  const planned = routeJob(kind, settings, setup, local);
+  const route = { ...planned, ...estimateCost({ kind, route: planned, jobs, pricing, now }) };
   if (route.tier === "local") {
     if (!local || readHealth().failures[local] || !(await installedBytes(local))) return null;
-  } else if (!setup || paidAutomationBlocker({ settings, route, jobs, now })) return null;
+  } else if (!setup || paidAutomationBlocker({ settings, route, jobs, eurPerUsd, now }))
+    return null;
   return { ...route, automatic: true };
 };
 

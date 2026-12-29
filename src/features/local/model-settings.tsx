@@ -1,4 +1,5 @@
 import { RotateCcwIcon } from "lucide-react";
+import { useState } from "react";
 import { Disclosure } from "@/components/disclosure";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -7,8 +8,10 @@ import { formatBytes } from "@/lib/format";
 import { embeddingModel } from "./curated-models";
 import { DeviceDetails } from "./device-details";
 import type { DeviceInfo } from "./device-info";
-import { useInstalls } from "./installs";
-import { findModel, nameLocalModel } from "./known-models";
+import { useDownloadNotes } from "./download-notes";
+import { useDownloads } from "./download-store";
+import { partialBytes, useInstalls } from "./installs";
+import { describeStored, findModel } from "./known-models";
 import { LocalModelPicker } from "./local-model-picker";
 import type { LocalModel } from "./local-model";
 import { chooseModel } from "./model-choice";
@@ -24,7 +27,9 @@ interface ActiveModelProps {
 
 const ActiveModel = ({ model, device }: ActiveModelProps) => {
   const installs = useInstalls();
-  const failure = useModelHealth().failures[model.id];
+  const health = useModelHealth();
+  // A note of the download tells the same failure, with its own button for another attempt.
+  const failure = useDownloadNotes()[model.id] ? undefined : health.failures[model.id];
   return (
     <div className="grid min-w-0 gap-2">
       <ModelDetails
@@ -49,37 +54,33 @@ const ActiveModel = ({ model, device }: ActiveModelProps) => {
   );
 };
 
-/** A model that this version of the app does not know can still be deleted. */
-const describeStored = (id: string): LocalModel =>
-  findModel(id) ?? {
-    ...embeddingModel,
-    id,
-    name: nameLocalModel(id),
-  };
-
 const OtherModels = ({ activeId }: { readonly activeId: string | null }) => {
   const installs = useInstalls();
-  const others = [...(installs ?? [])].filter(
-    ([id]) => id !== activeId && id !== embeddingModel.id,
-  );
+  const downloads = useDownloads();
+  const notes = useDownloadNotes();
+  const [isOpen, setIsOpen] = useState(false);
+  // A model that waits for its turn, or that failed at once, has no files yet.
+  const ids = new Set([...(installs?.keys() ?? []), ...downloads.keys(), ...Object.keys(notes)]);
+  const others = [...ids]
+    .filter((id) => id !== activeId && id !== embeddingModel.id)
+    .map((id) => ({ id, bytes: installs?.get(id) ?? 0 }));
   if (others.length === 0) return null;
-  const total = others.reduce((sum, [, bytes]) => sum + bytes, 0);
+  const total = others.reduce((sum, { id, bytes }) => sum + (bytes || partialBytes(id)), 0);
   return (
     <Disclosure
       title={`Kiti modeliai įrenginyje · ${others.length} · ${formatBytes(total)}`}
-      open={others.some(([, bytes]) => bytes === 0) || undefined}
+      open={isOpen || others.some(({ id, bytes }) => bytes === 0 || notes[id])}
+      // A list that opened for a download stays open after it, so its result does not hide.
+      onToggle={({ currentTarget }) => setIsOpen(currentTarget.open)}
     >
       <ul className="divide-y">
-        {others.map(([id, bytes]) => {
+        {others.map(({ id, bytes }) => {
           const model = describeStored(id);
           return (
             <li key={id} className="grid min-w-0 gap-1 py-2 text-sm">
-              <span className="font-medium [overflow-wrap:anywhere]">
-                {model.name}
-                {bytes === 0 && " · atsisiuntimas nebaigtas"}
-              </span>
+              <span className="font-medium [overflow-wrap:anywhere]">{model.name}</span>
               <div className="flex flex-wrap items-center gap-2">
-                {bytes > 0 && findModel(id) && (
+                {bytes > 0 && !notes[id] && findModel(id) && (
                   <Button type="button" variant="outline" onClick={() => chooseModel(model)}>
                     Naudoti
                   </Button>

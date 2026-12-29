@@ -1,4 +1,6 @@
 import type { StandardSchemaV1 } from "@evolu/common";
+import type { LegacyIdeaStatus } from "@/shared/statuses";
+import { fromStoredIdea, type StoredIdeaState } from "./idea-status";
 import type { AppSchema, TableName } from "./schema";
 
 type ColumnValue<T extends TableName, K extends keyof AppSchema[T]> =
@@ -16,7 +18,9 @@ type ColumnValue<T extends TableName, K extends keyof AppSchema[T]> =
 
 /** A row whose required columns are present. Evolu itself types every column as nullable. */
 export type RowOf<T extends TableName> = {
-  readonly [K in keyof AppSchema[T]]: ColumnValue<T, K>;
+  readonly [K in keyof AppSchema[T]]: T extends "idea"
+    ? Exclude<ColumnValue<T, K>, LegacyIdeaStatus>
+    : ColumnValue<T, K>;
 } & {
   readonly createdAt: string;
   readonly updatedAt: string | null;
@@ -54,6 +58,7 @@ const requiredColumns: {
   attachmentChunk: ["attachmentId", "index", "dataBase64"],
   jobLog: ["deviceId", "jobKind", "attempt", "status", "queuedAt"],
   setting: ["key", "value"],
+  priceSnapshot: ["model", "since", "quoteJson"],
   credential: ["provider", "secret", "authKind"],
 };
 
@@ -63,8 +68,8 @@ interface RawRow {
 }
 
 /**
- * Drops rows that have not fully synced yet and restores the original creation
- * time of imported rows. The result is ordered from the oldest row.
+ * Drops rows that have not fully synced yet, restores the original creation time of
+ * imported rows and translates old idea statuses. The oldest row comes first.
  */
 export const toRows = <T extends TableName>(table: T, rows: ReadonlyArray<RawRow>): RowOf<T>[] => {
   const required = requiredColumns[table];
@@ -75,6 +80,7 @@ export const toRows = <T extends TableName>(table: T, rows: ReadonlyArray<RawRow
     })
     .map((row) => ({
       ...row,
+      ...(table === "idea" && fromStoredIdea(row as unknown as StoredIdeaState)),
       createdAt: row.importedCreatedAt ?? row.createdAt,
     }))
     .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)) as unknown as RowOf<T>[];

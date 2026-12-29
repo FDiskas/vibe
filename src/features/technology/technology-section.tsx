@@ -4,10 +4,7 @@ import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
-import type { AnalysisReport, JobLog, Question, TechnologyItem } from "@/db/rows";
-import { JobStatus, useJob } from "@/features/jobs/job-status";
-import { JOB_BUSY } from "@/features/jobs/job-view";
-import { Generate } from "@/features/routing/generate";
+import type { AnalysisReport, Question, TechnologyItem } from "@/db/rows";
 import { notifyWithUndo } from "@/lib/notify";
 import { toItemViews, type ItemView } from "./item-state";
 import { TechnologyItemCard } from "./technology-item-card";
@@ -55,7 +52,7 @@ const WholeRecommendation = ({ views, questions }: ItemListProps) => {
   };
   return (
     <div className="flex flex-wrap gap-2">
-      <Button onClick={() => acceptItems(db, items, questions)}>
+      <Button variant="outline" onClick={() => acceptItems(db, items, questions)}>
         <CheckCheckIcon />
         Priimti visas ({items.length})
       </Button>
@@ -71,7 +68,6 @@ interface TechnologySectionProps {
   readonly report: AnalysisReport;
   readonly items: ReadonlyArray<TechnologyItem>;
   readonly questions: ReadonlyArray<Question>;
-  readonly jobs: ReadonlyArray<JobLog>;
 }
 
 const summaryOf = (report: AnalysisReport, views: ReadonlyArray<ItemView>): string | null => {
@@ -81,9 +77,7 @@ const summaryOf = (report: AnalysisReport, views: ReadonlyArray<ItemView>): stri
 };
 
 /** How to build the product. It stays apart from the findings about what to build. */
-export const TechnologySection = ({ report, items, questions, jobs }: TechnologySectionProps) => {
-  const technology = useJob(jobs, "technology");
-  const analysis = useJob(jobs, "analysis");
+export const TechnologySection = ({ report, items, questions }: TechnologySectionProps) => {
   const views = toItemViews(items, questions);
   const pending = views.filter(({ state }) => state === "pending");
   const answered = views.filter(({ state }) => state !== "pending" && state !== "rejected");
@@ -108,13 +102,6 @@ export const TechnologySection = ({ report, items, questions, jobs }: Technology
           <ItemList views={rejected} questions={questions} />
         </Disclosure>
       )}
-      <JobStatus jobs={jobs} kind="technology" />
-      <Generate
-        kind="technology"
-        ideaId={report.ideaId}
-        label={items.length > 0 ? "Siūlyti kitą variantą" : "Siūlyti technologijas"}
-        disabledReason={technology.isActive || analysis.isActive ? JOB_BUSY : null}
-      />
     </div>
   );
 };

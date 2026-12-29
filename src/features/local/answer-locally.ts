@@ -21,7 +21,7 @@ export const answerLocally = async (
       `Modelis „${model.name}“ šiame įrenginyje jau nepavyko, todėl nebandytas iš naujo. ${failure.error}`,
     );
   if (!(await installedBytes(id)))
-    throw new Error("Pirmiausia atsisiųskite modelį DI nustatymuose.");
+    throw new Error("Pirmiausia atsisiųskite modelį išplėstiniuose nustatymuose.");
   try {
     const text = await guardAgainstCrash(id, () =>
       runWorker({ task: "answer", model, input }, { signal }),

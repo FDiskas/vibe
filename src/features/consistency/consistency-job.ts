@@ -72,5 +72,5 @@ export const consistencyJob: JobHandler = async (context) => {
     loadIdeaRows(db, "question", ideaId),
     loadIdeaRows(db, "jobLog", ideaId),
   ]);
-  await checkConsistency(context, changedDecisionIds(questions, jobs));
+  return { found: await checkConsistency(context, changedDecisionIds(questions, jobs)) };
 };

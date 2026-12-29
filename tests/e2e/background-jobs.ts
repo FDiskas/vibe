@@ -1,7 +1,7 @@
 /** Proves that AI jobs live outside the page, can be stopped, and show their numbers in the log. */
 import type { BrowserContext, Page } from "playwright";
 import { check, createCamera, newDevice } from "./harness";
-import { button, configureProvider, createIdeaNamed, section } from "./page-actions";
+import { button, configureProvider, createIdeaNamed, openFold } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const SECRET_KEY = "sk-e2e-BACKGROUND-1234567890";
@@ -24,6 +24,13 @@ const startDiscussion = async (page: Page, { ai }: Stack): Promise<void> => {
   const before = ai.requests.length;
   await discussButton(page).click();
   while (ai.requests.length === before) await page.waitForTimeout(50);
+};
+
+/** A stopped job needs nothing from the user, so it leaves the screen and stays in the log. */
+const waitUntilStopped = async (page: Page): Promise<void> => {
+  await page.getByText(/praėjo/).waitFor({ state: "detached" });
+  await openFold(page, "DI darbų žurnalas");
+  await page.locator("[data-fold=logs]").getByText("Sustabdyta", { exact: true }).first().waitFor();
 };
 
 const openIdea = async (page: Page, { url }: Stack, title: string): Promise<void> => {
@@ -84,7 +91,7 @@ const readLog = async (page: Page, stack: Stack): Promise<void> => {
     .getByRole("alert")
     .getByText(/nepavyko/)
     .waitFor();
-  await section(page, "Fono darbų logai");
+  await openFold(page, "DI darbų žurnalas");
   const entries = page.locator("li", { hasText: "Atsako laikas" });
   const failed = await entries.nth(0).innerText();
   const done = await entries.nth(1).innerText();
@@ -101,7 +108,6 @@ const readLog = async (page: Page, stack: Stack): Promise<void> => {
   );
   await entries.nth(0).scrollIntoViewIfNeeded();
   await capture(page, "job-log");
-  await section(page, "Aprašymas ir aptarimas");
 };
 
 const waitOffline = async (context: BrowserContext, page: Page, stack: Stack): Promise<void> => {
@@ -126,7 +132,7 @@ const stopOne = async (page: Page, stack: Stack): Promise<void> => {
   await openIdea(page, stack, TITLES[1]!);
   await startDiscussion(page, stack);
   await button(page, "Sustabdyti").click();
-  await page.getByRole("alert").getByText("aptarimas: sustabdyta").waitFor();
+  await waitUntilStopped(page);
   await page.waitForTimeout(SLOW_ANSWER_MS + 500);
   check("a stopped job adds no answer", (await page.getByText(ANSWER).count()) === 0);
   await capture(page, "job-stopped");
@@ -146,10 +152,10 @@ const stopAll = async (context: BrowserContext, page: Page, stack: Stack): Promi
   await capture(other, "board-stop-all");
   await stopButton.click();
   await stopButton.waitFor({ state: "detached" });
-  await page.getByRole("alert").getByText("aptarimas: sustabdyta").waitFor();
+  await waitUntilStopped(page);
   const sent = stack.ai.requests.length;
   await page.reload();
-  await page.getByRole("alert").getByText("aptarimas: sustabdyta").waitFor();
+  await waitUntilStopped(page);
   await page.waitForTimeout(1500);
   check("stopped jobs stay stopped after a reload", stack.ai.requests.length === sent);
   check("stopped jobs leave no record", (await readRunRecords(page)).length === 0);
@@ -173,10 +179,9 @@ const loseWorker = async (context: BrowserContext, page: Page, stack: Stack): Pr
   );
 };
 
-await runWithStack({ name: "background", portOffset: 4 }, async (stack) => {
+await runWithStack({ name: "background", portOffset: 4, hasRelay: false }, async (stack) => {
   const { context, page } = await newDevice(stack.browser, "background");
   await page.goto(stack.url);
-  await button(page, "Pradėti be DI").click();
   await configureAi(page, stack);
   await page.goto(stack.url);
   for (const title of TITLES) await createIdeaNamed(page, title);

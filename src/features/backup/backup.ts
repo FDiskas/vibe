@@ -22,6 +22,7 @@ const BACKUP_TABLE_LABELS: Record<BackupTable, string> = {
   attachmentChunk: "Priedų dalys",
   jobLog: "Fono darbų įrašai",
   setting: "Nustatymai",
+  priceSnapshot: "Modelių kainų istorija",
 };
 export const BACKUP_TABLES = Object.keys(BACKUP_TABLE_LABELS) as BackupTable[];
 export const backupTableLabel = (table: BackupTable): string => BACKUP_TABLE_LABELS[table];

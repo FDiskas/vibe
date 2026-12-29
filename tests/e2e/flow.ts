@@ -6,9 +6,13 @@ import { PLANTED_CONFLICT, QUESTION_TITLES } from "./fake-ai";
 import { check, createCamera, newDevice, outDir } from "./harness";
 import {
   button,
-  chooseTier,
+  chooseAction,
+  chooseActionOnTier,
   configureProvider,
-  section,
+  openAdvancedSettings,
+  openFold,
+  setStatus,
+  statusButton,
   typeInEditor,
   watchDialog,
 } from "./page-actions";
@@ -17,13 +21,15 @@ import { runWithStack, type Stack } from "./stack";
 const SECRET_KEY = "sk-e2e-SECRET-1234567890abcdef";
 const TITLE = "Laiko rezervacija";
 const SLOW_ANSWER_MS = 8000;
+const CHECK = "Tikrinti prieštaravimus";
+const PREPARE = "Paruošti tikslų aprašymą";
 const capture = await createCamera();
 let stack: Stack;
 
 const configureAi = async (page: Page): Promise<void> => {
   const { url, ai } = stack;
   await configureProvider(page, { url, aiUrl: ai.url, model: "fake-model", key: SECRET_KEY });
-  await page.locator("summary", { hasText: "Modelio galimybės" }).click();
+  await openAdvancedSettings(page);
   await page.getByRole("switch", { name: "Vaizdų supratimas" }).click();
   await button(page, "Tikrinti ryšį").click();
   await page.getByText("Ryšys veikia").waitFor();
@@ -34,6 +40,7 @@ const createIdea = async (page: Page): Promise<void> => {
   await page.goto(stack.url);
   await button(page, "Nauja idėja").click();
   await page.getByLabel("Pavadinimas").fill(TITLE);
+  check("the one button of the empty board opens the new idea dialog", true);
   await typeInEditor(
     page,
     "Aprašymas",
@@ -56,22 +63,17 @@ const createIdea = async (page: Page): Promise<void> => {
     .waitFor();
 };
 
-/** A section loads its own data when it opens for the first time. */
-const openAnalysis = async (page: Page): Promise<void> => {
+/** A folded part loads its own data when it opens for the first time. */
+const openLog = async (page: Page): Promise<void> => {
   const stopWatching = await watchDialog(page);
-  await section(page, "Analizė");
-  await button(page, "Pradėti").waitFor();
+  await openFold(page, "DI darbų žurnalas");
   const framesGone = await stopWatching();
-  check("opening a section does not reload the window", framesGone === 0, `${framesGone} frames`);
+  check("opening a fold does not reload the window", framesGone === 0, `${framesGone} frames`);
 };
 
 const discuss = async (page: Page): Promise<void> => {
-  await section(page, "Vidinis DI kontekstas");
-  await chooseTier(page, "Generuoti · Vaizdo aprašymas", "Pigus");
-  await button(page, /Generuoti · Vaizdo/).click();
-  await section(page, "Fono darbų logai");
-  await page.getByRole("dialog").getByText("Baigta", { exact: true }).first().waitFor();
-  await section(page, "Aprašymas ir aptarimas");
+  await chooseActionOnTier(page, "Aprašyti vaizdą", "Pigus");
+  await page.locator("[data-fold=logs]").getByText("Baigta", { exact: true }).first().waitFor();
   await button(page, "Aptarti idėją").click();
   await page
     .getByText(/praėjo/)
@@ -115,14 +117,6 @@ const watchBoardIndicator = async (page: Page): Promise<void> => {
   await page.getByRole("link", { name: TITLE }).click();
 };
 
-const openFromPlaceholder = async (page: Page): Promise<void> => {
-  await page.goto(stack.url);
-  await page.getByRole("listitem").getByRole("button", { name: "Nauja idėja" }).click();
-  await page.getByLabel("Pavadinimas").waitFor();
-  check("the empty card opens the new idea dialog", true);
-  await page.keyboard.press("Escape");
-};
-
 const forceFailure = async (page: Page): Promise<void> => {
   stack.ai.failNext(`Quota exceeded for key ${SECRET_KEY}`);
   await button(page, "Aptarti idėją").click();
@@ -135,10 +129,6 @@ const forceFailure = async (page: Page): Promise<void> => {
   check("4 the shown error hides the key", !shown.includes(SECRET_KEY));
   const alert = await page.getByRole("alert").first().innerText();
   check("2 the error comes with advice", alert.includes("likučio arba plano"), alert);
-  check(
-    "3 a failed discussion shows no second way to start it",
-    (await page.getByRole("button", { name: "Aptarti idėją" }).count()) === 0,
-  );
   await capture(page, "job-failed");
   const before = stack.ai.requests.length;
   await page.reload();
@@ -161,20 +151,19 @@ const consistencyRequests = () =>
   stack.ai.requests.filter(({ task }) => task === "consistency_check");
 
 const answerQuestions = async (page: Page): Promise<void> => {
-  await button(page, /Į „Klausimai/).click();
-  await button(page, "Generuoti klausimus").waitFor();
+  await setStatus(page, "Klausimai");
+  const next = page.getByRole("button", { name: "Kitas klausimas", exact: true });
+  await next.waitFor();
   check(
     "Moving to questions makes no request",
     !stack.ai.requests.some((r) => /question/.test(r.task)),
   );
-  const update = page.getByRole("button", { name: "Atnaujinti klausimus" });
-  check("an idea without questions offers only to generate them", (await update.count()) === 0);
-  await button(page, "Generuoti klausimus").click();
+  await next.click();
   await page.getByText(QUESTION_TITLES[0]!).first().waitFor();
-  await update.first().waitFor();
+  await page.getByRole("button", { name: "Atsakyti", exact: true }).click();
   check(
-    "an idea with questions offers only to update them",
-    (await page.getByRole("button", { name: "Generuoti klausimus" }).count()) === 0,
+    "the main button puts the cursor into the answer",
+    await page.evaluate(() => document.activeElement?.getAttribute("role") === "textbox"),
   );
   await typeInEditor(page, "Atsakykite arba klauskite", "Tik nariai.");
   await button(page, "Siųsti").click();
@@ -184,15 +173,15 @@ const answerQuestions = async (page: Page): Promise<void> => {
   stack.ai.plantConflict = true;
   const stopWatching = await watchDialog(page);
   await button(page, "Priimti").click();
-  await button(page, "Atnaujinti klausimus").click();
+  await next.click();
   await page.getByText(QUESTION_TITLES[1]!).first().waitFor();
   await page.waitForTimeout(1500);
   const framesGone = await stopWatching();
   check("a new question does not reload the window", framesGone === 0, `${framesGone} frames`);
   check("the consistency check does not start by itself", consistencyRequests().length === 0);
-  await section(page, "Prieštaravimai");
-  await page.getByText("Prieštaravimai dar netikrinti").waitFor();
-  await button(page, "Tikrinti prieštaravimus").click();
+  await chooseAction(page, CHECK);
+  const mark = page.getByRole("button", { name: "1 prieštaravimas" });
+  await mark.click();
   await button(page, "Tai ne prieštaravimas").waitFor();
   const checks = consistencyRequests();
   const isClean =
@@ -215,23 +204,25 @@ const answerQuestions = async (page: Page): Promise<void> => {
   await capture(page, "conflict");
   stack.ai.plantConflict = false;
   await button(page, "Tai ne prieštaravimas").click();
-  await section(page, "Klausimai");
+  await mark.waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
   await button(page, "Priimti").click();
   await page.locator('[data-question-status="resolved"]').nth(1).waitFor();
-  await section(page, "Prieštaravimai");
-  await button(page, "Tikrinti prieštaravimus").click();
-  await page.getByText("Atvirų prieštaravimų nėra").waitFor();
-  await page.getByRole("combobox", { name: "Būsena" }).click();
-  await page.getByRole("option", { name: "Paruošta" }).click();
-  await page.getByRole("combobox", { name: "Būsena" }).filter({ hasText: "Paruošta" }).waitFor();
-  check("3 the idea moves to Paruošta after manual review", true);
+  await next.click();
+  await button(page, PREPARE).waitFor();
+  check("the description is the next step when no question is left", true);
+  await chooseAction(page, CHECK);
+  await page
+    .getByText(/Prieštaravimų patikra baigta/)
+    .first()
+    .waitFor();
 };
 
 const exportText = async (page: Page): Promise<void> => {
-  await section(page, "Tikslus aprašymas");
-  const prepared = page.getByText("Paruoštas tikslus aprašymas");
-  await button(page, /^Paruošti/).click();
-  await prepared.waitFor();
+  await button(page, PREPARE).click();
+  await statusButton(page, "Paruošta").waitFor();
+  await page.getByText("Paruoštas tikslus aprašymas").waitFor();
+  check("preparing the description moves the idea to Paruošta", true);
   await capture(page, "idea-3-ready");
   await button(page, "Patvirtinti").click();
   await page.getByText("Aprašymas patvirtintas ir atitinka").waitFor();
@@ -265,7 +256,7 @@ const exportText = async (page: Page): Promise<void> => {
 };
 
 const editGlossary = async (page: Page): Promise<void> => {
-  await section(page, "Žodynas");
+  await openFold(page, "Vidinis kontekstas");
   await button(page, "Redaguoti „Narys“").click();
   await page.getByLabel("Reikšmė").fill("Registruotas klientas");
   await page.getByRole("button", { name: "Įrašyti", exact: true }).click();
@@ -274,19 +265,28 @@ const editGlossary = async (page: Page): Promise<void> => {
 };
 
 const analyzeAndBuild = async (page: Page): Promise<void> => {
-  await page.getByRole("combobox", { name: "Būsena" }).click();
-  await page.getByRole("option", { name: "Analizuojama" }).click();
-  await button(page, "Pradėti").click();
-  await page.getByText("Įgyvendinti galima.").waitFor();
-  await capture(page, "idea-4-analyzing");
-  await button(page, /Į „Įgyvendinama/).click();
+  await chooseAction(page, "Patikrinti prieš eksportą");
+  const report = page.getByText("Įgyvendinti galima.");
+  await report.waitFor();
+  await capture(page, "idea-4-checked");
+  await button(page, "Peržiūrėjau").click();
+  await report.waitFor({ state: "detached" });
+  const sent = stack.ai.requests.length;
+  await page.reload();
+  await openFold(page, "Patikros rezultatai");
+  await report.waitFor();
+  check("a reviewed report folds and stays readable for free", stack.ai.requests.length === sent);
+  await openFold(page, "Įgyvendinimas");
   await page.getByLabel("Nuoroda").fill("example.com");
   await page.getByRole("button", { name: "Įrašyti", exact: true }).click();
   await page.getByText("Išsaugota", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Atverti" }).waitFor();
   check("14 a saved link is confirmed and can be opened", true);
+  await page.getByRole("button", { name: "Įgyvendinama", exact: true }).waitFor();
+  check("a saved link puts the mark on the idea", true);
   await capture(page, "idea-5-implementing");
-  await button(page, /Į „Baigta/).click();
+  await setStatus(page, "Baigta");
+  await button(page, "Patikrinti įgyvendinimą").click();
 };
 
 const verify = async (page: Page): Promise<void> => {
@@ -333,7 +333,7 @@ const verify = async (page: Page): Promise<void> => {
 const readSettings = async (page: Page): Promise<void> => {
   await page.goto(stack.url);
   await capture(page, "board");
-  for (const tab of ["ai", "stats", "appearance"]) {
+  for (const tab of ["ai", "stats"]) {
     await page.goto(`${stack.url}/settings/${tab}`);
     await page.waitForTimeout(800);
     await capture(page, `settings-${tab}`);
@@ -363,8 +363,7 @@ const readSettings = async (page: Page): Promise<void> => {
 /** A backup must be enough to continue in a browser that never synced. */
 const restoreBackup = async (): Promise<void> => {
   const { page } = await newDevice(stack.browser, "restored");
-  await page.goto(stack.url);
-  await button(page, "Jau turiu paskyrą").click();
+  await page.goto(`${stack.url}/settings/data`);
   await page.locator('input[accept*="json"]').setInputFiles(path.join(outDir, "backup.json"));
   await page.getByRole("dialog").getByRole("button", { name: "Atkurti" }).click();
   await page.getByText(/Atkurta įrašų/).waitFor();
@@ -372,23 +371,22 @@ const restoreBackup = async (): Promise<void> => {
   await page.getByText("eskizas.png").waitFor();
   await page.goto(stack.url);
   await page.getByRole("link", { name: TITLE }).click();
+  await openFold(page, "Patikra");
   const image = page.getByRole("img", { name: /klaida/ }).first();
   await image.waitFor();
   const width = await image.evaluate((element: HTMLImageElement) => element.naturalWidth);
   check("a backup restores the idea with its images", width > 0, `image ${width}px wide`);
 };
 
-await runWithStack({ name: "flow", portOffset: 0 }, async (started) => {
+await runWithStack({ name: "flow", portOffset: 0, hasRelay: false }, async (started) => {
   stack = started;
   const { page } = await newDevice(stack.browser, "first");
   await page.goto(stack.url);
-  await button(page, "Pradėti be DI").waitFor();
-  await capture(page, "onboarding");
-  await button(page, "Pradėti be DI").click();
+  await button(page, "Nauja idėja").waitFor();
+  await capture(page, "first-run");
   await configureAi(page);
-  await openFromPlaceholder(page);
   await createIdea(page);
-  await openAnalysis(page);
+  await openLog(page);
   await discuss(page);
   await watchBoardIndicator(page);
   await forceFailure(page);

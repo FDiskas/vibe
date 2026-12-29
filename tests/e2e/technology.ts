@@ -3,17 +3,21 @@ import type { Page } from "playwright";
 import { check, createCamera, newDevice, PHONE } from "./harness";
 import {
   button,
+  chooseAction,
   chooseTier,
   configureProvider,
   createIdeaNamed,
-  section,
-  sectionNames,
+  MORE_ACTIONS,
+  openFold,
+  setStatus,
+  statusButton,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const NOT_CHOSEN = "Technologijos nepasirinktos";
 const EXPORT_HEADING = "Pasirinktos technologijos";
 const LONG_LINK = `https://example.com/${"labai-ilgas-kelias/".repeat(12)}`;
+const ANALYZE = "Patikrinti prieš eksportą";
 const capture = await createCamera();
 
 const recommend = (area: string, choice: string, alternative: string) => ({
@@ -40,17 +44,15 @@ const analysisWith = (technology: object): string =>
   });
 
 const items = (page: Page, state: string) => page.locator(`[data-technology-state="${state}"]`);
-const setStatus = async (page: Page, name: string): Promise<void> => {
-  await page.getByRole("combobox", { name: "Būsena" }).click();
-  await page.getByRole("option", { name }).click();
-};
+const suggested = (page: Page) => page.locator('[data-question-status="suggested"]');
+const openRunAgain = (page: Page): Promise<void> =>
+  page.locator("summary", { hasText: "Tikrinti iš naujo" }).click();
 
 const openIdea = async (page: Page, { url }: Stack, title: string, text: string) => {
   await page.goto(url);
   await createIdeaNamed(page, title, text);
   await page.getByRole("link", { name: title }).click();
-  await setStatus(page, "Analizuojama");
-  await button(page, "Pradėti").waitFor();
+  await setStatus(page, "Paruošta");
 };
 
 /** Opens the export, reads the preview and the notes, and closes it again. */
@@ -71,7 +73,7 @@ const checkPhone = async (page: Page, name: string): Promise<void> => {
   const original = page.viewportSize()!;
   await page.setViewportSize(PHONE);
   const overflow = await page
-    .locator("[data-section]")
+    .locator("[data-idea-content]")
     .evaluate((view) => view.scrollWidth - view.clientWidth);
   check(`${name}: nothing is wider than a phone`, overflow <= 0, `${overflow}px`);
   await page.setViewportSize(original);
@@ -82,14 +84,17 @@ const recommendAndReject = async (page: Page, { ai }: Stack): Promise<void> => {
   check("an export without technologies shows one note", before.notes === 1, before.notes);
   check("an export without technologies still works", before.canCopy);
 
-  const label = await button(page, "Pradėti").innerText();
+  await button(page, MORE_ACTIONS).click();
+  const label = await page.getByRole("menuitem", { name: ANALYZE }).innerText();
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "detached" });
   check(
-    "the button names the tier, the model and the price",
+    "the action names the tier, the model and the price",
     /Pagrindinis fake-model · /.test(label),
     label,
   );
   ai.nextAnswer = analysisWith({ recommendation: FIRST });
-  await button(page, "Pradėti").click();
+  await chooseAction(page, ANALYZE);
   await items(page, "pending").nth(2).waitFor();
   const product = page.getByRole("region", { name: "Produkto išvados" });
   const technology = page.getByRole("region", { name: "Technologijos" });
@@ -109,12 +114,10 @@ const recommendAndReject = async (page: Page, { ai }: Stack): Promise<void> => {
     "a rejected recommendation changes no export",
     rejected.text === before.text && rejected.notes === 1,
   );
-  await section(page, "Klausimai");
   check(
     "a rejected recommendation adds no decision",
     (await page.locator("[data-question-status]").count()) === 0,
   );
-  await section(page, "Analizė");
   await page.getByRole("button", { name: "Atšaukti", exact: true }).click();
   await items(page, "pending").nth(2).waitFor();
   check("an undo brings the recommendation back", true);
@@ -130,6 +133,7 @@ const editAndAccept = async (page: Page, { ai }: Stack): Promise<void> => {
   await items(page, "accepted").waitFor();
 
   ai.nextAnswer = JSON.stringify({ named: [], recommendation: VARIANT });
+  await openRunAgain(page);
   await chooseTier(page, "Siūlyti kitą variantą", "Pigus");
   await button(page, /^Siūlyti kitą variantą/).click();
   await page.getByText("SolidJS", { exact: true }).waitFor();
@@ -153,10 +157,11 @@ const editAndAccept = async (page: Page, { ai }: Stack): Promise<void> => {
   check("the note is gone after a decision", exported.notes === 0);
   await capture(page, "technology-accepted");
 
-  await section(page, "Tikslus aprašymas");
-  await button(page, /^Paruošti/).click();
+  await chooseAction(page, "Paruošti tikslų aprašymą");
   await button(page, "Patvirtinti").waitFor();
-  const precise = await page.locator("[data-section=precise]").innerText();
+  const precise = await page
+    .locator("[data-slot=card]", { hasText: "Paruoštas tikslus aprašymas" })
+    .innerText();
   check(
     "the precise description has exactly the accepted technology",
     precise.includes("Evolu 8 su savo tarpininku") && !/Solid|Netlify/.test(precise),
@@ -168,7 +173,6 @@ const editAndAccept = async (page: Page, { ai }: Stack): Promise<void> => {
 };
 
 const showDecision = async (page: Page): Promise<void> => {
-  await section(page, "Klausimai");
   const decision = page.locator('[data-question-status="resolved"]');
   await decision.getByRole("button").first().click();
   await decision.getByText(/Priežastis: Evolu 8 paprasčiau/).waitFor();
@@ -181,7 +185,6 @@ const showDecision = async (page: Page): Promise<void> => {
 };
 
 const askAboutRejected = async (page: Page): Promise<void> => {
-  await section(page, "Analizė");
   await page
     .locator('[data-technology-area="hosting"]')
     .first()
@@ -196,18 +199,36 @@ const askAboutRejected = async (page: Page): Promise<void> => {
   await button(page, "Paversti klausimu").click();
   await button(page, "Sukurti klausimą").click();
   await page.locator('[data-question-status="open"]').waitFor();
+  await statusButton(page, "Klausimai").waitFor();
   check("a confirmed question returns the idea to Klausimai", true);
 };
 
 const checkLogs = async (page: Page): Promise<void> => {
-  await section(page, "Fono darbų logai");
-  const log = page.locator("[data-section=logs]");
+  await openFold(page, "DI darbų žurnalas");
+  const log = page.locator("[data-fold=logs]");
   await log.getByText("Technologijų rekomendacija").first().waitFor();
   check(
     "the job log has the analysis too",
     await log.getByText("Įgyvendinamumo analizė").first().isVisible(),
   );
-  check("the idea keeps its sections", (await sectionNames(page)).length === 11);
+};
+
+/** Only an accepted question moves the idea. */
+const decideOnSuggestion = async (page: Page): Promise<void> => {
+  await suggested(page).getByRole("button", { name: "Atmesti" }).click();
+  await suggested(page).waitFor({ state: "detached" });
+  check("a rejected question changes nothing", await statusButton(page, "Paruošta").isVisible());
+  await page
+    .locator("[data-sonner-toast]", { hasText: "Klausimas atmestas" })
+    .getByRole("button", { name: "Atšaukti" })
+    .click();
+  await suggested(page).getByRole("button", { name: "Priimti klausimą" }).click();
+  await statusButton(page, "Klausimai").waitFor();
+  const question = page.locator('[data-question-status="open"]');
+  check(
+    "an accepted question moves the idea to Klausimai with its proposed answer",
+    (await question.count()) === 1 && (await question.getByText("Evolu 8").isVisible()),
+  );
 };
 
 const verifyNamed = async (page: Page, stack: Stack): Promise<void> => {
@@ -224,7 +245,7 @@ const verifyNamed = async (page: Page, stack: Stack): Promise<void> => {
     named: [named],
     recommendation: [recommend("storage-sync", "Firebase", "Evolu")],
   });
-  await button(page, "Pradėti").click();
+  await chooseAction(page, ANALYZE);
   await page.getByText("Patikrintos jūsų pasirinktos technologijos").waitFor();
   check(
     "a named technology is checked and gets no replacement",
@@ -237,21 +258,21 @@ const verifyNamed = async (page: Page, stack: Stack): Promise<void> => {
     named: [{ ...named, isBlocker: true, finding: "Neveikia be tinklo.", replacement: "Evolu 8" }],
     recommendation: [],
   });
+  await openRunAgain(page);
   await button(page, /^Siūlyti technologijas/).click();
-  const question = page.locator('[data-question-status="open"]');
-  await question.getByText("Kuo pakeisti „Supabase“?").waitFor();
+  await suggested(page).getByText("Kuo pakeisti „Supabase“?").waitFor();
   check(
-    "a blocker returns the idea to Klausimai with one question",
-    (await question.count()) === 1 && (await question.getByText("Evolu 8").isVisible()),
+    "a blocker only suggests a question and the idea stays in Paruošta",
+    (await suggested(page).count()) === 1 && (await statusButton(page, "Paruošta").isVisible()),
   );
   await capture(page, "technology-blocker");
+  await decideOnSuggestion(page);
 };
 
 const options = { name: "technology", portOffset: 13, hasRelay: false };
 await runWithStack(options, async (stack) => {
   const { page } = await newDevice(stack.browser, "technology");
   await page.goto(stack.url);
-  await button(page, "Pradėti be DI").click();
   await configureProvider(page, { url: stack.url, aiUrl: stack.ai.url, model: "fake-model" });
   await openIdea(page, stack, "Be technologijų", "Programėlė sudaro bėgimo planą.");
   await recommendAndReject(page, stack);

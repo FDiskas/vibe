@@ -3,10 +3,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* The person types in a section of the idea window, and the phone keyboard leaves a low screen. */
+/* The person types in the idea window, and the phone keyboard leaves a low screen. */
 @custom-variant keyboard-open {
   @media (width < 48rem) and (height < 30rem) {
-    [role="dialog"]:has([data-section] :is(input, textarea, .tiptap):focus) & {
+    [role="dialog"]:has([data-idea-content] :is(input, textarea, .tiptap):focus) & {
       @slot;
     }
   }
@@ -197,4 +197,16 @@
 }
 .tiptap .selectedCell {
   @apply bg-accent;
+}
+
+/* A duration of zero would never fire the end events that close dialogs and menus. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

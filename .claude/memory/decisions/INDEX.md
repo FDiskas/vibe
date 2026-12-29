@@ -4,8 +4,11 @@
 - [manual-ai-checks](manual-ai-checks.md) — the final consistency check starts only by hand; export warnings never block. tags: consistency, conflicts, export
 - [token-limits](token-limits.md) — thought and answer caps per job, one schema copy, compact context, derived usage. tags: tokens, thinking, budget, schema, usage, gemini
 - [binding-cost-label](binding-cost-label.md) — a button's tier, model and price are binding; escalation asks; local automation. tags: cost, free, budget, trigger
-- [calm-layout](calm-layout.md) — one section at a time in the idea window, rare settings closed, one split AI button. tags: ui, layout, clutter, disclosure
+- [openrouter-prices](openrouter-prices.md) — catalog, price snapshots, real charge in USD, ECB rate, ranges. tags: openrouter, price, usd, eur, ecb, estimate
+- [calm-layout](calm-layout.md) — one main button per status; the rest in a menu, a fold or advanced settings. tags: ui, layout, clutter, disclosure
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay
 - [local-models](local-models.md) — two libraries and why, live catalog, fit is advice, failure and crash rules. tags: webgpu, webllm, transformers, qwen, gemma, vram
+- [model-download](model-download.md) — one progress place plus a chip, resume by parts, one download per browser, notes. tags: download, progress, chip, resume, queue
 - [settled-contradictions](settled-contradictions.md) — conflict identity, meta questions, stored answers, one local retry. tags: consistency, conflicts, meta, cache, loop
+- [status-translation](status-translation.md) — old seven statuses are translated on read, no bulk write; the way back. tags: migration, archive, status
 - [technology-decisions](technology-decisions.md) — proposal to ADR decision to export; guards in code, blockers, variants. tags: technology, analysis, adr, export

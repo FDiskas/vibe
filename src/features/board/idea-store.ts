@@ -1,5 +1,7 @@
 import type { Db } from "@/db/evolu";
-import { loadAllRows, loadIdeaRows } from "@/db/queries";
+import { fromStoredIdea, type IdeaState } from "@/db/idea-status";
+import { loadStatusHistory } from "@/db/legacy-ideas";
+import { loadAllRows } from "@/db/queries";
 import type { Idea } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { comparePositions, lastPosition, positionBetween, toFlag } from "@/db/values";
@@ -66,26 +68,43 @@ export const targetPosition = (
   );
 };
 
-export const placeIdea = (
+/** Writes the whole state at once, so no status of an earlier version stays behind. */
+export const saveIdeaState = (
   db: Db,
   id: IdeaId,
   // Named fields only: undo passes a whole row, and its system columns must not be written back.
-  { status, position }: Pick<Idea, "status" | "position">,
+  { status, position, isArchived, isImplementing }: IdeaState,
 ): void => {
-  db.update("idea", { id, status, position });
+  db.update("idea", { id, status, position, isArchived, isImplementing });
 };
 
 export const moveIdeaToStatus = async (db: Db, id: IdeaId, status: IdeaStatus): Promise<void> => {
   const ideas = await loadAllRows(db, "idea");
-  placeIdea(db, id, {
-    status,
-    position: targetPosition(ideas, id, { status, beforeId: null }),
-  });
+  const idea = ideas.find((candidate) => candidate.id === id);
+  if (!idea) return;
+  const position = targetPosition(ideas, id, { status, beforeId: null });
+  saveIdeaState(db, id, { ...idea, status, position });
 };
+
+export const archiveIdea = (db: Db, idea: Idea): void =>
+  saveIdeaState(db, idea.id, { ...idea, isArchived: toFlag(true) });
+
+/** An idea that an earlier version cancelled has its last status only in the change history. */
+export const restoreIdea = async (db: Db, idea: Idea): Promise<IdeaState> => {
+  const [latest, ...earlier] = await loadStatusHistory(db, idea.id);
+  const last =
+    latest === "cancelled" ? earlier.find((status) => status !== "cancelled") : undefined;
+  const state: IdeaState = {
+    ...(last ? fromStoredIdea({ ...idea, status: last, isImplementing: null }) : idea),
+    isArchived: toFlag(false),
+  };
+  saveIdeaState(db, idea.id, state);
+  return state;
+};
+
+export const setImplementationMark = (db: Db, idea: Idea, isImplementing: boolean): void =>
+  saveIdeaState(db, idea.id, { ...idea, isImplementing: toFlag(isImplementing) });
 
 export const setIdeaDeleted = (db: Db, id: IdeaId, isDeleted: boolean): void => {
   db.update("idea", { id, isDeleted: toFlag(isDeleted) });
 };
-
-export const loadOpenQuestionCount = async (db: Db, ideaId: IdeaId): Promise<number> =>
-  (await loadIdeaRows(db, "question", ideaId)).filter(({ status }) => status === "open").length;

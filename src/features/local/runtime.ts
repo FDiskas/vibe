@@ -1,5 +1,5 @@
 import type { LocalRuntime } from "./local-model";
-import type { FailureStage, WorkerOutput, WorkerTask } from "./worker-messages";
+import type { FailureStage, TransferProgress, WorkerOutput, WorkerTask } from "./worker-messages";
 
 const WORKER_URLS: Record<LocalRuntime, string> = {
   transformers: "/inference/worker.js",
@@ -26,7 +26,7 @@ export class WorkerError extends Error {
 
 interface RunOptions {
   readonly signal: AbortSignal;
-  readonly onProgress?: (loadedBytes: number) => void;
+  readonly onProgress?: (progress: TransferProgress) => void;
 }
 
 /** Runs one task in its own worker. The end of the worker frees the memory of the model. */
@@ -43,7 +43,7 @@ export const runWorker = async (
         reject(new WorkerError(message || "Nepavyko paleisti vietinio modelio.", "run")),
       );
       worker.addEventListener("message", ({ data }: MessageEvent<WorkerOutput>) => {
-        if ("loaded" in data) onProgress?.(data.loaded);
+        if ("loaded" in data) onProgress?.(data);
         else if ("error" in data) reject(new WorkerError(data.error, data.stage));
         else resolve(data.text);
       });

@@ -16,6 +16,20 @@ const decimalFormat = new Intl.NumberFormat(LOCALE, {
 export const formatDateTime = (value: string | number): string =>
   dateTimeFormat.format(new Date(value));
 
+const ageFormat = new Intl.RelativeTimeFormat(LOCALE, { numeric: "always" });
+const AGE_UNITS = [
+  ["day", 24 * 60 * SECONDS_PER_MINUTE * MS_PER_SECOND],
+  ["hour", 60 * SECONDS_PER_MINUTE * MS_PER_SECOND],
+  ["minute", SECONDS_PER_MINUTE * MS_PER_SECOND],
+] as const;
+
+/** Shows how old something is, for example "prieš 3 dienas". */
+export const formatAge = (since: number, now: number): string => {
+  const age = Math.max(0, now - since);
+  const [unit, length] = AGE_UNITS.find(([, ms]) => age >= ms) ?? [null, 1];
+  return unit ? ageFormat.format(-Math.floor(age / length), unit) : "ką tik";
+};
+
 export const formatNumber = (value: number): string => numberFormat.format(value);
 
 export const formatPercent = (ratio: number): string => `${decimalFormat.format(ratio * 100)} %`;

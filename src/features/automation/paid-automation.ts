@@ -1,14 +1,15 @@
 import type { JobLog } from "@/db/rows";
-import { callsOf, sumCosts } from "@/features/costs/ledger";
+import { entriesOf, sumCosts } from "@/features/costs/ledger";
 import { isJobUnfinished } from "@/features/jobs/job-view";
 import { parseRoute, type Route } from "@/features/routing/route";
 import type { Settings } from "@/features/settings/setting-store";
 
 const monthOf = (iso: string): string => iso.slice(0, "2026-01".length);
 
-export const spentInMonth = (jobs: ReadonlyArray<JobLog>, now: number): number => {
+const spentInMonth = ({ jobs, eurPerUsd, now }: Omit<PaidAutomation, "settings" | "route">) => {
   const month = monthOf(new Date(now).toISOString());
-  return sumCosts(jobs.flatMap(callsOf).filter(({ at }) => monthOf(at) === month)).known;
+  const entries = jobs.flatMap((job) => entriesOf(job, eurPerUsd));
+  return sumCosts(entries.filter(({ at }) => monthOf(at) === month)).known;
 };
 
 /** What the jobs that still run or wait can cost, so that several jobs cannot pass the cap together. */
@@ -19,6 +20,8 @@ interface PaidAutomation {
   readonly settings: Pick<Settings, "paidAutomation" | "budget">;
   readonly route: Pick<Route, "estimate">;
   readonly jobs: ReadonlyArray<JobLog>;
+  /** The budget is in euros, so the dollars of the jobs need the current rate. */
+  readonly eurPerUsd: number;
   readonly now: number;
 }
 
@@ -27,11 +30,12 @@ export const paidAutomationBlocker = ({
   settings: { paidAutomation, budget },
   route: { estimate },
   jobs,
+  eurPerUsd,
   now,
 }: PaidAutomation): string | null => {
   if (!paidAutomation || budget <= 0) return "Mokami automatiniai darbai neleidžiami.";
   if (estimate === null) return "Modelio kaina nežinoma, todėl automatiškai jis nepaleidžiamas.";
-  return spentInMonth(jobs, now) + reservedCost(jobs) + estimate > budget
+  return spentInMonth({ jobs, eurPerUsd, now }) + reservedCost(jobs) + estimate > budget
     ? "Automatinis darbas viršytų mėnesio biudžetą."
     : null;
 };

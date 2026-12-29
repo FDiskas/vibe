@@ -1,13 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import type { Idea, Question } from "@/db/rows";
 import {
   acceptedMarkChanges,
-  expandedQuestionId,
+  currentQuestion,
   findAcceptedComment,
-  nextQuestionStep,
-  shouldMoveToReady,
   sortQuestions,
 } from "@/features/questions/question-flow";
-import { asId, buildQuestion } from "./builders";
+import {
+  acceptSuggestedQuestion,
+  rejectSuggestedQuestion,
+  suggestQuestions,
+} from "@/features/questions/question-store";
+import { asId, buildIdea, buildQuestion } from "./builders";
+import { createMemoryDb } from "./memory-db";
 
 const comment = (id: string, bodyMarkdown: string, isAcceptedDecision: 0 | 1 = 0) => ({
   id: asId<never>(id),
@@ -24,75 +29,58 @@ test("unanswered questions come first, then the newest answers", () => {
   expect(sorted.map(({ title }) => title)).toEqual(["atviras", "naujas", "senas"]);
 });
 
-describe("expandedQuestionId", () => {
-  const first = buildQuestion({ id: asId("first"), status: "open" });
-  const second = buildQuestion({ id: asId("second"), status: "open" });
-  const answered = buildQuestion({ id: asId("answered"), status: "resolved" });
-  const all = [first, second, answered];
-
-  test("starts with the first open question", () => {
-    expect(expandedQuestionId(all, null)).toBe(first.id);
+describe("currentQuestion", () => {
+  test("is the oldest open question", () => {
+    const questions = [
+      buildQuestion({ title: "antras", position: "a2", status: "open" }),
+      buildQuestion({ title: "pirmas", position: "a1", status: "open" }),
+      buildQuestion({ title: "atsakytas", position: "a0" }),
+    ];
+    expect(currentQuestion(questions)?.title).toBe("pirmas");
   });
-  test("is null when nothing is open", () => {
-    expect(expandedQuestionId([answered], null)).toBeNull();
-    expect(expandedQuestionId([], null)).toBeNull();
-  });
-  test("keeps the choice of the user, also when all are closed", () => {
-    expect(expandedQuestionId(all, { id: second.id, wasOpen: true })).toBe(second.id);
-    expect(expandedQuestionId(all, { id: answered.id, wasOpen: false })).toBe(answered.id);
-    expect(expandedQuestionId(all, { id: null, wasOpen: true })).toBeNull();
-  });
-  test("moves on to the next open question after an answer", () => {
-    const decided = { ...first, status: "resolved" as const };
-    expect(expandedQuestionId([second, decided], { id: first.id, wasOpen: true })).toBe(second.id);
-  });
-  test("a reopened question stays expanded", () => {
-    const reopened = { ...answered, status: "open" as const };
-    expect(expandedQuestionId([first, reopened], { id: answered.id, wasOpen: false })).toBe(
-      answered.id,
-    );
-  });
-  test("ignores a choice that no longer exists", () => {
-    expect(expandedQuestionId([second], { id: first.id, wasOpen: true })).toBe(second.id);
+  test("ignores a question that the analysis only suggests", () => {
+    expect(currentQuestion([buildQuestion({ status: "suggested" })])).toBeNull();
   });
 });
 
-describe("nextQuestionStep", () => {
-  test("waits while one question is open", () => {
-    expect(nextQuestionStep("questions", [{ status: "resolved" }, { status: "open" }])).toBe(
-      "answer-open-question",
-    );
-  });
-  test("asks the next question when all are answered or cancelled", () => {
-    expect(nextQuestionStep("questions", [{ status: "resolved" }, { status: "cancelled" }])).toBe(
-      "generate-question",
-    );
-  });
-  test.each(["idea", "ready", "analyzing", "implementing", "done", "cancelled"] as const)(
-    "does nothing in status %s",
-    (status) => {
-      expect(nextQuestionStep(status, [])).toBe("none");
-    },
-  );
+const openStore = () => createMemoryDb({ idea: [buildIdea({ status: "ready" })], question: [] });
+
+const readState = ({ read: readRows }: ReturnType<typeof openStore>) => ({
+  status: readRows<Idea>("idea")[0]!.status,
+  questions: readRows<Question>("question").map(({ title, status }) => ({ title, status })),
 });
 
-describe("shouldMoveToReady", () => {
-  const ready = {
-    ideaStatus: "questions",
-    openQuestions: 0,
-    aiFoundNoQuestion: true,
-  } as const;
-  test("moves when nothing serious is left", () => {
-    expect(shouldMoveToReady(ready)).toBe(true);
+describe("a suggested question", () => {
+  const TITLE = "Kaip gauti licenciją?";
+  const suggest = async () => {
+    const store = openStore();
+    await suggestQuestions(store.db, asId("idea-1"), [{ title: TITLE, bodyMarkdown: "" }]);
+    return { store, question: store.read<Question>("question")[0]! };
+  };
+
+  test("does not move the idea", async () => {
+    const { store } = await suggest();
+    expect(readState(store)).toEqual({
+      status: "ready",
+      questions: [{ title: TITLE, status: "suggested" }],
+    });
   });
-  test("stays when a question is open", () => {
-    expect(shouldMoveToReady({ ...ready, openQuestions: 1 })).toBe(false);
+  test("moves the idea to its questions when the user accepts it", async () => {
+    const { store, question } = await suggest();
+    await acceptSuggestedQuestion(store.db, question);
+    expect(readState(store)).toEqual({
+      status: "questions",
+      questions: [{ title: TITLE, status: "open" }],
+    });
   });
-  test("stays when the user already moved the card", () => {
-    expect(shouldMoveToReady({ ...ready, ideaStatus: "cancelled" })).toBe(false);
-  });
-  test("stays while the AI still has a question", () => {
-    expect(shouldMoveToReady({ ...ready, aiFoundNoQuestion: false })).toBe(false);
+  test("changes nothing when the user rejects it, and does not come back", async () => {
+    const { store, question } = await suggest();
+    rejectSuggestedQuestion(store.db, question);
+    await suggestQuestions(store.db, asId("idea-1"), [{ title: TITLE, bodyMarkdown: "" }]);
+    expect(readState(store)).toEqual({
+      status: "ready",
+      questions: [{ title: TITLE, status: "cancelled" }],
+    });
   });
 });
 

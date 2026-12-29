@@ -2,7 +2,7 @@
 name: technology-decisions
 description: How a technology goes from a proposal to an ADR decision and the export, and which guards are in code
 keywords: [technology, technologijos, analysis, adr, recommendation, blocker, export, stack, variant]
-source: repository owner, spec "technology recommendation in the Analizuojama stage"
+source: repository owner
 updated: 2026-12-29
 ---
 
@@ -11,7 +11,7 @@ updated: 2026-12-29
 - Code writes the section "Pasirinktos technologijos" from the accepted decisions, in the precise description and in the export (`technology-decisions.ts`). An export replaces an older copy of this section.
 - `cleanTechnology` drops a recommendation for a named, decided or rejected choice. `cleanCorrection` drops a corrected text that uses a proposed technology.
 - The analysis verifies or recommends in its one request. "Siūlyti kitą variantą" is its own job kind, `technology`.
-- A technology blocker adds one question by code. A product blocker only moves the idea, and the user generates the question.
+- The analysis is the action "Patikrinti prieš eksportą" in Paruošta. A blocker and a new question arrive with the question status `suggested`. Only an accepted one opens and moves the idea to Klausimai. A rejected one becomes `cancelled`, so the model does not suggest it again.
 
 ### Why
 - The owner requires that no unaccepted proposal reaches the export. A rule in a prompt is not enough for that.

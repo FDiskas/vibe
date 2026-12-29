@@ -1,6 +1,13 @@
 /// <reference lib="webworker" />
+import { stageOfDownloadError } from "./connection";
 import type { LocalModel } from "./local-model";
-import type { FailureStage, LocalInput, WorkerOutput, WorkerTask } from "./worker-messages";
+import type {
+  FailureStage,
+  LocalInput,
+  TransferProgress,
+  WorkerOutput,
+  WorkerTask,
+} from "./worker-messages";
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -11,7 +18,7 @@ export interface ModelRuntime {
   /** The only step that may use the network. Returns the size in bytes. */
   readonly download: (
     model: LocalModel,
-    onProgress: (loadedBytes: number) => void,
+    onProgress: (progress: TransferProgress) => void,
   ) => Promise<number>;
   readonly load: (model: LocalModel) => Promise<Generate>;
 }
@@ -47,9 +54,9 @@ const withoutThoughts = (text: string): string =>
 const perform = async (runtime: ModelRuntime, request: WorkerTask): Promise<string> => {
   const { task, model } = request;
   if (task === "download") {
-    const bytes = await inStage("download", () =>
-      runtime.download(model, (loaded) => post({ loaded })),
-    );
+    const bytes = await runtime.download(model, post).catch((error: unknown) => {
+      throw new StageError(stageOfDownloadError(error), error);
+    });
     return String(bytes);
   }
   const generate = await inStage("load", () => runtime.load(model));

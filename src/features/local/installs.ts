@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { modelCache, type LocalModel } from "./local-model";
+import { measureModel } from "./stored-bytes";
 import { removeWebllmFiles } from "./webllm-files";
 
 const MARKER = "/local-model-ready";
@@ -7,6 +8,9 @@ const CACHE_PREFIX = modelCache("");
 
 /** The size in bytes of each model on this device. A model whose download did not end has 0. */
 export type Installs = ReadonlyMap<string, number>;
+
+/** The bytes that an unfinished download left on this device. */
+let partials: ReadonlyMap<string, number> = new Map();
 
 /** Null until the browser answers. */
 let installs: Installs | null = null;
@@ -33,6 +37,10 @@ export const refreshInstalls = async (): Promise<Installs> => {
   const found = new Map(
     await Promise.all(ids.map(async (id) => [id, await installedBytes(id)] as const)),
   );
+  const unfinished = [...found].filter(([, bytes]) => bytes === 0);
+  partials = new Map(
+    await Promise.all(unfinished.map(async ([id]) => [id, await measureModel(id)] as const)),
+  );
   publish(found);
   return found;
 };
@@ -45,6 +53,11 @@ const subscribe = (listener: () => void): (() => void) => {
 };
 
 export const useInstalls = (): Installs | null => useSyncExternalStore(subscribe, () => installs);
+
+export const partialBytes = (id: string): number => partials.get(id) ?? 0;
+
+export const usePartialBytes = (id: string): number =>
+  useSyncExternalStore(subscribe, () => partialBytes(id));
 
 /** An own cache also for a runtime that keeps its files elsewhere, so a broken download shows. */
 export const markStarted = async (id: string): Promise<void> => {

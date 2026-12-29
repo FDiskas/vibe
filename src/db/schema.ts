@@ -6,12 +6,12 @@ import {
   CONFLICT_STATUSES,
   DECISION_SOURCES,
   GLOSSARY_SOURCES,
-  IDEA_STATUSES,
   JOB_KINDS,
   JOB_STATUSES,
   PROPOSAL_KINDS,
   PROPOSAL_STATUSES,
   QUESTION_STATUSES,
+  STORED_IDEA_STATUSES,
   TECHNOLOGY_AREAS,
   TECHNOLOGY_ITEM_STATUSES,
   VERIFICATION_STATUSES,
@@ -48,6 +48,8 @@ export const AnalysisReportId = id("AnalysisReport");
 export type AnalysisReportId = typeof AnalysisReportId.Output;
 export const TechnologyItemId = id("TechnologyItem");
 export type TechnologyItemId = typeof TechnologyItemId.Output;
+export const PriceSnapshotId = id("PriceSnapshot");
+export type PriceSnapshotId = typeof PriceSnapshotId.Output;
 
 const NullableText = nullOr(Text);
 const NullableNumber = nullOr(FiniteNumber);
@@ -61,8 +63,12 @@ export const Schema = {
     id: IdeaId,
     title: Text,
     descriptionMarkdown: Text,
-    status: z.enum(IDEA_STATUSES),
+    /** Read it through `toRows`, which translates the statuses of earlier versions. */
+    status: z.enum(STORED_IDEA_STATUSES),
     position: Text,
+    isArchived: NullableBoolean,
+    /** Null while the user never set the mark. Then a saved implementation link sets it. */
+    isImplementing: NullableBoolean,
     implementationUrl: NullableText,
     implementationNotes: NullableText,
     acceptedPromptMarkdown: NullableText,
@@ -152,6 +158,8 @@ export const Schema = {
     /** The check of the technologies that the idea names. */
     technologyMarkdown: NullableText,
     technologyBlockersMarkdown: NullableText,
+    /** Set when the user has read the report, so it opens collapsed. */
+    reviewedAt: NullableText,
     /** One name on each line. Null when the analysis did not look at technologies. */
     namedTechnologies: NullableText,
     ...restorable,
@@ -223,6 +231,15 @@ export const Schema = {
     id: SettingId,
     key: Text,
     value: Text,
+    ...restorable,
+  },
+  /** The history of OpenRouter prices. A new price adds a row and never changes an old one. */
+  priceSnapshot: {
+    id: PriceSnapshotId,
+    model: Text,
+    since: Text,
+    /** Dollars for a million tokens. */
+    quoteJson: Text,
     ...restorable,
   },
   /** Synced end-to-end encrypted. Must never reach a backup, an export or a log. */

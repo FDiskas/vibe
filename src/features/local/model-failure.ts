@@ -13,27 +13,44 @@ const MAX_ERROR_CHARS = 300;
 const CRASH_ERROR =
   "Naršyklės kortelė nustojo veikti, kol modelis dirbo. Tikriausiai pritrūko atminties.";
 
-const switchFrom = async (failed: LocalModel): Promise<LocalModel | null> => {
+/** What can replace the active model, or null when another model is active or nothing fits. */
+const findReplacement = async (failed: LocalModel) => {
   const device = await detectDevice();
   if (activeModelId(device, readChosenId()) !== failed.id) return null;
   const installs = await refreshInstalls();
-  const next = findFallback({
-    failed,
-    device,
-    health: readHealth(),
-    isInstalled: (id) => Boolean(installs.get(id)),
-  });
-  if (next) switchTo(next);
-  return next;
+  const isInstalled = (id: string): boolean => Boolean(installs.get(id));
+  const model = findFallback({ failed, device, health: readHealth(), isInstalled });
+  return model && { model, isInstalled: isInstalled(model.id) };
 };
 
-/** Remembers that a model does not work here, goes back to one that does, and says so. */
+const switchFrom = async (failed: LocalModel): Promise<LocalModel | null> => {
+  const next = await findReplacement(failed);
+  if (next) switchTo(next.model);
+  return next?.model ?? null;
+};
+
+/** Keeps local jobs alive after a failed download. It never picks a model that is not here yet. */
+export const returnToInstalled = async (failed: LocalModel): Promise<LocalModel | null> => {
+  const next = await findReplacement(failed);
+  if (!next?.isInstalled) return null;
+  switchTo(next.model);
+  return next.model;
+};
+
+/** Remembers that a model does not work here. Returns the model that replaces it, if any. */
+export const markFailedAndSwitch = (
+  model: LocalModel,
+  message: string,
+): Promise<LocalModel | null> => {
+  markFailed(model.id, message.slice(0, MAX_ERROR_CHARS));
+  return switchFrom(model);
+};
+
+/** The same during a job, where no card is on the screen to tell about it. */
 export const handleModelFailure = async (model: LocalModel, message: string): Promise<void> => {
-  const error = message.slice(0, MAX_ERROR_CHARS);
-  markFailed(model.id, error);
-  const next = await switchFrom(model);
+  const next = await markFailedAndSwitch(model, message);
   notifyError(`Modelis „${model.name}“ nepavyko šiame įrenginyje`, {
-    description: `${error} ${next ? `Dabar naudojamas „${next.name}“.` : "Kitą modelį galite pasirinkti DI nustatymuose."}`,
+    description: `${message.slice(0, MAX_ERROR_CHARS)} ${next ? `Dabar naudojamas „${next.name}“.` : "Kitą modelį galite pasirinkti išplėstiniuose nustatymuose."}`,
     action: { label: "Nustatymai", onClick: () => navigate(settingsPath("ai")) },
   });
 };

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { summarizeCards } from "@/features/board/card-summary";
-import { firstSection } from "@/features/idea/idea-sections";
+import { formatShortCost } from "@/features/costs/ledger";
 import { findActiveJob, jobSignalOf } from "@/features/jobs/job-view";
 import { DISMISSED_NOTE } from "@/features/jobs/job-note";
 import { JOB_STUCK_AFTER_MS } from "@/shared/limits";
 import { asId, buildJob } from "./builders";
 
 const START = Date.parse("2026-01-01T10:00:00.000Z");
-const NO_ROWS = { questions: [], conflicts: [], items: [], attachments: [] };
+const NO_ROWS = { questions: [], conflicts: [], items: [], attachments: [], eurPerUsd: 0.9 };
 
 describe("unfinished jobs of a card", () => {
   const ideaJob = buildJob({ id: asId("idea-job") });
@@ -71,16 +71,6 @@ describe("jobSignalOf", () => {
   });
 });
 
-describe("firstSection", () => {
-  test("follows the status", () => {
-    expect(firstSection("idea", false)).toBe("overview");
-    expect(firstSection("done", false)).toBe("verification");
-  });
-  test("an open conflict comes first in every status", () => {
-    expect(firstSection("ready", true)).toBe("conflicts");
-  });
-});
-
 const hasCost = (job: ReturnType<typeof buildJob>): boolean =>
   summarizeCards({ ...NO_ROWS, jobs: [job] })("idea-1").hasCost;
 
@@ -88,5 +78,15 @@ describe("cost on a card", () => {
   test("shows only when something was paid or its price is unknown", () => {
     expect(hasCost(buildJob({ status: "queued" }))).toBe(false);
     expect(hasCost(buildJob({ status: "done", callsJson: null }))).toBe(true);
+  });
+});
+
+describe("the one cost number", () => {
+  test.each([
+    [{ known: 0.84, unknown: 0 }, "DI 0,84 €"],
+    [{ known: 0.84, unknown: 2 }, "DI 0,84 € + nežinoma"],
+    [{ known: 0, unknown: 1 }, "DI 0 € + nežinoma"],
+  ])("%j shows as %s", (cost, text) => {
+    expect(formatShortCost(cost)).toBe(text);
   });
 });

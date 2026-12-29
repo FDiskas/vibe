@@ -1,40 +1,23 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import {
-  CircleAlertIcon,
-  CircleHelpIcon,
-  ListChecksIcon,
-  TriangleAlertIcon,
-  type LucideIcon,
-} from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type SyntheticEvent } from "react";
 import { cn } from "cn";
 import { Link } from "@/app/link";
 import { ideaPath } from "@/app/router";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { Idea } from "@/db/rows";
 import { AttachmentImage } from "@/features/attachments/attachment-gallery";
 import { toPlainText } from "@/lib/text";
-import { needsVerification, type IdeaStatus } from "@/shared/statuses";
 import type { CardSummary } from "./card-summary";
+import { CardBadges } from "./idea-badges";
 import { IdeaJobBadge } from "./idea-job-badge";
 import { IdeaMenu } from "./idea-menu";
+import type { IdeaActions } from "./use-idea-actions";
 
-const CountBadge = ({
-  icon: Icon,
-  count,
-  label,
-}: {
-  icon: LucideIcon;
-  count: number;
-  label: string;
-}) =>
-  count > 0 && (
-    <Badge variant="secondary">
-      <Icon aria-hidden />
-      {label}: {count}
-    </Badge>
-  );
+/** A press on a control of the card must not start a drag. */
+const keepFromDrag = {
+  onMouseDown: (event: SyntheticEvent) => event.stopPropagation(),
+  onTouchStart: (event: SyntheticEvent) => event.stopPropagation(),
+};
 
 interface IdeaCardContentProps {
   readonly idea: Idea;
@@ -43,14 +26,13 @@ interface IdeaCardContentProps {
 
 export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
   const excerpt = useMemo(() => toPlainText(idea.descriptionMarkdown), [idea.descriptionMarkdown]);
-  const { openQuestions, openConflicts, waitingItems, thumbnail, unfinishedJobs, stoppedJobs } =
-    summary;
+  const { thumbnail, unfinishedJobs } = summary;
   return (
     <>
       {thumbnail && (
         <AttachmentImage attachment={thumbnail} className="h-28 w-full rounded-t-xl object-cover" />
       )}
-      <div className="grid gap-2 p-3">
+      <div className="grid min-w-0 p-3">
         <CardTitle className="-ml-1 line-clamp-2 min-h-8 pr-9 pl-1 text-sm leading-snug font-medium break-words">
           <Link
             href={ideaPath(idea.id)}
@@ -65,19 +47,13 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
             {excerpt}
           </p>
         )}
-        <div className="flex flex-wrap gap-1.5 empty:hidden">
+        <div
+          role="presentation"
+          className="relative z-10 -mb-2 flex w-fit max-w-full flex-wrap items-center gap-x-1.5 empty:hidden"
+          {...keepFromDrag}
+        >
           <IdeaJobBadge jobs={unfinishedJobs} />
-          <CountBadge icon={CircleAlertIcon} count={stoppedJobs} label="Sustojo DI darbai" />
-          <CountBadge icon={CircleHelpIcon} count={openQuestions} label="Atviri klausimai" />
-          <CountBadge icon={TriangleAlertIcon} count={openConflicts} label="Prieštaravimai" />
-          {needsVerification(idea.status) && (
-            <CountBadge icon={ListChecksIcon} count={waitingItems} label="Laukia patikros" />
-          )}
-          {summary.hasCost && (
-            <span className="self-center text-xs text-muted-foreground tabular-nums">
-              DI · {summary.cost}
-            </span>
-          )}
+          <CardBadges idea={idea} summary={summary} />
         </div>
       </div>
     </>
@@ -85,18 +61,28 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
 };
 
 interface IdeaCardProps extends IdeaCardContentProps {
-  readonly onMove: (status: IdeaStatus) => void;
-  readonly onDelete: () => void;
+  readonly actions: IdeaActions;
 }
 
-export const IdeaCard = ({ idea, summary, onMove, onDelete }: IdeaCardProps) => {
+/** The menu lies above the stretched link of the title. */
+export const CardMenu = ({ idea, summary, actions }: IdeaCardProps) => (
+  <div
+    role="presentation"
+    className={cn("absolute right-0 z-10", summary.thumbnail ? "top-28" : "top-0")}
+    {...keepFromDrag}
+  >
+    <IdeaMenu idea={idea} actions={actions} />
+  </div>
+);
+
+export const IdeaCard = ({ idea, summary, actions }: IdeaCardProps) => {
   const drag = useDraggable({ id: idea.id });
   const drop = useDroppable({
     id: `card:${idea.id}`,
     data: { status: idea.status, beforeId: idea.id },
   });
   return (
-    <li ref={drop.setNodeRef}>
+    <li ref={drop.setNodeRef} className="min-w-0">
       <Card
         ref={drag.setNodeRef}
         {...drag.listeners}
@@ -107,14 +93,7 @@ export const IdeaCard = ({ idea, summary, onMove, onDelete }: IdeaCardProps) => 
         )}
       >
         <IdeaCardContent idea={idea} summary={summary} />
-        <div
-          role="presentation"
-          className={cn("absolute right-0 z-10", summary.thumbnail ? "top-28" : "top-0")}
-          onMouseDown={(event) => event.stopPropagation()}
-          onTouchStart={(event) => event.stopPropagation()}
-        >
-          <IdeaMenu idea={idea} onMove={onMove} onDelete={onDelete} />
-        </div>
+        <CardMenu idea={idea} summary={summary} actions={actions} />
       </Card>
     </li>
   );

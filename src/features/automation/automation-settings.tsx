@@ -3,7 +3,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useEvolu } from "@/db/evolu";
-import { BudgetInput } from "@/features/costs/budget-input";
 import { readBattery } from "@/features/jobs/job-conditions";
 import { isPhone } from "@/features/local/device-info";
 import { CollapsibleBlock } from "@/features/settings/settings-block";
@@ -61,14 +60,11 @@ export const AutomationSettings = () => {
         />
       </Label>
       {paidAutomation && (
-        <>
-          <BudgetInput />
-          <p className="text-sm text-muted-foreground">
-            {budget > 0
-              ? "Mokamas darbas nepasileis pats, jei viršytų šį biudžetą arba jei jo kaina nežinoma."
-              : "Įrašykite mėnesio biudžetą. Be jo mokami darbai patys nepasileidžia."}
-          </p>
-        </>
+        <p className="text-sm text-muted-foreground">
+          {budget > 0
+            ? "Mokamas darbas nepasileis pats, jei viršytų mėnesio biudžetą arba jei jo kaina nežinoma."
+            : "Įrašykite mėnesio biudžetą šio puslapio viršuje. Be jo mokami darbai patys nepasileidžia."}
+        </p>
       )}
     </CollapsibleBlock>
   );

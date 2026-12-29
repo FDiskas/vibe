@@ -7,7 +7,7 @@ import { stripSignatures } from "@/features/ai/strip-signatures";
 import { costOfJobs } from "@/features/costs/ledger";
 import { describeTokens } from "@/features/costs/token-text";
 import { makeEntry, upgradeEntry } from "@/features/debug-log/entry";
-import { buildJob } from "./builders";
+import { buildJob, NO_PRICING } from "./builders";
 import { withFakeProvider } from "./fake-provider";
 import recorded from "./fixtures/gemini-without-prompt-count.json";
 
@@ -37,7 +37,7 @@ const runCall = async (reply: object, changes: Partial<CompletionRequest> = {}) 
       { ...request, ...changes },
       {
         tier: "main",
-        rates: {},
+        pricing: NO_PRICING,
         signal: new AbortController().signal,
       },
     ),
@@ -107,7 +107,7 @@ describe("incomplete usage", () => {
     const { call } = await runCall(withoutUsage);
     expect(call.usage).toBeUndefined();
     const job = buildJob({ status: "done", callsJson: JSON.stringify([call]) });
-    expect(costOfJobs([job])).toEqual({ known: 0, unknown: 1 });
+    expect(costOfJobs([job], 0.9)).toEqual({ known: 0, unknown: 1 });
   });
 });
 

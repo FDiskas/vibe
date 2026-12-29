@@ -22,6 +22,7 @@ export type AiOutcome =
       readonly truncated?: boolean;
       readonly usage?: Completion["usage"];
       readonly model?: string;
+      readonly endpoint?: string;
       readonly thinkingLabel?: string;
     })
   | (Measurement & {

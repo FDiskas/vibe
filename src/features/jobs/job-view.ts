@@ -150,11 +150,11 @@ export const jobSignalOf = (jobs: ReadonlyArray<JobLog>, now: number): JobSignal
   return views.some(isJobProblem) ? "problem" : null;
 };
 
-/** The automatic jobs that run, or that stopped and wait for a decision. */
-export const openAutomaticJobs = (jobs: ReadonlyArray<JobLog>, now: number): JobLog[] =>
-  newestAutomaticJobs(jobs).filter((job) => {
+/** The jobs of the idea itself that run, or that stopped and wait for a decision. */
+export const openIdeaJobs = (jobs: ReadonlyArray<JobLog>, now: number): JobLog[] =>
+  newestOpenJobs(jobs).filter((job) => {
     const view = toJobView(job, now);
-    return isJobActive(view) || isJobProblem(view);
+    return job.targetId === null && (isJobActive(view) || isJobProblem(view));
   });
 
 export const countStoppedAutomaticJobs = (jobs: ReadonlyArray<JobLog>): number =>

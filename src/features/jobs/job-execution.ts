@@ -6,6 +6,7 @@ import { nowIso, toNumber } from "@/db/values";
 import { forgetInBackground } from "@/features/ai/background/ask-in-background";
 import { capabilitiesFor } from "@/features/ai/execute-call";
 import { paidAutomationBlocker } from "@/features/automation/paid-automation";
+import { loadPricing } from "@/features/costs/pricing";
 import { loadIdea } from "@/features/board/idea-store";
 import { isPaidJob, parseRoute, type Route } from "@/features/routing/route";
 import { loadAiSetup, readSettings, type AiSetup } from "@/features/settings/setting-store";
@@ -56,7 +57,6 @@ const runHandler = async (
   const { id, jobKind: kind, ideaId, targetId } = job;
   if (kind === "replay") return;
   const api = await loadAiSetup(db);
-  const { rates } = readSettings(await loadAllRows(db, "setting"));
   const setup = api ?? NO_API;
   if (!api && route.tier !== "local") throw new Error("Nustatykite DI tiekėją.");
   const handler = handlers?.[kind];
@@ -79,7 +79,7 @@ const runHandler = async (
       kind,
       ideaId,
       route,
-      rates,
+      pricing: await loadPricing(db),
       setup,
       signal,
       onUsage: (usage) => db.update("jobLog", { id, ...toUsageColumns(usage) }),
@@ -94,7 +94,9 @@ const checkPaidAutomation = async (db: Db, id: JobLogId, route: Route): Promise<
   if (!route.automatic || route.tier === "local") return;
   const settings = readSettings(await loadAllRows(db, "setting"));
   const others = (await loadAllRows(db, "jobLog")).filter((job) => job.id !== id);
-  const blocker = paidAutomationBlocker({ settings, route, jobs: others, now: Date.now() });
+  const { eurPerUsd } = await loadPricing(db);
+  const now = Date.now();
+  const blocker = paidAutomationBlocker({ settings, route, jobs: others, eurPerUsd, now });
   if (blocker) throw new Error(blocker);
 };
 

@@ -6,7 +6,7 @@ import { JOB_LIMITS } from "@/features/routing/job-limits";
 import type { AiSetup } from "@/features/settings/setting-store";
 import { hashBytes } from "@/lib/hash";
 import { JOB_KINDS, type JobKind } from "@/shared/statuses";
-import { asId, buildIdea, buildJob, buildQuestion, buildTerm } from "./builders";
+import { asId, buildIdea, buildJob, buildQuestion, buildTerm, NO_PRICING } from "./builders";
 import { withFakeProvider } from "./fake-provider";
 
 const MODEL = "gemini-4-neon";
@@ -110,7 +110,7 @@ const inspect = async (kind: JobKind, structuredOutput = true) => {
     kind,
     setup,
     signal: new AbortController().signal,
-    rates: {},
+    pricing: NO_PRICING,
     onUsage: () => undefined,
     route: {
       provider: "gemini",

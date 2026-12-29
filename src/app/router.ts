@@ -1,16 +1,18 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { IdeaId } from "@/db/schema";
 
-export const SETTINGS_TABS = ["ai", "data", "stats", "appearance"] as const;
+export const SETTINGS_TABS = ["ai", "data", "stats"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export type Route =
   | { readonly page: "board"; readonly ideaId: IdeaId | null }
+  | { readonly page: "archive" }
   | { readonly page: "settings"; readonly tab: SettingsTab };
 
 const NAVIGATION_EVENT = "vibe:navigate";
 
 export const boardPath = "/";
+export const archivePath = "/archive";
 export const ideaPath = (id: IdeaId): string => `/idea/${id}`;
 export const settingsPath = (tab: SettingsTab): string => `/settings/${tab}`;
 
@@ -22,11 +24,27 @@ export const parseRoute = (pathname: string): Route => {
       tab: SETTINGS_TABS.find((tab) => tab === value) ?? "ai",
     };
   }
+  if (page === "archive") return { page: "archive" };
   return {
     page: "board",
     ideaId: page === "idea" && value ? (value as IdeaId) : null,
   };
 };
+
+/** The address that the app itself uses for a route. */
+const pathOf = (route: Route): string => {
+  switch (route.page) {
+    case "settings":
+      return settingsPath(route.tab);
+    case "archive":
+      return archivePath;
+    case "board":
+      return route.ideaId ? ideaPath(route.ideaId) : boardPath;
+  }
+};
+
+/** An old link can still name a status or a section after the idea. It opens the idea itself. */
+export const canonicalPath = (pathname: string): string => pathOf(parseRoute(pathname));
 
 export const navigate = (path: string): void => {
   if (path === location.pathname) return;
@@ -45,5 +63,11 @@ const subscribe = (listener: () => void): (() => void) => {
 
 export const useRoute = (): Route => {
   const pathname = useSyncExternalStore(subscribe, () => location.pathname);
+  useEffect(() => {
+    const path = canonicalPath(pathname);
+    if (path === pathname) return;
+    history.replaceState(null, "", path + location.search + location.hash);
+    window.dispatchEvent(new Event(NAVIGATION_EVENT));
+  }, [pathname]);
   return useMemo(() => parseRoute(pathname), [pathname]);
 };

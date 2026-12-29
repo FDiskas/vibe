@@ -14,10 +14,20 @@ export type WorkerTask =
   | { readonly task: "load"; readonly model: LocalModel }
   | { readonly task: "answer"; readonly model: LocalModel; readonly input: LocalInput };
 
-/** Where a model stopped. Only "load" and "gpu" say that the model does not fit this device. */
-export type FailureStage = "download" | "load" | "run" | "gpu";
+/**
+ * Where a model stopped. Only "load" and "gpu" say that the model does not fit this device.
+ * After "network" a next attempt continues, and "storage" means that the browser has no room.
+ */
+export type FailureStage = "download" | "network" | "storage" | "load" | "run" | "gpu";
+
+export interface TransferProgress {
+  /** All bytes of the model on this device, also those of an earlier attempt. */
+  readonly loaded: number;
+  /** The bytes that this attempt got from the network. Only they tell the speed. */
+  readonly received: number;
+}
 
 export type WorkerOutput =
-  | { readonly loaded: number }
+  | TransferProgress
   | { readonly text: string }
   | { readonly error: string; readonly stage: FailureStage };

@@ -11,7 +11,20 @@ export interface LocalCall {
   readonly at: number;
 }
 
+/** A download that the test moves by hand. The page asks for it again and again. */
+export interface ScriptedDownload {
+  /** The part of the model that arrived, from 0 to 1. */
+  share: number;
+  /** Ends the current attempt. The next attempt starts after the test clears it. */
+  failure: { readonly error: string; readonly stage: "network" | "storage" | "download" } | null;
+  isDone: boolean;
+}
+
 export interface FakeLocal {
+  /** Null downloads each model at once. */
+  download: ScriptedDownload | null;
+  /** The models whose download began, one entry for each attempt. */
+  readonly attempts: string[];
   readonly calls: LocalCall[];
   delayMs: number;
   /** Answers one request. A thrown error becomes the error of the model. */
@@ -51,15 +64,19 @@ interface FakeLocalOptions {
   /** The models on the device. Without a list the device has every verified one. */
   readonly downloaded?: ReadonlyArray<string>;
   readonly device?: FakeDevice;
+  /** The test moves each download by hand, through `download`. */
+  readonly isScripted?: boolean;
 }
 
 export const installFakeLocal = async (
   context: BrowserContext,
-  { downloaded = ALL_MODELS, device = {} }: FakeLocalOptions = {},
+  { downloaded = ALL_MODELS, device = {}, isScripted = false }: FakeLocalOptions = {},
 ): Promise<FakeLocal> => {
   /** The workers that compute now. A real worker stops at once when the app ends it. */
   const active = new Set<string>();
   const local: FakeLocal = {
+    download: isScripted ? { share: 0, failure: null, isDone: false } : null,
+    attempts: [],
     calls: [],
     delayMs: 100,
     answer: usualAnswer,
@@ -68,10 +85,13 @@ export const installFakeLocal = async (
     broken: new Map(),
   };
   await context.exposeFunction("stopLocally", (worker: string) => void active.delete(worker));
+  await context.exposeFunction("readDownload", () => JSON.stringify(local.download));
   await context.exposeFunction("answerLocally", async (worker: string, request: string) => {
     const task = JSON.parse(request) as WorkerTask;
     const { id } = task.model;
     if (task.task === "download") {
+      local.attempts.push(id);
+      if (local.download) return "";
       await Bun.sleep(local.delayMs);
       return JSON.stringify({ text: FAKE_MODEL_BYTES });
     }
@@ -107,7 +127,7 @@ export const installFakeLocal = async (
     }
   });
   await context.addInitScript(
-    ({ caches: names, bytes, steps, device: fake }) => {
+    ({ caches: names, bytes, steps, device: fake, cachePrefix, pollMs, hasScript }) => {
       const { maxBufferSize = 2 ** 31, deviceMemory = 16, vendor = "nvidia" } = fake;
       const gpu = {
         requestAdapter: async () => ({
@@ -139,11 +159,44 @@ export const installFakeLocal = async (
           const send = (data: unknown): void => {
             if (!this.#isStopped) this.dispatchEvent(new MessageEvent("message", { data }));
           };
-          const { task, model } = message as { task: string; model: { downloadBytes: number } };
+          const { task, model } = message as {
+            task: string;
+            model: { id: string; downloadBytes: number };
+          };
           if (task === "download")
-            for (let step = 1; step < steps; step += 1)
-              send({ loaded: (model.downloadBytes * step) / steps });
-          void ask(this.#id, JSON.stringify(message)).then((data) => send(JSON.parse(data)));
+            for (let step = 1; step < steps; step += 1) {
+              const loaded = (model.downloadBytes * step) / steps;
+              if (!hasScript) send({ loaded, received: loaded });
+            }
+          void ask(this.#id, JSON.stringify(message)).then((data) =>
+            data ? send(JSON.parse(data)) : this.#followScript(model, send),
+          );
+        }
+        /** Keeps what arrived in the cache, like the real worker, also when the page ends it. */
+        async #followScript(
+          { id, downloadBytes }: { id: string; downloadBytes: number },
+          send: (data: unknown) => void,
+        ): Promise<void> {
+          const read = Reflect.get(window, "readDownload") as () => Promise<string>;
+          const cache = await caches.open(`${cachePrefix}${id}`);
+          let first: number | null = null;
+          while (!this.#isStopped) {
+            const { share, failure, isDone } = JSON.parse(await read()) as {
+              share: number;
+              failure: object | null;
+              isDone: boolean;
+            };
+            const loaded = Math.round(downloadBytes * share);
+            first ??= loaded;
+            if (loaded > 0) {
+              const headers = { "content-length": String(loaded) };
+              await cache.put(`https://huggingface.co/${id}/part`, new Response("", { headers }));
+            }
+            if (failure) return send(failure);
+            send({ loaded, received: loaded - first });
+            if (isDone) return send({ text: String(downloadBytes) });
+            await new Promise((resolve) => setTimeout(resolve, pollMs));
+          }
         }
         terminate(): void {
           this.#isStopped = true;
@@ -162,6 +215,9 @@ export const installFakeLocal = async (
       bytes: FAKE_MODEL_BYTES,
       steps: DOWNLOAD_STEPS,
       device,
+      cachePrefix: modelCache(""),
+      pollMs: 100,
+      hasScript: isScripted,
     },
   );
   return local;

@@ -1,6 +1,15 @@
 import { encode } from "gpt-tokenizer/encoding/o200k_base";
 import { chromium } from "playwright";
-import { button, chooseTier, createIdeaNamed, decideByHand, section } from "./page-actions.ts";
+import {
+  button,
+  chooseAction,
+  chooseTier,
+  createIdeaNamed,
+  decideByHand,
+  openAdvancedSettings,
+  openFold,
+  setStatus,
+} from "./page-actions.ts";
 const scenarios = [
   ["Kas gali rezervuoti laiką?", "Rezervuoja tik registruoti nariai."],
   ["Kiek laiko galioja rezervacija?", "Rezervacija galioja 30 minučių."],
@@ -113,7 +122,7 @@ async function run(before) {
   try {
     await Bun.sleep(700);
     await page.goto(url);
-    await button(page, "Pradėti be DI").click();
+    if (before) await button(page, "Pradėti be DI").click();
     await page.goto(url + "/settings/ai");
     await page.locator("#provider").click();
     await page.getByRole("option", { name: /suderinamas/i }).click();
@@ -123,6 +132,7 @@ async function run(before) {
     await page.getByRole("button", { name: "Modelis", exact: true }).click();
     await button(page, "gpt-5.4-mini").click();
     if (!before) {
+      await openAdvancedSettings(page);
       await page.getByText(/Lokalūs modeliai neveikia: naršyklė neturi WebGPU/).waitFor();
       await page.locator("summary", { hasText: "Tarifai" }).click();
       const form = page.locator("form").filter({ hasText: "Išsaugoti tarifus" }).first();
@@ -135,22 +145,24 @@ async function run(before) {
     await createIdeaNamed(page, "Laiko rezervacija", "Klientai rezervuoja laiką internetu.");
     await page.getByRole("link", { name: "Laiko rezervacija" }).click();
     if (!before) {
-      await section(page, "Vidinis DI kontekstas");
-      const summary = button(page, /Generuoti · Vidinė santrauka/);
-      await summary.filter({ hasText: "Auto: Pigus gpt-5.4-mini" }).waitFor();
+      await openFold(page, "Vidinis kontekstas");
+      const context = page.locator("[data-fold=context]");
+      await context.getByText("Auto: Pigus gpt-5.4-mini").first().waitFor();
       await button(page, "Generuoti · Vidinė santrauka · pakopa vienam kartui").click();
       if (await page.getByRole("menuitemradio", { name: "Lokalus" }).last().isEnabled())
         throw Error("local enabled without GPU");
       await page.keyboard.press("Escape");
       await chooseTier(page, "Generuoti · Vidinė santrauka", "Pagrindinis");
-      await summary.filter({ hasText: "Pagrindinis gpt-5.4-mini" }).waitFor();
+      await context.getByText(/^Pagrindinis gpt-5.4-mini/).waitFor();
       if (rows.length) throw Error("unrequested work");
-      await section(page, "Aprašymas ir aptarimas");
     }
     await button(page, "Aptarti idėją").click();
     await page.getByText("Reikia tikslinti").waitFor();
-    await button(page, /Į „Klausimai/).click();
-    if (!before) await button(page, "Generuoti klausimus").click();
+    if (before) await button(page, /Į „Klausimai/).click();
+    else {
+      await setStatus(page, "Klausimai");
+      await chooseAction(page, "Keli klausimai iš karto");
+    }
     for (const [title, decision] of scenarios) {
       await page
         .locator('[data-question-status="open"]')
@@ -164,15 +176,18 @@ async function run(before) {
         .getByRole("combobox", { name: "Būsena" })
         .filter({ hasText: "Paruošta" })
         .waitFor();
-    // The baseline build is older than the section list.
-    if (before) await page.locator("h3 button", { hasText: "Prieštaravimai" }).click();
-    else await section(page, "Prieštaravimai");
-    await button(page, "Tikrinti prieštaravimus").click();
-    await page.getByText("Atvirų prieštaravimų nėra").waitFor();
-    if (!before) {
-      await page.getByRole("combobox", { name: "Būsena" }).click();
-      await page.getByRole("option", { name: "Paruošta" }).click();
-      await button(page, /^Paruošti/).click();
+    if (before) {
+      await page.locator("h3 button", { hasText: "Prieštaravimai" }).click();
+      await button(page, "Tikrinti prieštaravimus").click();
+      await page.getByText("Atvirų prieštaravimų nėra").waitFor();
+    } else {
+      await chooseAction(page, "Tikrinti prieštaravimus");
+      await page
+        .getByText(/Prieštaravimų patikra baigta/)
+        .first()
+        .waitFor();
+      await setStatus(page, "Paruošta");
+      await chooseAction(page, "Paruošti tikslų aprašymą");
     }
     await button(page, "Patvirtinti").click();
     await page.getByText("Aprašymas patvirtintas ir").waitFor();
@@ -206,9 +221,7 @@ async function run(before) {
         rows
           .reduce((s, x) => s + (0.675 * x.input + 4.05 * x.output) / 1e6, 0)
           .toLocaleString("lt-LT", { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + " €";
-      await section(page, "DI išlaidos");
-      await page.locator("[data-section=costs] p").getByText(total, { exact: true }).waitFor();
-      await section(page, "Fono darbų logai");
+      await openFold(page, "DI darbų žurnalas");
       const entries = page
         .locator("li strong")
         .filter({ hasText: "Pagrindinis · custom / gpt-5.4-mini" });
@@ -226,7 +239,10 @@ async function run(before) {
       if (JSON.stringify(prices) !== JSON.stringify(expected))
         throw Error("Log costs: " + prices + " expected " + expected);
       await page.keyboard.press("Escape");
-      await page.getByText("DI · " + total, { exact: true }).waitFor();
+      await page
+        .getByText("DI " + total, { exact: true })
+        .first()
+        .waitFor();
       await page.goto(url + "/settings/stats");
       await page.getByText(total, { exact: true }).first().waitFor();
       await page.getByLabel(/Mėnesio biudžetas/).fill("0.001");
@@ -236,6 +252,7 @@ async function run(before) {
         .first()
         .waitFor();
       await page.goto(url + "/settings/ai");
+      await openAdvancedSettings(page);
       await page.locator("summary", { hasText: "Tarifai" }).click();
       const form = page.locator("form").filter({ hasText: "Išsaugoti tarifus" }).first();
       await form.locator("input").first().fill("999");

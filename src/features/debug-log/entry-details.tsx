@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { CopyButton, CopyIconButton } from "@/components/copy-button";
 import { Disclosure } from "@/components/disclosure";
-import { euro } from "@/features/costs/ledger";
+import { euro } from "@/features/costs/money";
 import { DERIVED_COST_NOTE, describeThinking, describeTokens } from "@/features/costs/token-text";
 import { TIERS, tiers, type Tier } from "@/features/routing/route";
 import { formatBytes } from "@/lib/format";

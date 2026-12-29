@@ -10,11 +10,11 @@ const THEME_OPTIONS = [
   { value: "system", label: "Sistemos", icon: MonitorIcon },
 ] as const;
 
-export const AppearanceTab = () => {
+export const ThemeSettings = () => {
   const db = useEvolu();
   const { theme } = useSettings();
   return (
-    <SettingsBlock title="Tema">
+    <SettingsBlock title="Išvaizda">
       <ToggleGroup
         type="single"
         variant="outline"
@@ -23,7 +23,7 @@ export const AppearanceTab = () => {
         onValueChange={(value) => value && saveSettings(db, { theme: value as Theme })}
       >
         {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
-          <ToggleGroupItem key={value} value={value} className="px-3">
+          <ToggleGroupItem key={value} value={value}>
             <Icon />
             {label}
           </ToggleGroupItem>

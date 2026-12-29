@@ -1,5 +1,4 @@
 import { SpendStats } from "@/features/costs/spend-stats";
-import { DebugLog } from "@/features/debug-log/debug-log";
 import { useQuery } from "@tanstack/react-query";
 import {
   EyeIcon,
@@ -232,6 +231,5 @@ export const StatsTab = () => (
       <CountsBlock />
     </SettingsColumn>
     <AiUsageBlock />
-    <DebugLog />
   </SettingsGrid>
 );

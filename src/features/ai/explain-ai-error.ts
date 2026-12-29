@@ -61,7 +61,7 @@ const RULES: ReadonlyArray<AdviceRule> = [
   {
     pattern:
       /response_format|json_schema|structured.output|not support|unsupported|support (?:tool|image)/i,
-    text: "Modelis nepalaiko to, ko prašo ši užduotis. Pasirinkite kitą modelį arba nustatymuose išjunkite nepalaikomą galimybę.",
+    text: "Modelis nepalaiko to, ko prašo ši užduotis. Pasirinkite kitą modelį arba išplėstiniuose nustatymuose išjunkite nepalaikomą galimybę.",
     isFixedInSettings: true,
   },
   {

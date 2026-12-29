@@ -69,7 +69,11 @@ export const ImplementationSection = ({ idea }: { readonly idea: Idea }) => {
       <TitledEditor label="Pastabos" value={notes.text} onChange={notes.setText} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         <DraftNote draft={{ ...url, isSaved: isChanged, clear }} />
-        <ActionButton type="submit" disabledReason={isInvalid ? "Pataisykite nuorodą" : unchanged}>
+        <ActionButton
+          type="submit"
+          variant="outline"
+          disabledReason={isInvalid ? "Pataisykite nuorodą" : unchanged}
+        >
           <CheckIcon />
           Įrašyti
         </ActionButton>

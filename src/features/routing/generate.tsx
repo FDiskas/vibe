@@ -20,6 +20,7 @@ interface GenerateProps {
   readonly primary?: boolean;
   /** What an earlier attempt did wrong. */
   readonly repair?: FollowUp | undefined;
+  readonly onStarted?: () => void;
 }
 
 /** A button that starts one AI job. Its label is binding: this tier, this model, this price. */
@@ -31,9 +32,11 @@ export const Generate = ({
   disabledReason,
   primary = false,
   repair,
+  onStarted,
 }: GenerateProps) => {
   const [choice, setChoice] = useState<TierChoice>("auto");
   const reasonId = useId();
+  const routeId = useId();
   const request = useRequestJob();
   const routing = useRouting(kind);
   const { plan, blockerOf, missingModel, isOffered } = routing;
@@ -46,7 +49,13 @@ export const Generate = ({
 
   const run = async (): Promise<void> => {
     setChoice("auto");
-    await request({ kind, ideaId, targetId, route: { ...route, ...(repair && { repair }) } });
+    const isStarted = await request({
+      kind,
+      ideaId,
+      targetId,
+      route: { ...route, ...(repair && { repair }) },
+    });
+    if (isStarted) onStarted?.();
   };
   return (
     <div className="grid max-w-full min-w-0 justify-items-start gap-1">
@@ -54,19 +63,13 @@ export const Generate = ({
         <Button
           type="button"
           disabled={reason !== null}
-          aria-describedby={reason === null ? undefined : reasonId}
+          aria-describedby={reason === null ? routeId : `${routeId} ${reasonId}`}
           onClick={run}
           variant={primary ? "default" : "outline"}
           className="h-auto min-h-11 min-w-0 shrink justify-start rounded-r-none text-left whitespace-normal"
         >
           <SparklesIcon aria-hidden />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            {label}
-            <span className="block text-xs font-normal tabular-nums opacity-85">
-              {override ? "" : "Auto: "}
-              {describeRoute(route)}
-            </span>
-          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
         </Button>
         <TierMenu
           label={label}
@@ -76,6 +79,13 @@ export const Generate = ({
           primary={primary}
         />
       </div>
+      <small
+        id={routeId}
+        className="text-xs text-muted-foreground tabular-nums [overflow-wrap:anywhere]"
+      >
+        {override ? "" : "Auto: "}
+        {describeRoute(route)}
+      </small>
       {reason !== null && (
         <small id={reasonId} className="text-muted-foreground">
           {reason}

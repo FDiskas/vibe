@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { Badge } from "@/components/ui/badge";
 import { useEvolu } from "@/db/evolu";
-import { euro } from "@/features/costs/ledger";
+import { euro } from "@/features/costs/money";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { CollapsibleBlock } from "@/features/settings/settings-block";
 import { confirmPaid } from "@/features/routing/confirm-paid";

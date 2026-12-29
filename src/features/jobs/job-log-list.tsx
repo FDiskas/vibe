@@ -1,6 +1,7 @@
 import { Disclosure } from "@/components/disclosure";
 import { CallCosts, Reasons } from "@/features/costs/cost-view";
 import { callsOf, isFromCache, totalOf } from "@/features/costs/ledger";
+import { useExchangeRate } from "@/features/costs/use-exchange-rate";
 import { ScrollTextIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -55,7 +56,13 @@ const Metric = ({ label, value }: { readonly label: string; readonly value: stri
   </div>
 );
 
-const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number }) => {
+interface JobLogEntryProps {
+  readonly job: JobLog;
+  readonly now: number;
+  readonly eurPerUsd: number;
+}
+
+const JobLogEntry = ({ job, now, eurPerUsd }: JobLogEntryProps) => {
   const view = toJobView(job, now);
   const error = jobErrorOf(job);
   const result = describeResult(job);
@@ -74,7 +81,7 @@ const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number 
       </div>
       <p className="text-xs text-muted-foreground tabular-nums">
         {formatDateTime(job.queuedAt)} · bandymas {job.attempt}
-        {isAutomatic(job) && " · automatinis"} · {totalOf([job])}
+        {isAutomatic(job) && " · automatinis"} · {totalOf([job], eurPerUsd)}
       </p>
       <dl className="grid grid-cols-3 gap-2">
         <Metric label="Įvestis" value={formatChars(job.contextChars)} />
@@ -86,7 +93,7 @@ const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number 
       {callsOf(job).length > 0 && (
         <Disclosure title="Modeliai, žetonai ir tarifai">
           <div className="grid gap-2">
-            <CallCosts job={job} />
+            <CallCosts job={job} eurPerUsd={eurPerUsd} />
           </div>
         </Disclosure>
       )}
@@ -102,6 +109,7 @@ const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number 
 
 export const JobLogList = ({ jobs }: { readonly jobs: ReadonlyArray<JobLog> }) => {
   const now = useNow(jobs.some(isJobUnfinished));
+  const { eurPerUsd } = useExchangeRate();
   if (jobs.length === 0) return <EmptyState icon={ScrollTextIcon} title="DI darbų dar nebuvo" />;
   return (
     <ul className="divide-y">
@@ -109,7 +117,7 @@ export const JobLogList = ({ jobs }: { readonly jobs: ReadonlyArray<JobLog> }) =
         .toReversed()
         .slice(0, VISIBLE_JOBS)
         .map((job) => (
-          <JobLogEntry key={job.id} job={job} now={now} />
+          <JobLogEntry key={job.id} job={job} now={now} eurPerUsd={eurPerUsd} />
         ))}
     </ul>
   );

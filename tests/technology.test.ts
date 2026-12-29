@@ -57,7 +57,7 @@ const BLOCKED = name({
 
 const openIdea = (idea: Partial<Idea> = {}, rows: Record<string, object[]> = {}) => {
   const store = createMemoryDb({
-    idea: [buildIdea({ status: "analyzing", descriptionMarkdown: DESCRIPTION, ...idea })],
+    idea: [buildIdea({ status: "ready", descriptionMarkdown: DESCRIPTION, ...idea })],
     ...rows,
   });
   const read = {
@@ -112,49 +112,42 @@ describe("an idea that names its technologies", () => {
     await analyze(idea, { named: [name()], recommendation: [replacement, HOSTING] });
     expect(idea.read.reports()[0]!.technologyMarkdown).toContain("**Supabase**");
     expect(idea.read.items().map(({ choice }) => choice)).toEqual(["Fly.io"]);
-    expect(idea.read.idea().status).toBe("analyzing");
+    expect(idea.read.idea().status).toBe("ready");
   });
 
-  test("goes back with one new question when a technology has a blocker", async () => {
+  test("suggests a question for each blocker and stays where it is", async () => {
     const idea = openIdea();
     const second = name({ name: "Heroku", area: "hosting", isBlocker: true });
     await analyze(idea, { named: [BLOCKED, second] });
-    expect(idea.read.idea().status).toBe("questions");
+    expect(idea.read.idea().status).toBe("ready");
     expect(idea.read.questions()).toMatchObject([
       {
         title: "Kuo pakeisti „Supabase“?",
-        status: "open",
+        status: "suggested",
         technologyArea: "storage-sync",
         suggestedDecisionMarkdown: "Evolu 8",
         bodyMarkdown: BLOCKED.finding,
       },
+      { title: "Kuo pakeisti „Heroku“?", status: "suggested" },
     ]);
     expect(idea.read.items()).toEqual([]);
     expect(describeBlockers(idea.read.reports()[0])).toContain("Heroku");
   });
 
-  test("gets the question of the next blocker from the next analysis", async () => {
+  test("does not suggest the same question after another analysis", async () => {
     const idea = openIdea();
-    const second = name({ name: "Heroku", area: "hosting", isBlocker: true });
-    for (let run = 0; run < 3; run += 1) await analyze(idea, { named: [BLOCKED, second] });
-    expect(idea.read.questions().map(({ title }) => title)).toEqual([
-      "Kuo pakeisti „Supabase“?",
-      "Kuo pakeisti „Heroku“?",
-    ]);
-  });
-
-  test("stays where the user moved it during the analysis", async () => {
-    const idea = openIdea({ status: "implementing" });
-    await analyze(idea, { named: [BLOCKED] });
-    expect(idea.read.idea().status).toBe("implementing");
+    for (let run = 0; run < 3; run += 1) await analyze(idea, { named: [BLOCKED] });
+    expect(idea.read.questions()).toHaveLength(1);
   });
 });
 
-test("a product blocker returns the idea as before", async () => {
+test("a product blocker becomes a suggested question", async () => {
   const idea = openIdea();
   await analyze(idea, {}, { blockers: ["Reikia licencijos."] });
-  expect(idea.read.idea().status).toBe("questions");
-  expect(idea.read.questions()).toEqual([]);
+  expect(idea.read.idea().status).toBe("ready");
+  expect(idea.read.questions()).toMatchObject([
+    { title: "Kaip išspręsti kliūtį: Reikia licencijos.", status: "suggested" },
+  ]);
 });
 
 describe("an idea without technologies", () => {
@@ -211,7 +204,7 @@ describe("an idea without technologies", () => {
     await analyze(idea, { recommendation: [recommend(), HOSTING] });
     rejectItems(idea.db, idea.read.items());
     expect([idea.read.questions(), idea.read.exported()]).toEqual(before);
-    expect(idea.read.idea().status).toBe("analyzing");
+    expect(idea.read.idea().status).toBe("ready");
   });
 });
 

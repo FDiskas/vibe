@@ -1,10 +1,12 @@
 import { useAllRows } from "@/db/queries";
 import { triggerOf } from "@/features/automation/triggers";
 import { estimateCost } from "@/features/costs/estimate";
+import { usePricing } from "@/features/costs/pricing";
+import { describeBlocker } from "@/features/local/describe-download";
+import { useDownloadText } from "@/features/local/download-store";
 import { useInstalls } from "@/features/local/installs";
 import { findModel, nameLocalModel } from "@/features/local/known-models";
 import type { LocalModel } from "@/features/local/local-model";
-import { useDownload } from "@/features/local/model-download";
 import { useDevice } from "@/features/local/use-device";
 import { useActiveModelId, useModelHealth } from "@/features/local/use-local-model";
 import { useAiSetup, useSettings } from "@/features/settings/setting-store";
@@ -23,14 +25,14 @@ export const useRouting = (kind: JobKind) => {
   const { failures } = useModelHealth();
   const installs = useInstalls();
   const jobs = useAllRows("jobLog");
+  const pricing = usePricing();
   const now = useNow(false);
   const local = localModelFor(kind, useActiveModelId());
-  const download = useDownload(local ?? "");
+  const downloadBlocker = useDownloadText(local ?? "", describeBlocker);
 
   const plan = (override?: Tier): Route => {
     const route = routeJob(kind, settings, setup, local, override);
-    const estimate = estimateCost({ kind, route, jobs, rates: settings.rates, now });
-    return { ...route, estimate };
+    return { ...route, ...estimateCost({ kind, route, jobs, pricing, now }) };
   };
 
   /** Why the local tier cannot take this kind of job on this device, or null when it can. */
@@ -38,7 +40,7 @@ export const useRouting = (kind: JobKind) => {
     if (!device) return CHECKING;
     if (device.blocker) return `Lokalūs modeliai neveikia: ${device.blocker}`;
     if (local && failures[local])
-      return `Modelis ${nameLocalModel(local)} nepavyko šiame įrenginyje. Pasirinkite kitą DI nustatymuose`;
+      return `Modelis ${nameLocalModel(local)} nepavyko šiame įrenginyje. Pasirinkite kitą išplėstiniuose nustatymuose`;
     return localBlocker(kind, local);
   })();
 
@@ -51,8 +53,7 @@ export const useRouting = (kind: JobKind) => {
     // Without an override such a job already shows an API tier on its button.
     if (device && !override && plan().tier !== "local") return null;
     if (localReason) return localReason;
-    if (!installs) return "Tikrinama, ar modelis atsisiųstas…";
-    return download ? `Modelis ${nameLocalModel(local ?? "")} atsisiunčiamas` : null;
+    return installs ? downloadBlocker : "Tikrinama, ar modelis atsisiųstas…";
   };
 
   /** The model that the job asks to download first, or null when nothing is missing. */

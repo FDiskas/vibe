@@ -21,7 +21,10 @@ export interface Route {
   provider: ProviderId | null;
   language: "lt" | "en";
   reasons: string[];
+  /** Euros. The highest price when providers charge differently. */
   estimate: number | null;
+  /** The lowest price, only when it differs from the highest one. */
+  estimateLow?: number;
   /** Set when an event started the job, and not a click. */
   automatic?: boolean;
   /** The failed attempt that this job corrects. */

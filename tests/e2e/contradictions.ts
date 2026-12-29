@@ -6,11 +6,12 @@ import { check, createCamera, newDevice } from "./harness";
 import {
   addQuestionByHand,
   button,
-  chooseTier,
+  chooseAction,
+  chooseActionOnTier,
   configureProvider,
   createIdeaNamed,
   decideByHand,
-  section,
+  openFold,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
@@ -26,17 +27,32 @@ const LOCAL_CHECK_MARKER = "affectedLabels";
 const SETTLE_MS = 800;
 const capture = await createCamera();
 
-const warnings = (page: Page) => page.getByText("Teiginiai prieštarauja vienas kitam");
+/** The count in the header of the idea. It exists only while a contradiction is open. */
+const mark = (page: Page) => page.getByRole("button", { name: /^\d+ prieštaravim/ });
+const dialog = (page: Page) => page.getByRole("dialog", { name: "Prieštaravimai" });
 const history = (page: Page) => page.locator("summary", { hasText: "Išspręsti ir atmesti" });
+
+const openConflicts = async (page: Page): Promise<void> => {
+  await mark(page).click();
+  await dialog(page).getByText("Teiginiai prieštarauja vienas kitam").waitFor();
+};
+const closeConflicts = async (page: Page): Promise<void> => {
+  await page.keyboard.press("Escape");
+  await dialog(page).waitFor({ state: "detached" });
+};
+const undoFromHistory = async (page: Page): Promise<void> => {
+  await openFold(page, "Vidinis kontekstas");
+  await history(page).click();
+  await button(page, "Grąžinti").click();
+  await mark(page).waitFor();
+};
 
 const setUp = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await page.goto(url);
-  await button(page, "Pradėti be DI").click();
   await configureProvider(page, { url, aiUrl: ai.url, model: "fake-model" });
   await page.goto(url);
   await createIdeaNamed(page, "Notes", "Paprasti užrašai.");
   await page.getByRole("link", { name: "Notes" }).click();
-  await section(page, "Klausimai");
   await addQuestionByHand(page, "Ar reikia paieškos?");
   for (const [title, decision] of [
     [META_TITLE, NOTHING_DECIDED],
@@ -49,9 +65,8 @@ const setUp = async (page: Page, { url, ai }: Stack): Promise<void> => {
 };
 
 const runCheck = async (page: Page, answer: string, { ai }: Stack): Promise<void> => {
-  await section(page, "Prieštaravimai");
   ai.nextAnswer = answer;
-  await button(page, CHECK).click();
+  await chooseAction(page, CHECK);
   await page.waitForTimeout(SETTLE_MS);
   ai.nextAnswer = undefined;
 };
@@ -64,8 +79,24 @@ const excludeMeta = async (page: Page, stack: Stack): Promise<void> => {
     (await page.getByRole("button", { name: "Atšaukti šį klausimą" }).count()) === 1,
   );
   await capture(page, "meta-question");
+  check("without a contradiction the idea does not mention any", (await mark(page).count()) === 0);
   await runCheck(page, REAL_CONFLICT, stack);
-  await warnings(page).waitFor();
+  await mark(page).waitFor();
+  const decisionMark = page.getByRole("button", { name: "Prieštarauja", exact: true });
+  check(
+    "the header counts the contradiction and both decisions carry a mark",
+    (await mark(page).innerText()).trim() === "1 prieštaravimas" &&
+      (await decisionMark.count()) === 2,
+  );
+  await capture(page, "conflict-marks");
+  await decisionMark.first().click();
+  await dialog(page).getByText(PRIVACY).first().waitFor();
+  await capture(page, "conflict-dialog");
+  await closeConflicts(page);
+  check(
+    "a mark opens the details, and Esc returns the focus to it",
+    await decisionMark.first().evaluate((element) => element === document.activeElement),
+  );
   const sent = stack.ai.requests.at(-1)?.user ?? "";
   check(
     "the check gets no meta decision",
@@ -80,21 +111,22 @@ const excludeMeta = async (page: Page, stack: Stack): Promise<void> => {
 };
 
 const dismissAndRepeat = async (page: Page, stack: Stack): Promise<void> => {
+  await openConflicts(page);
   await button(page, "Tai ne prieštaravimas").click();
-  await history(page).waitFor();
+  await mark(page).waitFor({ state: "detached" });
+  await closeConflicts(page);
   const sent = stack.ai.requests.length;
   for (let run = 2; run <= 4; run += 1) await runCheck(page, REAL_CONFLICT, stack);
   await page.getByText("Modelis nekviestas").waitFor();
   check("four equal checks send one request", stack.ai.requests.length === sent);
-  check("the dismissed warning stays away", (await warnings(page).count()) === 0);
-  await section(page, "Fono darbų logai");
+  check("the dismissed warning stays away", (await mark(page).count()) === 0);
+  await openFold(page, "DI darbų žurnalas");
   const cached = page
     .locator("li", { hasText: "Atsako laikas" })
     .filter({ hasText: "Iš talpyklos" });
   check("the job log marks the three cached checks", (await cached.count()) === 3);
   await capture(page, "cached-checks");
 
-  await section(page, "Klausimai");
   await decideByHand(page, "Ar reikia paieškos?", "Paieška pagal žodį.");
   await runCheck(page, REAL_CONFLICT.replaceAll("Q2", "Q3").replaceAll("Q1", "Q2"), stack);
   check(
@@ -102,20 +134,19 @@ const dismissAndRepeat = async (page: Page, stack: Stack): Promise<void> => {
     stack.ai.requests.length === sent + 1 &&
       Boolean(stack.ai.requests.at(-1)?.user.includes("Already reviewed, not contradictions: Q")),
   );
-  check("the reported pair does not come back", (await warnings(page).count()) === 0);
+  check("the reported pair does not come back", (await mark(page).count()) === 0);
 };
 
 const resolveAndUndo = async (page: Page, stack: Stack): Promise<void> => {
-  await history(page).click();
-  await capture(page, "conflict-history");
-  await button(page, "Grąžinti").click();
-  await warnings(page).waitFor();
+  await undoFromHistory(page);
   check("an undo opens a dismissed pair again", true);
 
+  await openConflicts(page);
   await page.getByRole("button", { name: "Teisingas šis" }).nth(1).click();
-  await warnings(page).waitFor({ state: "detached" });
+  await mark(page).waitFor({ state: "detached" });
+  await capture(page, "conflict-resolved");
+  await closeConflicts(page);
   const syncDecision = async (): Promise<string> => {
-    await section(page, "Klausimai");
     const question = page.locator("[data-question-status]").filter({ hasText: SYNC_TITLE });
     const row = question.getByRole("button", { name: SYNC_TITLE });
     if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
@@ -125,19 +156,16 @@ const resolveAndUndo = async (page: Page, stack: Stack): Promise<void> => {
   check("the losing decision takes the chosen text", (await syncDecision()).includes(PRIVACY));
 
   await runCheck(page, REAL_CONFLICT.replaceAll("Q2", "Q3").replaceAll("Q1", "Q2"), stack);
-  check("a resolved pair does not come back", (await warnings(page).count()) === 0);
+  check("a resolved pair does not come back", (await mark(page).count()) === 0);
 
-  await history(page).click();
-  await page.getByText("Išspręsta", { exact: true }).waitFor();
-  await button(page, "Grąžinti").click();
-  await warnings(page).waitFor();
+  await undoFromHistory(page);
   check("an undo gives the losing decision back", (await syncDecision()).includes(SYNC));
 };
 
 const cancelMeta = async (page: Page): Promise<void> => {
   await button(page, "Atšaukti šį klausimą").click();
   const cancelled = page.locator('[data-question-status="cancelled"]');
-  await cancelled.filter({ hasText: META_TITLE }).waitFor();
+  await cancelled.filter({ hasText: META_TITLE }).waitFor({ state: "attached" });
   check("one press cancels the meta question", true);
 };
 
@@ -149,15 +177,12 @@ const stopLocalLoop = async (page: Page, stack: Stack, local: FakeLocal): Promis
     affectedLabels: [],
     confidence: 0,
   });
-  await section(page, "Prieštaravimai");
   const alert = page.getByRole("alert").filter({ hasText: "Nuoseklumo patikra: nepavyko" });
-  await chooseTier(page, CHECK, "Lokalus");
-  await button(page, CHECK).click();
+  await chooseActionOnTier(page, CHECK, "Lokalus");
   await alert.getByText("same text").waitFor();
   check("a self-conflict stops after one local call", localChecks().length === 1);
 
-  await chooseTier(page, CHECK, "Lokalus");
-  await button(page, CHECK).click();
+  await chooseActionOnTier(page, CHECK, "Lokalus");
   await alert.getByText("dar kartą nekviestas").waitFor();
   const logged = (await readDebugEntries(page)).filter(
     ({ jobKind, tier }) => jobKind === "consistency" && tier === "local",

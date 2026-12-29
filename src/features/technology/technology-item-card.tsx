@@ -58,7 +58,7 @@ const RejectedActions = ({ view: { item } }: Pick<TechnologyItemCardProps, "view
   const ask = async (): Promise<void> => {
     const isConfirmed = await confirm({
       title: "Paversti klausimu?",
-      description: `Bus sukurtas klausimas apie „${item.choice}“. Jei idėja analizuojama, ji grįš į „${IDEA_STATUS_LABELS.questions}“.`,
+      description: `Bus sukurtas klausimas apie „${item.choice}“. Idėja grįš į „${IDEA_STATUS_LABELS.questions}“.`,
       actionLabel: "Sukurti klausimą",
     });
     if (isConfirmed) await turnItemIntoQuestion(db, item);

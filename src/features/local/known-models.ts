@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LOCAL_KEYS } from "@/lib/local-keys";
 import { readLocal, writeLocal } from "@/lib/local-store";
-import { findCurated } from "./curated-models";
+import { embeddingModel, findCurated } from "./curated-models";
 import { nameFromId, type LocalModel } from "./local-model";
 
 const modelSchema = z.object({
@@ -38,3 +38,11 @@ export const findModel = (id: string): LocalModel | undefined =>
 
 /** Also names a model that only another device knows. */
 export const nameLocalModel = (id: string): string => findModel(id)?.name ?? nameFromId(id);
+
+/** A model that this version of the app does not know can still be deleted. */
+export const describeStored = (id: string): LocalModel =>
+  findModel(id) ?? {
+    ...embeddingModel,
+    id,
+    name: nameLocalModel(id),
+  };

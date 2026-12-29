@@ -6,7 +6,9 @@ import { useEvolu } from "@/db/evolu";
 import { saveSettings, useSettings } from "@/features/settings/setting-store";
 import { useNow } from "@/lib/use-now";
 import type { ProviderId } from "@/shared/providers";
-import { eurPerDollar, getPrice, isFreeModel, isPriceMissing, rateKey, type Rates } from "./prices";
+import { getPrice, isFreeModel, isPriceMissing, rateKey, type Rates } from "./prices";
+import { describeRate } from "./rate-text";
+import { useExchangeRate } from "./use-exchange-rate";
 
 const RATE_LABELS = ["Įvestis", "Talpykla", "Išvestis"];
 const DATE_LENGTH = "2026-01-01".length;
@@ -21,13 +23,14 @@ interface RatesEditorProps {
 const RatesEditor = ({ providerId, model, date }: RatesEditorProps) => {
   const db = useEvolu();
   const { rates } = useSettings();
+  const { eurPerUsd } = useExchangeRate();
   if (isFreeModel(model)) return <p className="text-sm break-all">{model} · 0 €</p>;
 
   const id = rateKey(providerId, model);
   const listed = providerId === "custom" ? undefined : getPrice(model, date);
   const values =
     rates[id] ??
-    listed?.rates.map((dollars) => Number((dollars * eurPerDollar).toFixed(EURO_DECIMALS)));
+    listed?.rates.map((dollars) => Number((dollars * eurPerUsd).toFixed(EURO_DECIMALS)));
   return (
     <form
       className="grid gap-2"
@@ -69,6 +72,7 @@ interface RatesSettingsProps {
 /** Shows the rates in use and offers to add a model that the price table does not have. */
 export const RatesSettings = ({ providerId, models }: RatesSettingsProps) => {
   const { rates } = useSettings();
+  const { eurPerUsd } = useExchangeRate();
   const [isOpen, setIsOpen] = useState(false);
   const date = new Date(useNow(false)).toISOString().slice(0, DATE_LENGTH);
   const missing = models.filter((model) => isPriceMissing(providerId, model, { date, rates }));
@@ -95,8 +99,9 @@ export const RatesSettings = ({ providerId, models }: RatesSettingsProps) => {
         onToggle={({ currentTarget }) => setIsOpen(currentTarget.open)}
       >
         <p className="mb-3 text-xs text-muted-foreground">
-          1 USD = 0,90 €. Įrašyti tarifai taikomi tik naujiems darbams. Pirmas įvertis remiasi 1 500
-          įvesties ir iki 600 išvesties žetonų. Vėliau naudojamas paskutinių 20 užklausų vidurkis.
+          {describeRate(eurPerUsd)}. Įrašyti tarifai taikomi tik naujiems darbams. Pirmas įvertis
+          remiasi 1 500 įvesties ir iki 600 išvesties žetonų. Vėliau naudojamas paskutinių 20
+          užklausų vidurkis.
         </p>
         <div className="grid gap-4">
           {models.map((model) => (

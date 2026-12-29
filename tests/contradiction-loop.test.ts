@@ -11,7 +11,7 @@ import { undoResolution } from "@/features/consistency/undo-resolution";
 import { isFromCache } from "@/features/costs/ledger";
 import { createJobAsk, type JobUsage } from "@/features/jobs/job-ai";
 import type { FollowUp } from "@/features/routing/route";
-import { asId, buildIdea, buildJob, buildQuestion, buildTerm } from "./builders";
+import { asId, buildIdea, buildJob, buildQuestion, buildTerm, NO_PRICING } from "./builders";
 import { useFakeWorker } from "./fake-worker";
 import { createMemoryDb } from "./memory-db";
 
@@ -87,7 +87,7 @@ const runCheck = async ({ db }: Notes, repair?: FollowUp, changed: string[] = []
       language: "lt",
       ...(repair && { repair }),
     },
-    rates: {},
+    pricing: NO_PRICING,
     onUsage: (current) => (usage = structuredClone(current)),
     onFollowUp: (next) => (followUp = next),
   });

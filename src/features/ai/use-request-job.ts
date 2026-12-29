@@ -20,13 +20,15 @@ const isModelReady = async ({ tier, models }: Route): Promise<boolean> => {
   return !model || ensureDownloaded(model);
 };
 
-/** Starts AI work, or leads to Settings when AI is not set up. */
-export const useRequestJob = (): ((request: JobRequest & { route: Route }) => Promise<void>) => {
+/** Starts AI work, or leads to Settings when AI is not set up. True when the work started. */
+export const useRequestJob = (): ((request: JobRequest & { route: Route }) => Promise<boolean>) => {
   const db = useEvolu();
   return useCallback(
     async (request) => {
-      if (!(await isModelReady(request.route))) return;
-      if (!(await enqueueJob(db, request))) explainMissingAi();
+      if (!(await isModelReady(request.route))) return false;
+      const isStarted = Boolean(await enqueueJob(db, request));
+      if (!isStarted) explainMissingAi();
+      return isStarted;
     },
     [db],
   );

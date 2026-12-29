@@ -1,5 +1,6 @@
 import { ClockIcon, Loader2Icon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { JobLog } from "@/db/rows";
 import { findActiveJob, JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { useNow } from "@/lib/use-now";
@@ -11,13 +12,18 @@ export const IdeaJobBadge = ({ jobs }: { readonly jobs: ReadonlyArray<JobLog> })
   if (!activeJob) return null;
   const isRunning = activeJob.state === "running";
   return (
-    <Badge variant="secondary">
-      {isRunning ? (
-        <Loader2Icon className="text-primary motion-safe:animate-spin" aria-hidden />
-      ) : (
-        <ClockIcon aria-hidden />
-      )}
-      {isRunning ? JOB_KIND_LABELS[activeJob.kind].active : "Amber laukia eilėje"}
-    </Badge>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="secondary" className="my-3 whitespace-normal">
+          {isRunning ? (
+            <Loader2Icon className="text-primary motion-safe:animate-spin" aria-hidden />
+          ) : (
+            <ClockIcon aria-hidden />
+          )}
+          {isRunning ? JOB_KIND_LABELS[activeJob.kind].active : "Amber laukia eilėje"}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent>Eigą ir atšaukimą rasite atvėrę idėją</TooltipContent>
+    </Tooltip>
   );
 };

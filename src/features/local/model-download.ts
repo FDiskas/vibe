@@ -1,136 +1,168 @@
-import { useSyncExternalStore } from "react";
 import { confirm } from "@/lib/confirm";
 import { formatBytes } from "@/lib/format";
-import { notifyError, notifySuccess } from "@/lib/notify";
+import { notifyInfo, notifySuccess } from "@/lib/notify";
 import { guardAgainstCrash } from "./crash-guard";
 import { readStorageRoom } from "./device-info";
-import { installedBytes, markInstalled, markStarted, removeModel } from "./installs";
+import { downloadFiles, isConnectionFailure } from "./download-files";
+import { unlessDownloading, withDownloadTurn } from "./download-lock";
+import { CLOSED_APP, forgetNote, readNote, writeNote } from "./download-notes";
+import { announce, dropDownload, putDownload, updateDownload } from "./download-store";
+import {
+  installedBytes,
+  markInstalled,
+  markStarted,
+  partialBytes,
+  refreshInstalls,
+  removeModel,
+} from "./installs";
 import type { LocalModel } from "./local-model";
-import { handleModelFailure, recoverWithLock } from "./model-failure";
+import { readChosenId, switchTo } from "./model-choice";
+import { markFailedAndSwitch, recoverWithLock, returnToInstalled } from "./model-failure";
 import { fitOf } from "./model-fit";
 import { markWorking } from "./model-health";
-import { isModelFailure, runWorker, withLocalModelLock } from "./runtime";
+import { isModelFailure, runWorker, withLocalModelLock, WorkerError } from "./runtime";
+import { createTransferMeter } from "./transfer-meter";
 import { detectDevice } from "./use-device";
 
-export interface ModelDownload {
-  readonly loadedBytes: number;
-  /** After the last file the model loads once, so a problem shows before the first job. */
-  readonly isChecking: boolean;
-  readonly cancel: () => void;
-}
+/** Two updates a second are enough to see the progress, and the numbers stay readable. */
+const REFRESH_MS = 500;
+const CONFIRMATION_MS = 8000;
 
-interface Running extends ModelDownload {
-  readonly model: LocalModel;
-  readonly isReady: Promise<boolean>;
-}
+/** The downloads of this tab. Each resolves with true when the model can answer. */
+const running = new Map<string, Promise<boolean>>();
 
-const running = new Map<string, Running>();
-const listeners = new Set<() => void>();
-let models: ReadonlyArray<LocalModel> = [];
-const publish = (): void => {
-  for (const listener of listeners) listener();
-};
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+const describeProblem = (error: unknown): string => {
+  const detail = error instanceof Error ? error.message : String(error);
+  if (isConnectionFailure(error)) return "Ryšys nutrūko, ir keli bandymai iš naujo nepavyko.";
+  if (isModelFailure(error)) return `Modelis šiame įrenginyje nepasileido: ${detail}`;
+  if (error instanceof WorkerError && error.stage === "storage")
+    return "Naršyklėje neužteko vietos modelio failams.";
+  return `Modelio paruošti nepavyko: ${detail}`;
 };
 
-const update = (id: string, change: Partial<ModelDownload>): void => {
-  const current = running.get(id);
-  if (current) running.set(id, { ...current, ...change });
-  publish();
-};
-
-export const useDownload = (id: string): ModelDownload | null =>
-  useSyncExternalStore(subscribe, () => running.get(id) ?? null);
-
-/** The list changes only when a download starts or ends, not with each byte. */
-const publishModels = (): void => {
-  models = [...running.values()].map(({ model }) => model);
-  publish();
-};
-
-export const useRunningDownloads = (): ReadonlyArray<LocalModel> =>
-  useSyncExternalStore(subscribe, () => models);
-
-const describeProblem = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
-const fetchFiles = async (model: LocalModel, signal: AbortSignal): Promise<boolean> => {
+const storeFiles = async (model: LocalModel, signal: AbortSignal): Promise<void> => {
+  // Another tab can finish the same model while this one waits for its turn.
+  if (await installedBytes(model.id)) return void (await refreshInstalls());
+  await markStarted(model.id);
+  const meter = createTransferMeter(partialBytes(model.id));
+  const publish = (): void => updateDownload(model.id, meter.read());
+  updateDownload(model.id, { phase: "downloading", ...meter.read() });
+  const timer = setInterval(publish, REFRESH_MS);
   try {
-    await markStarted(model.id);
-    const bytes = await runWorker(
-      { task: "download", model },
-      { signal, onProgress: (loadedBytes) => update(model.id, { loadedBytes }) },
-    );
-    await markInstalled(model.id, Number(bytes));
-    return true;
-  } catch (error) {
-    if (signal.aborted) await removeModel(model);
-    // The finished files stay, so the next attempt continues after them.
-    else
-      notifyError(`Nepavyko atsisiųsti modelio „${model.name}“`, {
-        description: describeProblem(error),
-      });
-    return false;
-  }
-};
-
-const tryToLoad = async (model: LocalModel, signal: AbortSignal): Promise<boolean> => {
-  try {
-    await withLocalModelLock(signal, async () => {
-      await recoverWithLock();
-      await guardAgainstCrash(model.id, () => runWorker({ task: "load", model }, { signal }));
+    const bytes = await downloadFiles(model, {
+      signal,
+      onProgress: meter.record,
+      onPhase: (phase) => {
+        if (phase !== "downloading") meter.restart();
+        updateDownload(model.id, { phase });
+      },
     });
-    markWorking(model.id);
-    notifySuccess(`Modelis „${model.name}“ paruoštas`);
-    return true;
-  } catch (error) {
-    if (signal.aborted) return false;
-    if (isModelFailure(error)) await handleModelFailure(model, error.message);
-    else
-      notifyError(`Nepavyko patikrinti „${model.name}“`, { description: describeProblem(error) });
-    return false;
+    await markInstalled(model.id, bytes);
+  } finally {
+    clearInterval(timer);
   }
+};
+
+/** After the last file the model loads once, so a problem shows before the first job. */
+const checkModel = async (model: LocalModel, signal: AbortSignal): Promise<void> => {
+  updateDownload(model.id, { phase: "checking" });
+  await withLocalModelLock(signal, async () => {
+    await recoverWithLock();
+    await guardAgainstCrash(model.id, () => runWorker({ task: "load", model }, { signal }));
+  });
+  markWorking(model.id);
+};
+
+/** The installed model that took over after an earlier attempt failed. */
+const readReplacement = (id: string): string | null => readNote(id)?.replacedBy ?? null;
+
+const finish = (model: LocalModel): void => {
+  const replacedBy = readReplacement(model.id);
+  if (replacedBy && readChosenId() === replacedBy) switchTo(model);
+  forgetNote(model.id);
+  updateDownload(model.id, { phase: "finished" });
+  announce(`Modelis „${model.name}“ paruoštas naudoti.`);
+  setTimeout(() => {
+    if (!running.has(model.id)) dropDownload(model.id);
+  }, CONFIRMATION_MS);
+};
+
+/** True when the stopped download left something to continue or to delete. */
+const keepStoredBytes = async (model: LocalModel): Promise<boolean> => {
+  const installs = await refreshInstalls();
+  if (installs.get(model.id)) return false;
+  if (partialBytes(model.id) > 0) return true;
+  await removeModel(model);
+  return false;
+};
+
+const stopByUser = async (model: LocalModel): Promise<void> => {
+  const message = "Atsisiuntimas atšauktas.";
+  const replacedBy = readReplacement(model.id);
+  if (await keepStoredBytes(model))
+    writeNote(model.id, { reason: "cancelled", message, replacedBy });
+  else forgetNote(model.id);
+  dropDownload(model.id);
+  announce(message);
+};
+
+const stopByProblem = async (model: LocalModel, error: unknown): Promise<void> => {
+  await keepStoredBytes(model);
+  const next = isModelFailure(error)
+    ? await markFailedAndSwitch(model, error.message)
+    : await returnToInstalled(model);
+  const message = describeProblem(error);
+  writeNote(model.id, {
+    reason: isConnectionFailure(error) ? "interrupted" : "failed",
+    message,
+    replacedBy: next?.id ?? readReplacement(model.id),
+  });
+  updateDownload(model.id, { phase: "stopped" });
+  announce(`„${model.name}“: ${message}`);
 };
 
 const run = async (model: LocalModel, signal: AbortSignal): Promise<boolean> => {
+  const replacedBy = readReplacement(model.id);
+  writeNote(model.id, { reason: "closed", message: CLOSED_APP, replacedBy });
+  announce(`Pradėtas modelio „${model.name}“ atsisiuntimas.`);
   try {
-    if (!(await fetchFiles(model, signal))) return false;
-    update(model.id, { isChecking: true });
-    return await tryToLoad(model, signal);
-  } finally {
-    running.delete(model.id);
-    publishModels();
+    await withDownloadTurn(model.id, signal, () => storeFiles(model, signal));
+    await checkModel(model, signal);
+    finish(model);
+    return true;
+  } catch (error) {
+    await (signal.aborted ? stopByUser(model) : stopByProblem(model, error));
+    return false;
   }
 };
 
-/** Downloads a model after the user agreed. Resolves with true when it can answer. */
+/** Downloads or continues a model after the user agreed. True when it can answer. */
 export const downloadModel = (model: LocalModel): Promise<boolean> => {
   const current = running.get(model.id);
-  if (current) return current.isReady;
+  if (current) return current;
   const abort = new AbortController();
-  const isReady = run(model, abort.signal);
-  running.set(model.id, {
+  putDownload({
     model,
-    loadedBytes: 0,
-    isChecking: false,
+    phase: "queued",
+    loadedBytes: partialBytes(model.id),
+    bytesPerSecond: null,
     cancel: () => abort.abort(new Error("The user stopped the download.")),
-    isReady,
   });
-  publishModels();
+  const isReady = run(model, abort.signal).finally(() => running.delete(model.id));
+  running.set(model.id, isReady);
   return isReady;
 };
 
 /** The only question about a model. It names the size and the risk once, and then the app obeys. */
 const askConsent = async (model: LocalModel): Promise<boolean> => {
-  const [device, room] = await Promise.all([detectDevice(), readStorageRoom()]);
+  const [device, room] = await Promise.all([detectDevice(), readStorageRoom(), refreshInstalls()]);
   const { reason } = fitOf(model, device);
-  const isTight = room !== null && room.freeBytes < model.downloadBytes;
+  const missingBytes = Math.max(0, model.downloadBytes - partialBytes(model.id));
+  const isTight = room !== null && room.freeBytes < missingBytes;
   return confirm({
     title: `Atsisiųsti „${model.name}“?`,
     description: [
-      `Bus atsisiųsta apie ${formatBytes(model.downloadBytes)} iš „Hugging Face“. Failai liks tik šioje naršyklėje.`,
+      `Bus atsisiųsta apie ${formatBytes(missingBytes)} iš „Hugging Face“. Failai liks tik šioje naršyklėje.`,
       reason,
       isTight && `Naršyklė rodo tik ${formatBytes(room.freeBytes)} laisvos vietos.`,
     ]
@@ -143,7 +175,24 @@ const askConsent = async (model: LocalModel): Promise<boolean> => {
 /** Asks before the first download of a model. Resolves with true when the model can answer. */
 export const ensureDownloaded = async (model: LocalModel): Promise<boolean> => {
   const current = running.get(model.id);
-  if (current) return current.isReady;
+  if (current) return current;
   if (await installedBytes(model.id)) return true;
   return (await askConsent(model)) && downloadModel(model);
+};
+
+/** Deletes the files of a model, finished or not, and tells how much room that gives back. */
+export const deleteModel = async (model: LocalModel): Promise<void> => {
+  const bytes = (await installedBytes(model.id)) || partialBytes(model.id);
+  const isDeleted = await unlessDownloading(model.id, async () => {
+    await removeModel(model);
+    forgetNote(model.id);
+  });
+  if (!isDeleted)
+    return notifyInfo(`„${model.name}“ dabar atsisiunčiamas`, {
+      description: "Pirma atšaukite atsisiuntimą tame lange, kuriame jį pradėjote.",
+    });
+  if (bytes > 0)
+    notifySuccess(`Modelis „${model.name}“ pašalintas`, {
+      description: `Atlaisvinta ${formatBytes(bytes)}.`,
+    });
 };

@@ -8,8 +8,6 @@ import { run, useAppOwners, useEvoluApp } from "@/db/evolu";
 import { describeJoinError, joinAccount } from "@/features/pairing/join-account";
 import { takePendingCode } from "@/features/pairing/pending-code";
 import { JoinForm } from "@/features/pairing/join-form";
-import { LOCAL_KEYS } from "@/lib/local-keys";
-import { writeLocal } from "@/lib/local-store";
 
 /** Shown while no account is open: after scanning a pairing code, or after removing the account. */
 export const WelcomePage = () => {
@@ -18,7 +16,6 @@ export const WelcomePage = () => {
   const { mutate, isPending, error } = useMutation({
     mutationFn: (code: string) => joinAccount(app, code),
     networkMode: "always",
-    onSuccess: () => writeLocal(LOCAL_KEYS.onboardingDone, "1"),
   });
   useEffect(() => {
     const code = takePendingCode();

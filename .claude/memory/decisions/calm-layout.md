@@ -1,24 +1,27 @@
 ---
 name: calm-layout
-description: How screens stay uncluttered without losing a function
-keywords: [ui, layout, crowded, clutter, sidebar, section, disclosure, settings, split button, card]
-source: owner request to make all screens less crowded and keep every function
+description: What the daily screen may show, and where every other function goes
+keywords: [ui, layout, clutter, disclosure, primary button, menu, fold, settings, advanced, badge, card, mobile]
+source: repository owner, spec "simplify the visible product, keep the machinery"
 updated: 2026-12-29
 ---
 
 ### Rule / Fact
-- The idea window shows one section at a time. `section-nav.tsx` lists the sections: a sidebar from `md`, one dropdown on a phone. The status picks the first section (`firstSection`).
-- One question is expanded at a time. The next open one follows an answer (`expandedQuestionId`).
-- An AI action is one split button (`Generate`): the label with tier, model and price, and an arrow with the tier for one run (`tier-menu.tsx`).
-- Rare content is closed: `Disclosure` inside a block, `CollapsibleBlock` for a whole settings block. Its summary line says what is inside.
-- A board card shows a cost only when there is one.
+- The idea window shows the description, the current question or the precise description, the decisions, and one main button. `primary-action.ts` picks that button from the status and the questions.
+- Every other action is in "Daugiau veiksmų" (`more-actions.tsx`). Every other content is a closed fold (`idea-folds.tsx`).
+- A fold opens by itself only when it holds something new: an analysis report without a review, or a discussion in Idėja.
+- No contradictions, no UI. Otherwise a count in the header and a mark on each affected decision open one dialog.
+- A badge opens its explanation or its detail on click (`explained-badge.tsx`).
+- Settings have a basic level that fits 1280×800 without a scroll. The rest is behind "Išplėstiniai", which each device remembers. Downloaded models stay in the basic level, because they use gigabytes.
+- A phone shows one column at a time.
 
 ### Why
 The owner found the screens overcrowded and did not want to lose a function. Hidden content therefore always has a visible, named opener.
 
 ### How to apply
-- Before you add a control to a screen, look for a section or a closed block where it belongs.
-- Never hide the tier, model or price of an AI button, an error, or an open job.
-- A new section goes into `idea-sections.ts`, and `SECTION_COUNT` in `clipping-audit.ts` must follow.
+- Before you add a control to a screen, look for a place in the menu, a fold or the advanced settings.
+- Never hide an error, a running job, or the tier, model and price of a paid button.
+- A new fold needs a name in `fold-section.tsx`, and `FOLD_COUNT` in `clipping-audit.ts` must follow.
+- `bun run e2e:daily` proves these rules, with contrast, keyboard, 44 px targets and alignment.
 
-Related: [[binding-cost-label]], [[interface-gotchas]]
+Related: [[binding-cost-label]], [[interface-gotchas]], [[status-translation]]

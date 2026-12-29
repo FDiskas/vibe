@@ -24,4 +24,4 @@ updated: 2026-12-29
 - The WebLLM library file comes from GitHub with a hash in `webllm-files.ts`. Update the hash together with the package.
 - Code that holds the lock `vibe-local-model` calls `recoverWithLock` before it runs a model. Without it, a resumed job starts the model that crashed the tab.
 
-Related: [[binding-cost-label]], [[browser-checks]]
+Related: [[model-download]], [[binding-cost-label]], [[browser-checks]]

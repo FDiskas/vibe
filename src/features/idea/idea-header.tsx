@@ -1,33 +1,25 @@
-import { ArrowRightIcon, CheckIcon, PencilIcon, XIcon } from "lucide-react";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, PencilIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { IconButton } from "@/components/icon-button";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useEvolu } from "@/db/evolu";
-import type { Idea } from "@/db/rows";
+import type { Idea, JobLog } from "@/db/rows";
+import { CostBadge, ImplementingBadge } from "@/features/board/idea-badges";
+import { IdeaStatusMenu } from "@/features/board/idea-menu";
 import { updateIdea } from "@/features/board/idea-store";
 import { IDEA_STATUS_ICONS } from "@/features/board/status-icons";
-import { ExportDialog, type ExportDialogProps } from "@/features/export/export-dialog";
+import type { IdeaActions } from "@/features/board/use-idea-actions";
+import { ConflictMark, type OpenConflicts } from "@/features/consistency/conflict-mark";
+import { costOfJobs, formatShortCost } from "@/features/costs/ledger";
+import { useExchangeRate } from "@/features/costs/use-exchange-rate";
+import { plural } from "@/lib/plural";
 import { useDraft } from "@/lib/use-draft";
-import { IDEA_STATUS_LABELS, IDEA_STATUSES, type IdeaStatus } from "@/shared/statuses";
+import { IDEA_STATUS_LABELS } from "@/shared/statuses";
 
-/** The usual next step, offered as one button. The user can still pick any status. */
-const NEXT_STATUS: Partial<Record<IdeaStatus, IdeaStatus>> = {
-  idea: "questions",
-  ready: "implementing",
-  analyzing: "implementing",
-  implementing: "done",
-};
-const EXPORTABLE = new Set<IdeaStatus>(["ready", "analyzing", "implementing", "done"]);
+const CONFLICTS = { one: "prieštaravimas", few: "prieštaravimai", other: "prieštaravimų" };
 
 const TitleEditor = ({ idea, onClose }: { readonly idea: Idea; readonly onClose: () => void }) => {
   const db = useEvolu();
@@ -39,7 +31,7 @@ const TitleEditor = ({ idea, onClose }: { readonly idea: Idea; readonly onClose:
   };
   return (
     <form
-      className="flex flex-wrap items-center gap-1"
+      className="flex flex-1 flex-wrap items-center gap-1"
       onSubmit={(event) => {
         event.preventDefault();
         updateIdea(db, idea.id, { title: draft.text.trim() });
@@ -56,6 +48,7 @@ const TitleEditor = ({ idea, onClose }: { readonly idea: Idea; readonly onClose:
       <ActionButton
         type="submit"
         size="icon"
+        variant="outline"
         aria-label="Įrašyti pavadinimą"
         disabledReason={isEmpty ? "Įrašykite pavadinimą" : null}
       >
@@ -66,26 +59,57 @@ const TitleEditor = ({ idea, onClose }: { readonly idea: Idea; readonly onClose:
   );
 };
 
-interface IdeaHeaderProps extends ExportDialogProps {
-  readonly onMove: (status: IdeaStatus) => void;
+const StatusButton = ({
+  idea,
+  actions,
+}: {
+  readonly idea: Idea;
+  readonly actions: IdeaActions;
+}) => {
+  const Icon = idea.isArchived ? ArchiveIcon : IDEA_STATUS_ICONS[idea.status];
+  const label = idea.isArchived ? "Archyve" : IDEA_STATUS_LABELS[idea.status];
+  return (
+    <IdeaStatusMenu
+      idea={idea}
+      actions={actions}
+      trigger={
+        <Button variant="outline" aria-label={`Būsena: ${label}`}>
+          <Icon className="text-muted-foreground" />
+          {label}
+          <ChevronDownIcon className="text-muted-foreground" />
+        </Button>
+      }
+    />
+  );
+};
+
+interface IdeaHeaderProps {
+  readonly idea: Idea;
+  readonly jobs: ReadonlyArray<JobLog>;
+  readonly actions: IdeaActions;
+  readonly conflictCount: number;
+  readonly onOpenConflicts: OpenConflicts;
 }
 
-export const IdeaHeader = ({ onMove, ...exportProps }: IdeaHeaderProps) => {
-  const { idea } = exportProps;
+export const IdeaHeader = ({
+  idea,
+  jobs,
+  actions,
+  conflictCount,
+  onOpenConflicts,
+}: IdeaHeaderProps) => {
   const [isEditing, setIsEditing] = useState(false);
-  const next = NEXT_STATUS[idea.status];
+  const cost = costOfJobs(jobs, useExchangeRate().eurPerUsd);
   return (
-    <DialogHeader className="gap-2 border-b p-4 text-left sm:px-6 md:flex-row md:items-start md:justify-between md:gap-4 md:pr-14">
-      <div className="flex min-w-0 flex-1 items-start gap-1 max-md:pr-10">
+    <DialogHeader className="gap-1 border-b px-4 pt-3 pb-2 text-left sm:px-6">
+      <div className="flex min-w-0 items-start gap-1 pr-10">
         <DialogTitle
           className={isEditing ? "sr-only" : "min-w-0 py-2 text-lg leading-snug break-words"}
         >
           {idea.title}
         </DialogTitle>
         {isEditing ? (
-          <div className="flex-1">
-            <TitleEditor idea={idea} onClose={() => setIsEditing(false)} />
-          </div>
+          <TitleEditor idea={idea} onClose={() => setIsEditing(false)} />
         ) : (
           <IconButton
             label="Keisti pavadinimą"
@@ -94,32 +118,16 @@ export const IdeaHeader = ({ onMove, ...exportProps }: IdeaHeaderProps) => {
           />
         )}
       </div>
-      <DialogDescription className="sr-only">
-        Idėjos būsena: {IDEA_STATUS_LABELS[idea.status]}
-      </DialogDescription>
-      <div className="flex shrink-0 flex-wrap gap-2 keyboard-open:hidden">
-        {EXPORTABLE.has(idea.status) && <ExportDialog {...exportProps} />}
-        {next && (
-          <Button variant="outline" onClick={() => onMove(next)}>
-            <ArrowRightIcon />Į „{IDEA_STATUS_LABELS[next]}“
-          </Button>
+      <DialogDescription className="sr-only">Idėjos aprašymas ir sprendimai</DialogDescription>
+      <div className="flex flex-wrap items-center gap-x-2 keyboard-open:hidden">
+        <StatusButton idea={idea} actions={actions} />
+        {conflictCount > 0 && (
+          <ConflictMark label={plural(conflictCount, CONFLICTS)} onOpen={onOpenConflicts} />
         )}
-        <Select value={idea.status} onValueChange={(status) => onMove(status as IdeaStatus)}>
-          <SelectTrigger aria-label="Būsena">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {IDEA_STATUSES.map((status) => {
-              const Icon = IDEA_STATUS_ICONS[status];
-              return (
-                <SelectItem key={status} value={status}>
-                  <Icon />
-                  {IDEA_STATUS_LABELS[status]}
-                </SelectItem>
-              );
-            })}
-          </SelectContent>
-        </Select>
+        <ImplementingBadge idea={idea} />
+        {(cost.known > 0 || cost.unknown > 0) && (
+          <CostBadge cost={formatShortCost(cost)} hasUnknownCost={cost.unknown > 0} />
+        )}
       </div>
     </DialogHeader>
   );

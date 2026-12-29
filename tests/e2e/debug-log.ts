@@ -2,7 +2,13 @@ import type { Page } from "playwright";
 import type { DebugEntry } from "@/features/debug-log/entry";
 import type { Backup } from "@/features/backup/backup";
 import { check, createCamera, newDevice, DESKTOP } from "./harness";
-import { button, createIdeaNamed, openBlock, openModelList } from "./page-actions";
+import {
+  button,
+  createIdeaNamed,
+  openAdvancedSettings,
+  openBlock,
+  openModelList,
+} from "./page-actions";
 import { runWithStack } from "./stack";
 
 const capture = await createCamera();
@@ -30,7 +36,6 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
   const { page } = await newDevice(browser, "debug");
   ai.delayMs = 80;
   await page.goto(url);
-  await button(page, "Pradėti be DI").click();
   await page.goto(url + "/settings/ai");
   await page.locator("#provider").click();
   await page.getByRole("option", { name: /suderinamas/i }).click();
@@ -76,7 +81,8 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
     .first()
     .waitFor();
   const before = await backup(page, url);
-  await page.goto(url + "/settings/stats");
+  await page.goto(url + "/settings/ai");
+  await openAdvancedSettings(page);
   await button(page, "AI debug log").waitFor();
   await page.reload();
   const log = button(page, "AI debug log");
@@ -192,15 +198,15 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
   const phrase = await page.getByTestId("mnemonic").innerText();
   const { page: second } = await newDevice(browser, "synced");
   await second.goto(url);
-  await button(second, "Jau turiu paskyrą").click();
+  await second.goto(url + "/settings/data");
   await second.getByLabel(/Atkūrimo frazė/).fill(phrase);
   await button(second, "Atverti paskyrą").click();
   await second.getByRole("link", { name: title }).waitFor({ timeout: 20000 });
-  await second.goto(url + "/settings/stats");
-  await button(second, "AI debug log").click();
+  await second.goto(url + "/settings/ai");
+  await openBlock(second, "AI debug log");
   await second.getByText("Įrašų dar nėra.").waitFor();
   check("second device synced idea without debug entries", true);
-  await page.goto(url + "/settings/stats");
+  await page.goto(url + "/settings/ai");
   await log.click();
   await button(page, "Išvalyti logą").click();
   await page

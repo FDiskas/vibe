@@ -93,7 +93,7 @@ export const VerificationItemCard = ({ item, attachments }: VerificationItemCard
             }
           >
             {STATUS_BUTTONS.map(([value, label, Icon]) => (
-              <ToggleGroupItem key={value} value={value} className="px-3">
+              <ToggleGroupItem key={value} value={value}>
                 <Icon />
                 {label}
               </ToggleGroupItem>

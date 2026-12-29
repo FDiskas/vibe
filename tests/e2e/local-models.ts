@@ -5,7 +5,15 @@ import { LOCAL_KEYS } from "@/lib/local-keys";
 import { installFakeHub } from "./fake-hub";
 import { installFakeLocal, type FakeDevice, type FakeLocal } from "./fake-local";
 import { check, createCamera, newDevice, PHONE } from "./harness";
-import { button, configureProvider, createIdeaNamed, openBlock, section } from "./page-actions";
+import {
+  button,
+  configureProvider,
+  createIdeaNamed,
+  openAdvancedSettings,
+  openBlock,
+  openFold,
+  routeOf,
+} from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const TITLE = "Vietinių modelių idėja";
@@ -30,6 +38,7 @@ const group = (page: Page, name: string) => page.getByRole("region", { name });
 
 const openSettings = async (page: Page, { url }: Stack): Promise<void> => {
   await page.goto(`${url}/settings/ai`);
+  await openAdvancedSettings(page);
   await picker(page).waitFor();
 };
 
@@ -43,12 +52,11 @@ const pick = async (page: Page, stack: Stack, name: string): Promise<void> => {
 const openContextSection = async (page: Page, { url }: Stack): Promise<void> => {
   await page.goto(url);
   await page.getByRole("link", { name: TITLE }).click();
-  await section(page, "Vidinis DI kontekstas");
+  await openFold(page, "Vidinis kontekstas");
 };
 
 const jobButton = (page: Page, job: string) => button(page, `Generuoti · ${job}`);
-const labelOf = async (page: Page, job: string): Promise<string> =>
-  (await jobButton(page, job).innerText()).replaceAll("\n", " ");
+const labelOf = (page: Page, job: string): Promise<string> => routeOf(jobButton(page, job));
 
 const waitUntil = async (page: Page, isReached: () => boolean): Promise<void> => {
   for (let left = 100; left > 0 && !isReached(); left -= 1) await page.waitForTimeout(100);
@@ -67,7 +75,6 @@ const openApp = async (stack: Stack, setup: DeviceOptions) => {
   const local = await installFakeLocal(context, { downloaded, device });
   await installFakeHub(context);
   await page.goto(stack.url);
-  await button(page, "Pradėti be DI").click();
   await configureProvider(page, { url: stack.url, aiUrl: stack.ai.url, model: "fake-model" });
   await page.goto(stack.url);
   await createIdeaNamed(page, TITLE, "Aprašymas.");
@@ -137,9 +144,16 @@ const downloadForJob = async (page: Page, stack: Stack, local: FakeLocal): Promi
   local.delayMs = 1500;
   await jobButton(page, JOBS.glossary).click();
   await question.getByRole("button", { name: "Sutinku atsisiųsti" }).click();
-  const progress = page.getByRole("dialog").getByText(/Qwen3.5 9B: atsisiųsta .* iš maždaug/);
-  await progress.waitFor();
-  check("the open idea shows one progress with a cancel", (await progress.count()) === 1);
+  await page
+    .getByRole("dialog")
+    .getByText(/^Modelis atsisiunčiamas: \d+ %/)
+    .first()
+    .waitFor();
+  check(
+    "the open idea names the reason and shows no progress bar",
+    (await page.getByRole("dialog").getByRole("progressbar").count()) === 0 &&
+      (await jobButton(page, JOBS.glossary).isDisabled()),
+  );
   await capture(page, "local-model-download");
   local.delayMs = 100;
   await waitUntil(page, () => local.calls.some(({ model }) => model === QWEN_9B));
@@ -212,8 +226,13 @@ const recoverAndDelete = async (page: Page, stack: Stack): Promise<void> => {
   const name = (await picker(page).getAttribute("aria-label")) ?? "";
   check("a model that stopped the tab is replaced too", !name.includes("4B"), name);
 
-  await page.locator("summary", { hasText: "Kiti modeliai įrenginyje" }).click();
-  await page
+  const advanced = page.getByRole("button", { name: "Išplėstiniai" });
+  if ((await advanced.getAttribute("aria-expanded")) === "true") await advanced.click();
+  const downloaded = page.locator("[data-slot=card]", {
+    hasText: /Atsisiųsti modeliai · [\d,]+ MB/,
+  });
+  check("the basic settings show the size of the downloaded models", await downloaded.isVisible());
+  await downloaded
     .getByRole("button", { name: /Pašalinti iš įrenginio/ })
     .first()
     .click();
@@ -262,7 +281,7 @@ const usePhone = async (stack: Stack): Promise<void> => {
     (await question.innerText()).includes("baterija"),
   );
   await question.getByRole("button", { name: "Sutinku atsisiųsti" }).click();
-  await page.getByText("Modelis „Qwen3.5 9B“ paruoštas").waitFor();
+  await page.getByText("Modelis paruoštas naudoti", { exact: true }).waitFor();
   await openContextSection(page, stack);
   await jobButton(page, JOBS.glossary).click();
   await waitUntil(page, () => local.calls.some(({ model }) => model === QWEN_9B));
@@ -296,6 +315,6 @@ const useWithoutGpu = async (stack: Stack): Promise<void> => {
   check("Auto uses the cheap API", label.includes("Auto: Pigus"), label);
 };
 
-await runWithStack({ name: "local-models", portOffset: 11 }, async (stack) => {
+await runWithStack({ name: "local-models", portOffset: 11, hasRelay: false }, async (stack) => {
   await Promise.all([useDesktop(stack), usePhone(stack), useWithoutGpu(stack)]);
 });

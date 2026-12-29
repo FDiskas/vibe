@@ -18,7 +18,7 @@ function Progress({
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="h-full bg-primary transition-all"
+        className="h-full bg-primary transition-all motion-reduce:transition-none"
         style={{ width: `${value ?? 0}%` }}
       />
     </ProgressPrimitive.Root>

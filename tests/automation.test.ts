@@ -5,7 +5,7 @@ import { canBeAutomatic, debounceOf, kindsOf, triggerOf } from "@/features/autom
 import { hasEnoughPower } from "@/features/jobs/job-conditions";
 import { DISMISSED_NOTE, foundNote, SUPERSEDED_NOTE } from "@/features/jobs/job-note";
 import { describeResult } from "@/features/jobs/job-result";
-import { countStoppedAutomaticJobs, openAutomaticJobs } from "@/features/jobs/job-view";
+import { countStoppedAutomaticJobs, openIdeaJobs } from "@/features/jobs/job-view";
 import { readSettings } from "@/features/settings/setting-store";
 import { JOB_KINDS } from "@/shared/statuses";
 import { asId, buildJob } from "./builders";
@@ -82,6 +82,7 @@ describe("paid automatic jobs", () => {
       settings: { paidAutomation: true, budget: 1 },
       route: { estimate: 0.1 },
       jobs: [],
+      eurPerUsd: 0.9,
       now,
       ...changes,
     });
@@ -111,16 +112,16 @@ test("a phone needs a charger or enough battery", () => {
   expect(hasEnoughPower({ charging: true, level: 0.05 }, 50)).toBeTrue();
 });
 
-describe("what the user sees about automatic jobs", () => {
+describe("what the user sees about jobs", () => {
   const now = Date.parse("2026-01-01T10:00:01.000Z");
   const routeJson = JSON.stringify({ tier: "local", automatic: true });
   const failed = buildJob({ jobKind: "glossary", status: "failed", routeJson });
 
   test("a failed one stays open until the user closes it or a newer job replaces it", () => {
-    expect(openAutomaticJobs([failed], now)).toEqual([failed]);
+    expect(openIdeaJobs([failed], now)).toEqual([failed]);
     expect(countStoppedAutomaticJobs([failed])).toBe(1);
     for (const note of [DISMISSED_NOTE, SUPERSEDED_NOTE])
-      expect(openAutomaticJobs([{ ...failed, note }], now)).toEqual([]);
+      expect(openIdeaJobs([{ ...failed, note }], now)).toEqual([]);
     const newer = buildJob({
       id: asId("job-2"),
       jobKind: "glossary",
@@ -129,8 +130,13 @@ describe("what the user sees about automatic jobs", () => {
     });
     expect(countStoppedAutomaticJobs([failed, newer])).toBe(0);
   });
-  test("a job that the user started is not listed as automatic", () => {
-    expect(openAutomaticJobs([{ ...failed, routeJson: null }], now)).toEqual([]);
+  test("a job that the user started is listed too, but does not count as automatic", () => {
+    const manual = { ...failed, routeJson: null };
+    expect(openIdeaJobs([manual], now)).toEqual([manual]);
+    expect(countStoppedAutomaticJobs([manual])).toBe(0);
+  });
+  test("a job of one question belongs to that question", () => {
+    expect(openIdeaJobs([{ ...failed, targetId: "question-1" }], now)).toEqual([]);
   });
   test("an empty result has a message of its own", () => {
     const done = buildJob({ jobKind: "glossary", status: "done", note: foundNote(0) });

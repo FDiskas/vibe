@@ -4,7 +4,8 @@ import type { Question } from "@/db/rows";
 import type { IdeaId, QuestionId } from "@/db/schema";
 import { lastPosition, nowIso, toFlag } from "@/db/values";
 import { announce } from "@/features/automation/events";
-import { loadIdea, markPromptStale } from "@/features/board/idea-store";
+import { loadIdea, markPromptStale, moveIdeaToStatus } from "@/features/board/idea-store";
+import { normalizeText } from "@/lib/text";
 import type { DecisionSource } from "@/shared/statuses";
 import { acceptedMarkChanges, findAcceptedComment } from "./question-flow";
 
@@ -14,6 +15,8 @@ export interface NewQuestion {
   readonly suggestedDecisionMarkdown?: string | null;
   readonly technologyArea?: Question["technologyArea"];
   readonly adrReason?: string | null;
+  /** "suggested" when the user did not ask for the question. */
+  readonly status?: "open" | "suggested";
 }
 
 export const addQuestion = async (
@@ -25,6 +28,7 @@ export const addQuestion = async (
     suggestedDecisionMarkdown = null,
     technologyArea = null,
     adrReason = null,
+    status = "open",
   }: NewQuestion,
 ): Promise<QuestionId> => {
   const questions = await loadIdeaRows(db, "question", ideaId);
@@ -35,9 +39,49 @@ export const addQuestion = async (
     suggestedDecisionMarkdown,
     technologyArea,
     adrReason,
-    status: "open",
+    status,
     position: lastPosition(questions),
   }).id;
+};
+
+/** Adds questions that change nothing until the user accepts them. A known title is not repeated. */
+export const suggestQuestions = async (
+  db: Db,
+  ideaId: IdeaId,
+  suggestions: ReadonlyArray<NewQuestion>,
+): Promise<void> => {
+  const questions = await loadIdeaRows(db, "question", ideaId);
+  const known = new Set(questions.map(({ title }) => normalizeText(title)));
+  for (const suggestion of suggestions) {
+    const title = normalizeText(suggestion.title);
+    if (known.has(title)) continue;
+    known.add(title);
+    await addQuestion(db, ideaId, { ...suggestion, status: "suggested" });
+  }
+};
+
+export const returnToQuestions = async (db: Db, ideaId: IdeaId): Promise<void> => {
+  const idea = await loadIdea(db, ideaId);
+  if (idea && idea.status !== "questions") await moveIdeaToStatus(db, ideaId, "questions");
+};
+
+type SuggestedQuestion = Pick<Question, "id" | "ideaId">;
+
+export const acceptSuggestedQuestion = async (
+  db: Db,
+  { id, ideaId }: SuggestedQuestion,
+): Promise<void> => {
+  db.update("question", { id, status: "open" });
+  await returnToQuestions(db, ideaId);
+};
+
+/** The question stays cancelled, so the next analysis does not suggest it again. */
+export const rejectSuggestedQuestion = (db: Db, { id }: SuggestedQuestion): void => {
+  db.update("question", { id, status: "cancelled" });
+};
+
+export const restoreSuggestedQuestion = (db: Db, { id }: SuggestedQuestion): void => {
+  db.update("question", { id, status: "suggested" });
 };
 
 export const updateQuestionSuggestion = (

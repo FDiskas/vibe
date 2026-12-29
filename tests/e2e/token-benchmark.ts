@@ -7,7 +7,15 @@ import type { Page } from "playwright";
 import { JOB_LIMITS } from "@/features/routing/job-limits";
 import { installFakeGemini, type GeminiCall } from "./fake-gemini";
 import { check, createCamera, newDevice, openBrowser, outDir, results } from "./harness";
-import { button, createIdeaNamed, openModelList, section } from "./page-actions";
+import {
+  button,
+  chooseAction,
+  createIdeaNamed,
+  openBlock,
+  openModelList,
+  setStatus,
+  statusButton,
+} from "./page-actions";
 import {
   CONTRADICTION,
   DESCRIPTION,
@@ -20,6 +28,8 @@ import {
 import { waitUntilReady } from "./wait-until-ready";
 
 const DEFAULT_FIRST_PORT = 3100;
+/** The second question brings the term, so the request after it is the first that can name it. */
+const FIRST_WITH_TERM = 2;
 const FIRST_PORT = Number(process.env.E2E_FIRST_PORT ?? DEFAULT_FIRST_PORT) + 150;
 const MIN_SAVING = 0.4;
 const baseline = process.env.BASELINE_DIST;
@@ -38,9 +48,13 @@ const startServer = (port: number, distDir: string | undefined) =>
     stdout: "ignore",
   });
 
-const configureGemini = async (page: Page, url: string): Promise<void> => {
+/** Only the older version greets with a dialog. */
+const closeGreeting = async (page: Page, url: string): Promise<void> => {
   await page.goto(url);
   await button(page, "Pradėti be DI").click();
+};
+
+const configureGemini = async (page: Page, url: string): Promise<void> => {
   await page.goto(`${url}/settings/ai`);
   await page.locator("#provider").click();
   await page.getByRole("option", { name: /Gemini/ }).click();
@@ -52,8 +66,11 @@ const configureGemini = async (page: Page, url: string): Promise<void> => {
 
 /** The older version asks the next question by itself. */
 const answerQuestions = async (page: Page, isBaseline: boolean): Promise<void> => {
-  await button(page, /Į „Klausimai/).click();
-  if (!isBaseline) await button(page, "Generuoti klausimus").click();
+  if (isBaseline) await button(page, /Į „Klausimai/).click();
+  else {
+    await setStatus(page, "Klausimai");
+    await button(page, "Kitas klausimas").click();
+  }
   for (const { title, decision } of TOPICS) {
     const question = page.locator('[data-question-status="open"]').filter({ hasText: title });
     await question.waitFor();
@@ -63,13 +80,12 @@ const answerQuestions = async (page: Page, isBaseline: boolean): Promise<void> =
     await page.keyboard.insertText(decision);
     await question.getByRole("button", { name: "Įrašyti sprendimą" }).click();
     await question.waitFor({ state: "detached" });
-    if (!isBaseline) await button(page, "Atnaujinti klausimus").click();
+    if (!isBaseline) await button(page, "Kitas klausimas").click();
   }
 };
 
 /** The older version has all sections one below the other, and each opens from its heading. */
-const openSection = async (page: Page, name: string, isBaseline: boolean): Promise<void> => {
-  if (!isBaseline) return section(page, name);
+const openOldSection = async (page: Page, name: string): Promise<void> => {
   // It also moves the idea by itself, which closes the sections.
   await page.getByRole("combobox", { name: "Būsena" }).filter({ hasText: "Paruošta" }).waitFor();
   const trigger = page.locator("h3 button", { hasText: name }).first();
@@ -77,24 +93,30 @@ const openSection = async (page: Page, name: string, isBaseline: boolean): Promi
 };
 
 const checkConsistency = async (page: Page, isBaseline: boolean): Promise<boolean> => {
-  await openSection(page, "Prieštaravimai", isBaseline);
-  await button(page, "Tikrinti prieštaravimus").click();
+  if (isBaseline) {
+    await openOldSection(page, "Prieštaravimai");
+    await button(page, "Tikrinti prieštaravimus").click();
+  } else {
+    await chooseAction(page, "Tikrinti prieštaravimus");
+    await page.getByRole("button", { name: "1 prieštaravimas" }).click();
+  }
   const dismiss = button(page, "Tai ne prieštaravimas");
   await dismiss.waitFor();
   const isCaught = await page.getByText(CONTRADICTION.statementB).first().isVisible();
   await dismiss.click();
+  if (!isBaseline) {
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "Prieštaravimai" }).waitFor({ state: "detached" });
+  }
   return isCaught;
 };
 
 const exportText = async (page: Page, isBaseline: boolean): Promise<string> => {
-  const status = page.getByRole("combobox", { name: "Būsena" });
-  if (!isBaseline) {
-    await status.click();
-    await page.getByRole("option", { name: "Paruošta" }).click();
+  if (isBaseline) await openOldSection(page, "Tikslus aprašymas");
+  else {
+    await button(page, "Paruošti tikslų aprašymą").click();
+    await statusButton(page, "Paruošta").waitFor();
   }
-  await status.filter({ hasText: "Paruošta" }).waitFor();
-  await openSection(page, "Tikslus aprašymas", isBaseline);
-  if (!isBaseline) await button(page, /^Paruošti/).click();
   await button(page, "Patvirtinti").click();
   await page.getByText("Aprašymas patvirtintas ir").waitFor();
   await button(page, "Eksportuoti").click();
@@ -164,14 +186,16 @@ const readCosts = async (page: Page, url: string): Promise<string> => {
   const row = page.getByRole("row", { name: /klausim/i }).last();
   await row.scrollIntoViewIfNeeded();
   await capture(page, "token-stats");
-  await button(page, "AI debug log").click();
+  const questionRow = await row.innerText();
+  await page.goto(`${url}/settings/ai`);
+  await openBlock(page, "AI debug log");
   await page.locator("#debug-entries li > button").first().click();
   await page
     .getByText(/Mąstymo riba/)
     .first()
     .scrollIntoViewIfNeeded();
   await capture(page, "token-debug-entry");
-  return row.innerText();
+  return questionRow;
 };
 
 const runScenario = async (port: number, distDir: string | undefined, isBaseline: boolean) => {
@@ -185,6 +209,7 @@ const runScenario = async (port: number, distDir: string | undefined, isBaseline
   const calls = await installFakeGemini(context, () => isContradictionOpen);
   try {
     await waitUntilReady(url);
+    if (isBaseline) await closeGreeting(page, url);
     await configureGemini(page, url);
     await page.goto(url);
     await createIdeaNamed(page, TITLE, DESCRIPTION);
@@ -236,12 +261,12 @@ const checkRun = ({ calls, isCaught, exported, stored, questionStats }: Run): vo
   check(
     "each question request names every covered topic",
     questions.every(({ text }, index) =>
-      TOPICS.slice(0, index + 1).every(({ title }) => text.includes(title)),
+      TOPICS.slice(0, index).every(({ title }) => text.includes(title)),
     ),
   );
   check(
     "question requests hold term names without definitions",
-    questions.slice(1).every(({ text }) => text.includes(termOf(1).term)) &&
+    questions.slice(FIRST_WITH_TERM).every(({ text }) => text.includes(termOf(1).term)) &&
       questions.every(({ text }) => !text.includes(termOf(1).definition)),
   );
   check(

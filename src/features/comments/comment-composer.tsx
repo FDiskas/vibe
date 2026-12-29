@@ -55,6 +55,7 @@ export const CommentComposer = ({ draftName, label, lockReason, onSend }: Commen
       <div className="flex flex-wrap items-center justify-end gap-2">
         <DraftNote draft={draft} />
         <ActionButton
+          variant="outline"
           type="button"
           disabledReason={lockReason ?? (isEmpty ? "Įrašykite tekstą" : null)}
           onClick={send}

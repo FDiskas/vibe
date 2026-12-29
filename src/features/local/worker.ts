@@ -15,6 +15,7 @@ import { embeddingModel } from "./curated-models";
 import { modelCache, usableContext, type LocalModel } from "./local-model";
 import { modelFetch } from "./model-fetch";
 import { buildPrompt } from "./prompt";
+import { measureCache } from "./stored-bytes";
 import { prepareInputs } from "./vision-input";
 import { serveModel, type Generate, type ModelRuntime } from "./worker-host";
 import type { LocalInput } from "./worker-messages";
@@ -125,19 +126,12 @@ const checkSupport = async ({ id, vision }: LocalModel): Promise<void> => {
 const readSmallFiles = ({ id, vision }: LocalModel): Promise<unknown> =>
   vision ? AutoProcessor.from_pretrained(id, {}) : AutoTokenizer.from_pretrained(id);
 
-const measureCache = async (cache: Cache): Promise<number> => {
-  let bytes = 0;
-  for (const key of await cache.keys())
-    bytes += Number((await cache.match(key))?.headers.get("content-length") ?? 0);
-  return bytes;
-};
-
 const download: ModelRuntime["download"] = async (model, onProgress) => {
   const cache = await caches.open(modelCache(model.id));
   let downloaded = 0;
-  env.fetch = modelFetch(model.id, cache, true, (loaded) => {
-    downloaded = loaded;
-    onProgress(loaded);
+  env.fetch = modelFetch(model.id, cache, true, (progress) => {
+    downloaded = progress.loaded;
+    onProgress(progress);
   });
   if (!isEmbedding(model)) await checkSupport(model);
   await readSmallFiles(model);

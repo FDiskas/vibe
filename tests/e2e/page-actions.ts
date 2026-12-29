@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 
 export const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name }).first();
@@ -7,27 +7,57 @@ export const button = (page: Page, name: string | RegExp) =>
 export const openModelList = (page: Page): Promise<void> =>
   page.getByRole("button", { name: "Modelis", exact: true }).click();
 
-const sectionNav = (page: Page) => page.getByRole("navigation", { name: "Idėjos skiltys" });
-
-/** Opens one section of the idea. A wide screen lists them all, and a phone has one button. */
-export const section = async (page: Page, name: string): Promise<void> => {
-  const nav = sectionNav(page);
-  await nav.waitFor();
-  const isPhone = (await nav.getByRole("button").count()) === 1;
-  if (isPhone) await nav.getByRole("button").click();
-  const entry = isPhone
-    ? page.getByRole("menuitemradio", { name })
-    : nav.getByRole("button", { name });
-  await entry.first().click();
+/** Opens a part of the idea that stays closed until somebody needs it. */
+export const openFold = async (page: Page, title: string): Promise<void> => {
+  const trigger = page.locator("[data-fold] > h3 button", { hasText: title });
+  await trigger.waitFor();
+  if ((await trigger.getAttribute("aria-expanded")) === "false") await trigger.click();
 };
 
-export const sectionNames = (page: Page): Promise<string[]> =>
-  sectionNav(page).getByRole("button").locator("span > span:first-child").allInnerTexts();
+export const MORE_ACTIONS = "Daugiau veiksmų";
 
-/** Opens a settings block that starts closed. */
+/** Starts an action that is not the main step of the idea. */
+export const chooseAction = async (page: Page, name: string): Promise<void> => {
+  await button(page, MORE_ACTIONS).click();
+  await page.getByRole("menuitem", { name }).click();
+  await page.getByRole("menu").waitFor({ state: "detached" });
+};
+
+export const chooseActionOnTier = async (page: Page, name: string, tier: string): Promise<void> => {
+  await button(page, MORE_ACTIONS).click();
+  await page.getByRole("menuitem", { name: /Pakopa vienam kartui/ }).click();
+  await page.getByRole("menuitemradio", { name: tier }).click();
+  await page.getByRole("menuitem", { name }).click();
+  await page.getByRole("menu").first().waitFor({ state: "detached" });
+};
+
+export const statusButton = (page: Page, status?: string) =>
+  page.getByRole("button", { name: status ? `Būsena: ${status}` : /^Būsena: / });
+
+export const setStatus = async (page: Page, status: string): Promise<void> => {
+  await statusButton(page).click();
+  await page.getByRole("menuitem", { name: status }).click();
+  await statusButton(page, status).waitFor();
+};
+
+export const openAdvancedSettings = async (page: Page): Promise<void> => {
+  const toggle = page.getByRole("button", { name: "Išplėstiniai" });
+  await toggle.waitFor();
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+};
+
+/** Opens an advanced settings block that starts closed. */
 export const openBlock = async (page: Page, name: string): Promise<void> => {
+  await openAdvancedSettings(page);
   const trigger = page.locator("h2 button", { hasText: name });
+  await trigger.waitFor();
   if ((await trigger.getAttribute("aria-expanded")) === "false") await trigger.click();
+};
+
+/** The line under a button that names its tier, model and price. */
+export const routeOf = async (target: Locator): Promise<string> => {
+  const [id] = (await target.getAttribute("aria-describedby"))!.split(" ");
+  return target.page().locator(`[id="${id}"]`).innerText();
 };
 
 /** Picks another tier for the next job of a button. */
@@ -73,16 +103,21 @@ export const configureProvider = async (
 };
 
 export const addQuestionByHand = async (page: Page, title: string): Promise<void> => {
-  await button(page, "Klausimas ranka").click();
+  await chooseAction(page, "Klausimas ranka");
   await page.getByLabel("Klausimas", { exact: true }).fill(title);
   await page.getByRole("button", { name: "Pridėti", exact: true }).click();
-  await page.locator("[data-question-status]").filter({ hasText: title }).waitFor();
+  // Only the first open question is in sight, the others wait behind one line.
+  const question = page.locator("[data-question-status]").filter({ hasText: title });
+  await question.waitFor({ state: "attached" });
   // The next click must not land while the window still fades out.
   await page.getByRole("dialog", { name: "Naujas klausimas" }).waitFor({ state: "detached" });
 };
 
 export const decideByHand = async (page: Page, title: string, decision: string): Promise<void> => {
   const question = page.locator('[data-question-status="open"]').filter({ hasText: title });
+  await question.waitFor({ state: "attached" });
+  if (!(await question.isVisible()))
+    await page.locator("summary", { hasText: "Kiti atviri klausimai" }).click();
   const row = question.getByRole("button", { name: title });
   if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
   await question.getByRole("button", { name: "Sprendimas ranka" }).click();

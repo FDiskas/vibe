@@ -32,6 +32,8 @@ export interface FakeAi {
 interface ChatBody {
   readonly model: string;
   readonly stream?: boolean;
+  /** Holds the answer schema for a model with structured output. Others get it in the prompt. */
+  readonly response_format?: object;
   readonly messages: ReadonlyArray<{
     readonly role: string;
     readonly content: string | ReadonlyArray<{ readonly type: string; readonly text?: string }>;
@@ -155,8 +157,10 @@ export const startFakeAi = (port: number): FakeAi => {
       .map(({ content }) => textOf(content))
       .join("\n");
     const users = body.messages.filter(({ role }) => role === "user");
+    const instructions = system + JSON.stringify(body.response_format ?? {});
     const task =
-      Object.entries(TASK_MARKERS).find(([, marker]) => system.includes(marker))?.[0] ?? "plain";
+      Object.entries(TASK_MARKERS).find(([, marker]) => instructions.includes(marker))?.[0] ??
+      "plain";
     fake.requests.push({
       model: body.model,
       system,

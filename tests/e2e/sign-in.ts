@@ -76,6 +76,7 @@ const fakeOpenRouter = async (context: BrowserContext): Promise<void> => {
               {
                 id: MODEL,
                 name: "Claude",
+                pricing: { prompt: "0.000004", completion: "0.00002" },
                 architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] },
                 supported_parameters: ["tools", "structured_outputs"],
               },
@@ -174,7 +175,7 @@ const run = async ({ browser, url }: Stack): Promise<void> => {
   });
   await fakeOpenRouter(context);
   await page.goto(url);
-  await button(page, "Pradėti be DI").click();
+  await button(page, "Nauja idėja").waitFor();
   await page.goto(`${url}/settings/ai`);
   await signInWithOpenRouter(context, page);
   for (const provider of KEY_PROVIDERS) await enterOwnKey(page, provider);
@@ -185,4 +186,4 @@ const run = async ({ browser, url }: Stack): Promise<void> => {
   check("the security policy blocks no provider", blocked.length === 0, blocked.join("; "));
 };
 
-await runWithStack({ name: "sign-in", portOffset: 3 }, run);
+await runWithStack({ name: "sign-in", portOffset: 3, hasRelay: false }, run);

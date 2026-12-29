@@ -4,7 +4,7 @@ import path from "node:path";
 import { $ } from "bun";
 import type { Page } from "playwright";
 import { check, createCamera, newDevice, outDir } from "./harness";
-import { button, createIdeaNamed, section } from "./page-actions";
+import { button, createIdeaNamed, statusButton } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const NEXT_DIST = path.join(outDir, "next-dist");
@@ -40,7 +40,6 @@ const editText = async (page: Page): Promise<void> => {
   await page.keyboard.press("Enter");
   await capture(page, "editor");
   await page.reload();
-  await section(page, "Aprašymas");
   await editor.locator("table").waitFor();
   check("an unsaved text survives a reload", true);
   await page.getByRole("button", { name: "Įrašyti", exact: true }).first().click();
@@ -63,12 +62,12 @@ const moveByMenu = async (page: Page, url: string): Promise<void> => {
   await page.goto(url);
   await button(page, /Idėjos „Redaktorius“ veiksmai/).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: "Atšaukta" }).press("Enter");
-  await page.getByText("Perkelta į „Atšaukta“").waitFor();
+  await page.getByRole("menuitem", { name: "Klausimai" }).press("Enter");
+  await page.getByText("Perkelta į „Klausimai“").waitFor();
   await page.getByRole("button", { name: "Atšaukti" }).last().click();
-  await page.getByText("Perkelta į „Atšaukta“").waitFor({ state: "hidden" });
+  await page.getByText("Perkelta į „Klausimai“").waitFor({ state: "hidden" });
   await page.getByRole("link", { name: "Redaktorius" }).click();
-  const status = await page.getByRole("combobox", { name: "Būsena" }).innerText();
+  const status = await statusButton(page).innerText();
   check("the keyboard moves a card and undo returns it", status.includes("Idėja"), status);
   await page.keyboard.press("Escape");
 };
@@ -111,10 +110,9 @@ const updateDeployment = async ({ deploy, url }: Stack, page: Page): Promise<voi
   );
 };
 
-await runWithStack({ name: "editor", portOffset: 2 }, async (stack) => {
+await runWithStack({ name: "editor", portOffset: 2, hasRelay: false }, async (stack) => {
   const { page } = await newDevice(stack.browser, "editor");
   await page.goto(stack.url);
-  await button(page, "Pradėti be DI").click();
   await editText(page);
   await moveByMenu(page, stack.url);
   await deleteAndRestore(page);

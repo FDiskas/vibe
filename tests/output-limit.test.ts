@@ -6,7 +6,7 @@ import { createJobAsk } from "@/features/jobs/job-ai";
 import { OutputLimitError } from "@/features/ai/output-limit";
 import { Reasons } from "@/features/costs/cost-view";
 import type { Call } from "@/features/costs/ledger";
-import { buildJob } from "./builders";
+import { buildJob, NO_PRICING } from "./builders";
 import { withFakeProvider } from "./fake-provider";
 
 const nemotron = "nvidia/nemotron-3.5-super-vl:free";
@@ -53,7 +53,7 @@ function scenario(replies: object[], model = nemotron) {
       estimate: 0,
       language: "lt",
     },
-    rates: {},
+    pricing: NO_PRICING,
     onUsage: (usage) => calls.splice(0, calls.length, ...usage.calls),
   });
   const run = async () => {

@@ -7,19 +7,32 @@ import { MarkdownEditor } from "@/components/markdown/markdown-editor";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
-import type { Attachment, Idea } from "@/db/rows";
+import type { Attachment, Conflict, Idea } from "@/db/rows";
 import { AttachmentGallery } from "@/features/attachments/attachment-gallery";
 import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { updateDescription } from "@/features/board/idea-store";
+import {
+  ConflictMark,
+  isInConflict,
+  type OpenConflicts,
+} from "@/features/consistency/conflict-mark";
+import { DESCRIPTION_SOURCE } from "@/features/consistency/consistency-context";
 import { useDraft } from "@/lib/use-draft";
 import { SectionBlock } from "./section-block";
 
 interface DescriptionSectionProps {
   readonly idea: Idea;
   readonly attachments: ReadonlyArray<Attachment>;
+  readonly openConflicts: ReadonlyArray<Conflict>;
+  readonly onOpenConflicts: OpenConflicts;
 }
 
-export const DescriptionSection = ({ idea, attachments }: DescriptionSectionProps) => {
+export const DescriptionSection = ({
+  idea,
+  attachments,
+  openConflicts,
+  onOpenConflicts,
+}: DescriptionSectionProps) => {
   const db = useEvolu();
   const attachFiles = useAttachFiles();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -38,6 +51,9 @@ export const DescriptionSection = ({ idea, attachments }: DescriptionSectionProp
 
   const actions = !isEditing && (
     <>
+      {isInConflict(openConflicts, DESCRIPTION_SOURCE) && (
+        <ConflictMark label="Prieštarauja" onOpen={onOpenConflicts} />
+      )}
       <Button variant="ghost" onClick={() => setIsEditing(true)}>
         <PencilIcon />
         Redaguoti
@@ -80,6 +96,7 @@ export const DescriptionSection = ({ idea, attachments }: DescriptionSectionProp
               Atšaukti
             </Button>
             <Button
+              variant="outline"
               onClick={() => {
                 updateDescription(db, idea, draft.text);
                 close();

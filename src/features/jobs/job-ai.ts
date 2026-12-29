@@ -5,12 +5,13 @@ import { capabilitiesFor, executeCall } from "@/features/ai/execute-call";
 import { makeEntry } from "@/features/debug-log/entry";
 import { record } from "@/features/debug-log/store";
 import { FIRST_ATTEMPT, LocalContextError, runAiTask, toRequest } from "@/features/ai/run-ai-task";
+import type { Pricing } from "@/features/costs/charge";
 import type { Call } from "@/features/costs/ledger";
 import { JOB_LIMITS } from "@/features/routing/job-limits";
 import { findModel } from "@/features/local/known-models";
 import { LOCAL_CONTEXT_TOKENS, usableContext } from "@/features/local/local-model";
 import type { FollowUp, Route } from "@/features/routing/route";
-import type { AiSetup, Settings } from "@/features/settings/setting-store";
+import type { AiSetup } from "@/features/settings/setting-store";
 import type { JobKind } from "@/shared/statuses";
 import { JobPausedError } from "./job-errors";
 import type { JobContext } from "./job-runner";
@@ -30,7 +31,7 @@ interface Options {
   kind: JobKind;
   setup: AiSetup;
   route: Route;
-  rates: Settings["rates"];
+  pricing: Pricing;
   signal: AbortSignal;
   onUsage: (usage: JobUsage) => void;
   onFollowUp?: (next: FollowUp) => void;
@@ -46,7 +47,7 @@ export const createJobAsk = ({
   kind,
   setup,
   route,
-  rates,
+  pricing,
   signal,
   onUsage,
   onFollowUp,
@@ -119,7 +120,7 @@ export const createJobAsk = ({
           jobId,
           tier,
           reason,
-          rates,
+          pricing,
           signal,
           sentences: task.sentences,
         });

@@ -38,6 +38,11 @@ const settingSchemas = {
       z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]),
     )
     .catch({}),
+  /** The rate that the user set. Null means the daily rate of the ECB. */
+  exchangeRate: z
+    .object({ eurPerUsd: z.number().positive(), date: z.string() })
+    .nullable()
+    .catch(null),
   theme: z.enum(THEMES).catch("system"),
   answerLanguage: z.enum(["lt", "en"]).catch("lt"),
   providerId: z.enum(PROVIDER_IDS).nullable().catch(null),

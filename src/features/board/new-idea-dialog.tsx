@@ -1,8 +1,9 @@
 import { PlusIcon } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
 import { TitledEditor } from "@/components/markdown/titled-editor";
+import { Button } from "@/components/ui/button";
 import {
   FULL_ON_PHONE,
   Dialog,
@@ -22,12 +23,7 @@ import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { useDraft } from "@/lib/use-draft";
 import { createIdea } from "./idea-store";
 
-interface NewIdeaDialogProps {
-  /** The button that opens the dialog. */
-  readonly trigger: ReactElement;
-}
-
-export const NewIdeaDialog = ({ trigger }: NewIdeaDialogProps) => {
+export const NewIdeaDialog = () => {
   const db = useEvolu();
   const ideas = useAllRows("idea");
   const attachFiles = useAttachFiles();
@@ -58,7 +54,12 @@ export const NewIdeaDialog = ({ trigger }: NewIdeaDialogProps) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogTrigger asChild>
+        <Button>
+          <PlusIcon />
+          Nauja idėja
+        </Button>
+      </DialogTrigger>
       <DialogContent className={cn(FULL_ON_PHONE, "sm:max-w-2xl")}>
         <form
           className="grid min-w-0 gap-4"

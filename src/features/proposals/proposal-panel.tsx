@@ -84,6 +84,7 @@ export const ProposalPanel = ({ idea, proposal, title, original }: ProposalPanel
       </CardContent>
       <CardFooter className="flex-wrap gap-2">
         <ActionButton
+          variant="outline"
           disabledReason={isEmpty ? "Aprašymas tuščias" : null}
           onClick={() => {
             acceptProposal(db, idea, {
@@ -96,7 +97,7 @@ export const ProposalPanel = ({ idea, proposal, title, original }: ProposalPanel
           <CheckIcon />
           Patvirtinti
         </ActionButton>
-        <Button variant="outline" onClick={() => setIsEditing(!isEditing)}>
+        <Button variant="ghost" onClick={() => setIsEditing(!isEditing)}>
           <PencilIcon />
           {isEditing ? "Peržiūrėti" : "Redaguoti"}
         </Button>

@@ -7,7 +7,7 @@ import { upgradeEntry, type DebugEntry } from "@/features/debug-log/entry";
 import { createJobAsk } from "@/features/jobs/job-ai";
 import { reasons } from "@/features/routing/policy";
 import type { FollowUp, Tier } from "@/features/routing/route";
-import { asId, buildJob } from "./builders";
+import { asId, buildJob, NO_PRICING } from "./builders";
 import { useMemoryStorage } from "./memory-storage";
 
 const task = {
@@ -104,7 +104,7 @@ describe("a failing local model", () => {
         estimate: 0,
         language: "en",
       },
-      rates: {},
+      pricing: NO_PRICING,
       onUsage: (usage) => calls.splice(0, calls.length, ...usage.calls),
     });
     await expect(ask(task)).rejects.toThrow("Pirmiausia atsisiųskite modelį");

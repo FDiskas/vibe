@@ -5,6 +5,7 @@ import type { CleanAnswer } from "@/features/ai/run-ai-task";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import { SELF_CONTAINED_RULES } from "@/features/proposals/precise-description-job";
 import { offerProposal } from "@/features/proposals/proposal-store";
+import { suggestQuestions } from "@/features/questions/question-store";
 import {
   cleanTechnology,
   listLines,
@@ -14,8 +15,8 @@ import {
   type RecommendedTechnology,
 } from "@/features/technology/technology-answer";
 import { mentions, withTechnologySection } from "@/features/technology/technology-decisions";
-import { applyTechnology, returnToQuestions } from "@/features/technology/technology-store";
-import { normalizeText } from "@/lib/text";
+import { applyTechnology } from "@/features/technology/technology-store";
+import { normalizeText, shortenText } from "@/lib/text";
 import { loadAnalysisInput, searchRule } from "./analysis-context";
 
 const analysisSchema = z.object({
@@ -72,6 +73,13 @@ export const cleanCorrection = (
       };
 };
 
+const BLOCKER_TITLE_CHARS = 90;
+
+const toBlockerQuestion = (blocker: string) => ({
+  title: `Kaip išspręsti kliūtį: ${shortenText(blocker.trim(), BLOCKER_TITLE_CHARS)}`,
+  bodyMarkdown: blocker.trim(),
+});
+
 export const analyzeIdea: JobHandler = async ({ db, ideaId, ask, setup }) => {
   const input = await loadAnalysisInput(db, ideaId);
   if (!input) return;
@@ -121,5 +129,5 @@ export const analyzeIdea: JobHandler = async ({ db, ideaId, ask, setup }) => {
   if (corrected && normalizeText(corrected) !== normalizeText(toCurrent(idea.descriptionMarkdown)))
     await offerProposal(db, ideaId, { kind: "export", bodyMarkdown: corrected });
   await applyTechnology(db, ideaId, analysis.technology);
-  if (analysis.blockers.length > 0) await returnToQuestions(db, ideaId);
+  await suggestQuestions(db, ideaId, analysis.blockers.map(toBlockerQuestion));
 };

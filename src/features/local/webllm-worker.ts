@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
 import { MLCEngine, prebuiltAppConfig, type AppConfig } from "@mlc-ai/web-llm";
 import { usableContext, type LocalModel } from "./local-model";
-import { createByteCounter, storeFile } from "./store-file";
+import { fetchFromHub } from "./connection";
+import { createByteCounter, sizeOf, storeFile } from "./store-file";
 import { WEBLLM_CACHES, WEBLLM_LIBRARY_HASHES, webllmModelId } from "./webllm-files";
 import { serveModel, type Generate, type ModelRuntime } from "./worker-host";
 
@@ -18,8 +19,6 @@ interface Shards {
   readonly records: ReadonlyArray<{ readonly dataPath: string }>;
 }
 
-const sizeOf = ({ headers }: Response): number => Number(headers.get("content-length") ?? 0);
-
 /** Stores the files under the names that WebLLM looks for, with progress and clear errors. */
 const download: ModelRuntime["download"] = async (model, onProgress) => {
   const { model: repository, model_lib: library } = findRecord(model);
@@ -33,8 +32,8 @@ const download: ModelRuntime["download"] = async (model, onProgress) => {
   const counter = createByteCounter(onProgress);
   const fetchFile = async (cache: Cache, url: string): Promise<Response> => {
     const cached = await cache.match(url);
-    if (cached) counter.add(sizeOf(cached));
-    const response = cached ?? (await fetch(url));
+    if (cached) counter.countStored(url, sizeOf(cached));
+    const response = cached ?? (await fetchFromHub(url));
     if (!response.ok) throw new Error(`Nepavyko atsisiųsti ${url} (HTTP ${response.status}).`);
     const stored = cached ?? (await storeFile(cache, url, { response, counter }));
     bytes += sizeOf(stored);

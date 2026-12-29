@@ -8,6 +8,10 @@ import type {
   TechnologyItem,
   VerificationItem,
 } from "@/db/rows";
+import type { Pricing } from "@/features/costs/charge";
+
+/** Prices as they are before the user, the catalog or the ECB adds something. */
+export const NO_PRICING: Pricing = { rates: {}, snapshots: [], eurPerUsd: 0.9 };
 
 const CREATED_AT = "2026-01-01T10:00:00.000Z";
 
@@ -27,6 +31,8 @@ export const buildIdea = (changes: Partial<Idea> = {}): Idea => ({
   descriptionMarkdown: "Programėlė sudaro bėgimo planą.",
   status: "ready",
   position: "a0",
+  isArchived: null,
+  isImplementing: null,
   implementationUrl: null,
   implementationNotes: null,
   acceptedPromptMarkdown: null,

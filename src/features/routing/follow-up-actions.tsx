@@ -22,10 +22,10 @@ interface FollowUpActionsProps {
 
 const NO_BREAK_SPACE = "\u00a0";
 
-const labelEscalation = ({ estimate }: Route): string =>
-  estimate === 0
+const labelEscalation = (route: Route): string =>
+  route.estimate === 0
     ? "Eskaluoti į nemokamą API modelį (0 €)"
-    : `Eskaluoti į mokamą API (${describePrice(estimate).replaceAll(" ", NO_BREAK_SPACE)})`;
+    : `Eskaluoti į mokamą API (${describePrice(route).replaceAll(" ", NO_BREAK_SPACE)})`;
 
 /** What the user can do after a job did not finish. Nothing here starts without a click. */
 export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => {
@@ -36,7 +36,7 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
   const { targetId } = job;
   const failed = parseRoute(job);
   const repair = failed?.followUp;
-  const start = (route: Route): Promise<void> =>
+  const start = (route: Route): Promise<boolean> =>
     request({ kind, ideaId, targetId, route: { ...route, ...(repair && { repair }) } });
 
   const nextTier =
@@ -47,7 +47,8 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
   };
   const isLocal = failed?.tier === "local";
   const canRetryLocally = isLocal && !isLocalRetryUsed(job, plan("local").models.local);
-  const missing = canRetryLocally ? missingModel("local") : null;
+  const localReason = blockerOf("local");
+  const missing = canRetryLocally && localReason === null ? missingModel("local") : null;
   return (
     <>
       {canRetryLocally && (
@@ -55,7 +56,7 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
           type="button"
           variant="outline"
           className="h-auto min-h-11 max-w-full whitespace-normal"
-          disabledReason={blockerOf("local")}
+          disabledReason={localReason}
           onClick={() => start(plan("local"))}
         >
           <RotateCcwIcon />

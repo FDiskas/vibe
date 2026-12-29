@@ -1,5 +1,5 @@
 import { zipSync } from "fflate";
-import { DownloadIcon, FileOutputIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import { DownloadIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { CopyButton } from "@/components/copy-button";
@@ -15,8 +15,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
+import type { OpenedDialogProps } from "@/lib/use-opened-dialog";
 import { cn } from "cn";
 import { Label } from "@/components/ui/label";
 import { useEvolu, type Db } from "@/db/evolu";
@@ -134,8 +134,9 @@ const ExportContent = (props: ExportDialogProps) => {
       {warnings.length > 0 && (
         <Alert className="bg-warning text-warning-foreground">
           <TriangleAlertIcon />
-          <AlertTitle>Verta peržiūrėti ({warnings.length})</AlertTitle>
+          <AlertTitle>Dar neapsispręsta ({warnings.length})</AlertTitle>
           <AlertDescription className="text-warning-foreground">
+            <p>Eksportuoti galite ir dabar. Jūs sprendžiate, kada aprašymo užtenka.</p>
             <ul className="list-disc pl-4">
               {warnings.map(describeWarning).map((text) => (
                 <li key={text} className="break-words">
@@ -206,26 +207,24 @@ const ExportContent = (props: ExportDialogProps) => {
   );
 };
 
-export const ExportDialog = (props: ExportDialogProps) => {
-  const [isOpen, setIsOpen] = useState(false);
-
-  return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline">
-          <FileOutputIcon />
-          Eksportuoti
-        </Button>
-      </DialogTrigger>
-      <DialogContent className={cn(FULL_ON_PHONE, "sm:max-w-3xl")}>
-        <DialogHeader>
-          <DialogTitle>Eksportas</DialogTitle>
-          <DialogDescription>
-            Savarankiškas aprašymas, kurį galite duoti DI agentui.
-          </DialogDescription>
-        </DialogHeader>
-        <ExportContent {...props} />
-      </DialogContent>
-    </Dialog>
-  );
-};
+export const ExportDialog = ({
+  isOpen,
+  onOpenChange,
+  onCloseAutoFocus,
+  ...props
+}: ExportDialogProps & OpenedDialogProps) => (
+  <Dialog open={isOpen} onOpenChange={onOpenChange}>
+    <DialogContent
+      className={cn(FULL_ON_PHONE, "sm:max-w-3xl")}
+      onCloseAutoFocus={onCloseAutoFocus}
+    >
+      <DialogHeader>
+        <DialogTitle>Eksportas</DialogTitle>
+        <DialogDescription>
+          Savarankiškas aprašymas, kurį galite duoti DI agentui.
+        </DialogDescription>
+      </DialogHeader>
+      <ExportContent {...props} />
+    </DialogContent>
+  </Dialog>
+);

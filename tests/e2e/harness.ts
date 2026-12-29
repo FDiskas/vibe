@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
+import recordedRate from "../fixtures/ecb-usd-rate.json";
 
 export const DESKTOP = { width: 1280, height: 800 };
 export const PHONE = { width: 390, height: 844 };
@@ -34,6 +35,10 @@ export const newDevice = async (
     ...options,
   });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Amounts in euros must not depend on the day of the test.
+  await context.route("https://data-api.ecb.europa.eu/**", (route) =>
+    route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: recordedRate }),
+  );
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   page.on("pageerror", (error) => problems.push(`${name}: ${error.message}`));
@@ -85,6 +90,8 @@ const waitForAnimations = (page: Page): Promise<void> =>
 
 export const outDir = path.resolve(process.env.E2E_OUT ?? "coverage/e2e");
 
+const centre = (element: Element): void => element.scrollIntoView({ block: "center" });
+
 export const createCamera = async () => {
   await mkdir(outDir, { recursive: true });
   const snap = async (page: Page, name: string): Promise<void> => {
@@ -95,12 +102,14 @@ export const createCamera = async () => {
     if (overflow > 0) check(`layout ${name}: no sideways scroll`, false, `${overflow}px`);
     if (small.length > 0) check(`layout ${name}: touch targets`, false, small.join("; "));
   };
-  /** Takes the same view at desktop and phone width. */
-  return async (page: Page, name: string): Promise<void> => {
+  /** Takes the same view at desktop and phone width. Another width can move the subject away. */
+  return async (page: Page, name: string, subject?: Locator): Promise<void> => {
     const original = page.viewportSize() ?? DESKTOP;
     await page.setViewportSize(DESKTOP);
+    await subject?.evaluate(centre);
     await snap(page, `${name}-desktop`);
     await page.setViewportSize(PHONE);
+    await subject?.evaluate(centre);
     await snap(page, `${name}-phone`);
     await page.setViewportSize(original);
   };

@@ -57,7 +57,7 @@ const TierItems = ({ plan, localReason, explanation }: Routing) => (
           key={tier}
           value={tier}
           name={tiers[tier]}
-          note={blocker ?? `${nameModel(route)} · ${describePrice(route.estimate)}`}
+          note={blocker ?? `${nameModel(route)} · ${describePrice(route)}`}
           disabled={blocker !== null}
         />
       );

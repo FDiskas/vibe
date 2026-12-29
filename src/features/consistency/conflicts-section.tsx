@@ -17,7 +17,7 @@ const NO_CONFLICT_TITLES: Record<ConsistencyState, string> = {
   fresh: "Atvirų prieštaravimų nėra",
 };
 
-interface ConflictsSectionProps extends ConflictRows {
+export interface ConflictsSectionProps extends ConflictRows {
   readonly idea: Idea;
   readonly conflicts: ReadonlyArray<Conflict>;
   readonly jobs: ReadonlyArray<JobLog>;

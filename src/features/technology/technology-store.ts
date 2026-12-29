@@ -5,9 +5,7 @@ import type { Question, TechnologyItem } from "@/db/rows";
 import type { IdeaId, QuestionId, TechnologyItemId } from "@/db/schema";
 import { lastPosition, nowIso, positionBetween, toFlag } from "@/db/values";
 import { announce } from "@/features/automation/events";
-import { loadIdea, moveIdeaToStatus } from "@/features/board/idea-store";
-import { addQuestion } from "@/features/questions/question-store";
-import { normalizeText } from "@/lib/text";
+import { returnToQuestions, suggestQuestions } from "@/features/questions/question-store";
 import { TECHNOLOGY_AREA_LABELS } from "@/shared/statuses";
 import {
   closedAreas,
@@ -59,36 +57,8 @@ const saveRecommendation = async (
   }
 };
 
-/** Only an idea in the analysis goes back. The user may already have moved it further. */
-export const returnToQuestions = async (db: Db, ideaId: IdeaId): Promise<void> => {
-  const idea = await loadIdea(db, ideaId);
-  if (idea?.status === "analyzing") await moveIdeaToStatus(db, ideaId, "questions");
-};
-
 const blockerTitle = ({ name }: Pick<NamedTechnology, "name">): string =>
   `Kuo pakeisti „${name.trim()}“?`;
-
-/** One question at a time: the next blocker gets its question from the next analysis. */
-const askAboutBlocker = async (
-  db: Db,
-  ideaId: IdeaId,
-  blockers: ReadonlyArray<NamedTechnology>,
-): Promise<void> => {
-  const questions = await loadIdeaRows(db, "question", ideaId);
-  const asked = new Set(questions.map(({ title }) => normalizeText(title)));
-  const blocker = blockers.find((entry) => !asked.has(normalizeText(blockerTitle(entry))));
-  if (!blocker) return;
-  const { area, finding, replacement, sources } = blocker;
-  await addQuestion(db, ideaId, {
-    title: blockerTitle(blocker),
-    bodyMarkdown: [finding.trim(), ...(sources.length > 0 ? [listLines(sources)] : [])].join(
-      "\n\n",
-    ),
-    suggestedDecisionMarkdown: replacement?.trim() || null,
-    technologyArea: area,
-    adrReason: finding.trim(),
-  });
-};
 
 export const applyTechnology = async (
   db: Db,
@@ -97,9 +67,20 @@ export const applyTechnology = async (
 ): Promise<void> => {
   await saveRecommendation(db, ideaId, technology);
   const blockers = technology.named.filter(({ isBlocker }) => isBlocker);
-  if (blockers.length === 0) return;
-  await askAboutBlocker(db, ideaId, blockers);
-  await returnToQuestions(db, ideaId);
+  await suggestQuestions(
+    db,
+    ideaId,
+    blockers.map((blocker) => ({
+      title: blockerTitle(blocker),
+      bodyMarkdown: [
+        blocker.finding.trim(),
+        ...(blocker.sources.length > 0 ? [listLines(blocker.sources)] : []),
+      ].join("\n\n"),
+      suggestedDecisionMarkdown: blocker.replacement?.trim() || null,
+      technologyArea: blocker.area,
+      adrReason: blocker.finding.trim(),
+    })),
+  );
 };
 
 /** An accepted item becomes a normal decision with its reason, so every later step uses it. */

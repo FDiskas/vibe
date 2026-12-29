@@ -31,7 +31,7 @@ export const SuggestedDecision = ({ question }: { readonly question: Question })
       <div className="grid gap-2 rounded-md border border-dashed p-3">
         <p className="text-xs font-medium text-muted-foreground">Amber siūlo atšaukti klausimą</p>
         <MarkdownView markdown={suggestedCancelReason} />
-        <Button className="justify-self-start" onClick={cancel}>
+        <Button variant="outline" className="justify-self-start" onClick={cancel}>
           <BanIcon />
           Atšaukti klausimą
         </Button>
@@ -44,6 +44,7 @@ export const SuggestedDecision = ({ question }: { readonly question: Question })
       <p className="text-xs font-medium text-muted-foreground">Siūlomas sprendimas</p>
       <MarkdownView markdown={suggestedDecisionMarkdown} />
       <Button
+        variant="outline"
         className="justify-self-start"
         onClick={() =>
           decideQuestion(db, question, {
@@ -92,6 +93,7 @@ export const ManualDecision = ({ question, children }: ManualDecisionProps) => {
         <div className="flex flex-wrap items-center justify-end gap-2">
           <DraftNote draft={draft} />
           <ActionButton
+            variant="outline"
             disabledReason={text === "" ? "Įrašykite sprendimą" : unchanged}
             onClick={() => {
               void decideQuestion(db, question, {

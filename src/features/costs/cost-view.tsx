@@ -6,13 +6,16 @@ import { formatResponseTime } from "@/lib/format";
 import {
   callsOf,
   costOfJobs,
-  euro,
+  eurosOf,
   formatCost,
   formatCostPerDecision,
   totalOf,
+  type Call,
   type CostSum,
 } from "./ledger";
-import { describeThinking, describeTokens } from "./token-text";
+import { dollar, euro } from "./money";
+import { describeRate } from "./rate-text";
+import { DERIVED_FROM_LIST_NOTE, describeThinking, describeTokens } from "./token-text";
 
 export function Reasons({ job }: { job: JobLog }) {
   const calls = callsOf(job);
@@ -41,29 +44,44 @@ export function Reasons({ job }: { job: JobLog }) {
     </div>
   );
 }
-export function CallCosts({ job }: { job: JobLog }) {
-  return (
-    <>
-      {callsOf(job).map(
-        ({ usage, model, provider, tier, cost, version, ms, at, hit, thinking }, i) => (
-          <div
-            key={at + i}
-            className="grid min-w-0 gap-1 border-l-2 border-primary/50 pl-3 text-xs tabular-nums [overflow-wrap:anywhere]"
-          >
-            <strong>
-              {tiers[tier]} · {provider} / {model} · {euro(cost)} · {formatResponseTime(ms)}
-            </strong>
-            {usage && <span>{describeTokens(usage)}</span>}
-            {thinking && <span>{describeThinking(thinking)}</span>}
-            <span className="text-muted-foreground">
-              {hit ? "Atsakymas iš talpyklos" : "Tarifas · " + version}
-            </span>
-          </div>
-        ),
-      )}
-    </>
-  );
+/** Dollars are what the provider charged. The euros next to them follow the current rate. */
+const describeCost = (call: Call, eurPerUsd: number): string => {
+  const { usd, cost, derived } = call;
+  const amounts = [...(usd ? [dollar(usd)] : []), euro(eurosOf(call, eurPerUsd))].join(" · ");
+  return derived && cost !== null ? `${amounts} (${DERIVED_FROM_LIST_NOTE})` : amounts;
+};
+
+const describeSource = ({ hit, version, eurPerUsd }: Call): string => {
+  if (hit) return "Atsakymas iš talpyklos";
+  const rate = eurPerUsd === undefined ? "" : ` · darbo metu ${describeRate(eurPerUsd)}`;
+  return `Tarifas · ${version}${rate}`;
+};
+
+interface CallCostsProps {
+  readonly job: JobLog;
+  readonly eurPerUsd: number;
 }
+
+export const CallCosts = ({ job, eurPerUsd }: CallCostsProps) =>
+  callsOf(job).map((call, index) => {
+    const { at, tier, provider, endpoint, model, ms, usage, thinking } = call;
+    return (
+      <div
+        key={at + index}
+        className="grid min-w-0 gap-1 border-l-2 border-primary/50 pl-3 text-xs tabular-nums [overflow-wrap:anywhere]"
+      >
+        <strong>
+          {tiers[tier]} · {provider} / {model}
+          {endpoint && ` · ${endpoint}`} · {describeCost(call, eurPerUsd)} ·{" "}
+          {formatResponseTime(ms)}
+        </strong>
+        {usage && <span>{describeTokens(usage)}</span>}
+        {thinking && <span>{describeThinking(thinking)}</span>}
+        <span className="text-muted-foreground">{describeSource(call)}</span>
+      </div>
+    );
+  });
+
 const CostRow = ({ name, cost }: { readonly name: string; readonly cost: string }) => (
   <div className="flex justify-between gap-2">
     <dt className="min-w-0 [overflow-wrap:anywhere]">{name}</dt>
@@ -80,17 +98,18 @@ export const labelCostPerDecision = ({ unknown }: CostSum, decisions: number): s
 interface IdeaCostsProps {
   readonly jobs: ReadonlyArray<JobLog>;
   readonly questions: ReadonlyArray<Question>;
+  readonly eurPerUsd: number;
 }
 
-export const IdeaCosts = ({ jobs, questions }: IdeaCostsProps) => {
-  const total = costOfJobs(jobs);
+export const IdeaCosts = ({ jobs, questions, eurPerUsd }: IdeaCostsProps) => {
+  const total = costOfJobs(jobs, eurPerUsd);
   const decisions = countDecisions(questions);
   return (
     <div className="grid gap-4 tabular-nums">
       <p className="text-2xl font-semibold">{formatCost(total)}</p>
       <dl className="grid gap-2 text-sm">
         {[...Map.groupBy(jobs, (job) => job.jobKind)].map(([kind, items]) => (
-          <CostRow key={kind} name={JOB_KIND_LABELS[kind].name} cost={totalOf(items)} />
+          <CostRow key={kind} name={JOB_KIND_LABELS[kind].name} cost={totalOf(items, eurPerUsd)} />
         ))}
         <div className="border-t pt-2">
           <CostRow

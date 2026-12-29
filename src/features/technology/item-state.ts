@@ -16,6 +16,7 @@ const STATE_OF_QUESTION = {
   open: "discussed",
   resolved: "accepted",
   cancelled: "cancelled",
+  suggested: "discussed",
 } as const satisfies Record<Question["status"], ItemState>;
 
 type LinkedQuestion = Pick<Question, "id" | "status" | "decisionMarkdown" | "adrReason">;

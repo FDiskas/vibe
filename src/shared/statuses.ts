@@ -1,31 +1,26 @@
-export const IDEA_STATUSES = [
-  "idea",
-  "questions",
-  "ready",
-  "analyzing",
-  "implementing",
-  "done",
-  "cancelled",
-] as const;
+/** The columns of the board, in order. */
+export const IDEA_STATUSES = ["idea", "questions", "ready", "done"] as const;
 export type IdeaStatus = (typeof IDEA_STATUSES)[number];
+
+/** Earlier versions stored these. Synced devices and old backups can still bring them. */
+export const LEGACY_IDEA_STATUSES = ["analyzing", "implementing", "cancelled"] as const;
+export type LegacyIdeaStatus = (typeof LEGACY_IDEA_STATUSES)[number];
+
+export const STORED_IDEA_STATUSES = [...IDEA_STATUSES, ...LEGACY_IDEA_STATUSES] as const;
+export type StoredIdeaStatus = (typeof STORED_IDEA_STATUSES)[number];
 
 export const IDEA_STATUS_LABELS: Record<IdeaStatus, string> = {
   idea: "Idėja",
   questions: "Klausimai",
   ready: "Paruošta",
-  analyzing: "Analizuojama",
-  implementing: "Įgyvendinama",
   done: "Baigta",
-  cancelled: "Atšaukta",
 };
-
-/** Nobody builds a cancelled idea, so its open verification items need no attention. */
-export const needsVerification = (status: IdeaStatus): boolean => status !== "cancelled";
 
 export const isIdeaStatus = (value: unknown): value is IdeaStatus =>
   IDEA_STATUSES.some((status) => status === value);
 
-export const QUESTION_STATUSES = ["open", "resolved", "cancelled"] as const;
+/** "suggested" waits for the user to accept it, and until then it is no part of the idea. */
+export const QUESTION_STATUSES = ["open", "resolved", "cancelled", "suggested"] as const;
 export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 
 export const DECISION_SOURCES = ["ai-suggested", "manual"] as const;

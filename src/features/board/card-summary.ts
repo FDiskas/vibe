@@ -1,4 +1,4 @@
-import { costOfJobs, formatCost } from "@/features/costs/ledger";
+import { costOfJobs, formatShortCost } from "@/features/costs/ledger";
 import type { Attachment, Conflict, JobLog, Question, VerificationItem } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { openConflicts as openConflictsOf } from "@/features/consistency/open-conflicts";
@@ -8,6 +8,7 @@ export interface CardSummary {
   readonly cost: string;
   /** False while nothing was paid, so the card needs no price. */
   readonly hasCost: boolean;
+  readonly hasUnknownCost: boolean;
   readonly openQuestions: number;
   readonly openConflicts: number;
   readonly waitingItems: number;
@@ -24,6 +25,7 @@ export interface BoardRows {
   readonly items: ReadonlyArray<VerificationItem>;
   readonly attachments: ReadonlyArray<Attachment>;
   readonly jobs: ReadonlyArray<JobLog>;
+  readonly eurPerUsd: number;
 }
 
 const countByIdea = (rows: ReadonlyArray<{ readonly ideaId: string }>): Map<string, number> => {
@@ -39,6 +41,7 @@ export const summarizeCards = ({
   items,
   attachments,
   jobs,
+  eurPerUsd,
 }: BoardRows): ((ideaId: string) => CardSummary) => {
   const openQuestions = countByIdea(questions.filter(({ status }) => status === "open"));
   const openConflicts = countByIdea(openConflictsOf(conflicts, questions));
@@ -49,10 +52,11 @@ export const summarizeCards = ({
     const image = attachments.find(
       (attachment) => attachment.ideaId === ideaId && attachment.ownerKind === "description",
     );
-    const cost = costOfJobs(all.get(ideaId as IdeaId) ?? []);
+    const cost = costOfJobs(all.get(ideaId as IdeaId) ?? [], eurPerUsd);
     return {
-      cost: formatCost(cost),
+      cost: formatShortCost(cost),
       hasCost: cost.known > 0 || cost.unknown > 0,
+      hasUnknownCost: cost.unknown > 0,
       openQuestions: openQuestions.get(ideaId) ?? 0,
       openConflicts: openConflicts.get(ideaId) ?? 0,
       waitingItems: waitingItems.get(ideaId) ?? 0,

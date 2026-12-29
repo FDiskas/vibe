@@ -19,11 +19,24 @@ const belongsTo = (id: string, url: string): boolean => {
   return url.includes(`/${id}/`) || url.includes(`/${libraryPrefix}_`);
 };
 
-export const removeWebllmFiles = async (id: string): Promise<void> => {
+interface WebllmFiles {
+  readonly cache: Cache;
+  readonly files: ReadonlyArray<Request>;
+}
+
+/** The files of one model in the shared caches of WebLLM. */
+export const listWebllmFiles = async (id: string): Promise<ReadonlyArray<WebllmFiles>> => {
+  const found: WebllmFiles[] = [];
   for (const name of Object.values(WEBLLM_CACHES)) {
     if (!(await caches.has(name))) continue;
     const cache = await caches.open(name);
     const files = (await cache.keys()).filter(({ url }) => belongsTo(id, url));
-    await Promise.all(files.map((file) => cache.delete(file)));
+    found.push({ cache, files });
   }
+  return found;
+};
+
+export const removeWebllmFiles = async (id: string): Promise<void> => {
+  for (const { cache, files } of await listWebllmFiles(id))
+    await Promise.all(files.map((file) => cache.delete(file)));
 };

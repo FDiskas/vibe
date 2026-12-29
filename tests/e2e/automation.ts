@@ -10,7 +10,7 @@ import {
   createIdeaNamed,
   decideByHand,
   openBlock,
-  section,
+  openFold,
   typeInEditor,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
@@ -58,6 +58,7 @@ const createIdea = async (page: Page, { url }: Stack, local: FakeLocal): Promise
 };
 
 const send = async (page: Page, text: string): Promise<void> => {
+  await openFold(page, "Aptarimas");
   await typeInEditor(page, "Parašykite mintį arba klausimą", text);
   await button(page, "Siųsti").click();
   await page.getByText(text).first().waitFor();
@@ -143,7 +144,6 @@ const waitWhileHidden = async (page: Page, local: FakeLocal): Promise<void> => {
 };
 
 const decideInARow = async (page: Page, stack: Stack, local: FakeLocal): Promise<void> => {
-  await section(page, "Klausimai");
   for (const title of DECISIONS) await addQuestionByHand(page, title);
   const consistencyBefore = stack.ai.requests.length;
   for (const title of DECISIONS) await decideByHand(page, title, `Sprendimas: ${title}`);
@@ -187,7 +187,7 @@ const stopFromQueue = async (page: Page, { url }: Stack, local: FakeLocal): Prom
 const readMarks = async (page: Page, { url }: Stack): Promise<void> => {
   await page.goto(url);
   await page.getByRole("link", { name: TITLE }).click();
-  await section(page, "Fono darbų logai");
+  await openFold(page, "DI darbų žurnalas");
   const log = page.locator("li", { hasText: "Atsako laikas" });
   check(
     "the job log marks automatic jobs",
@@ -239,11 +239,10 @@ const payWithPermission = async (page: Page, stack: Stack): Promise<void> => {
   check("a reply over the monthly cap does not start", stack.ai.requests.length === 1);
 };
 
-await runWithStack({ name: "automation", portOffset: 9 }, async (stack) => {
+await runWithStack({ name: "automation", portOffset: 9, hasRelay: false }, async (stack) => {
   const { context, page } = await newDevice(stack.browser, "automation");
   const local = await installFakeLocal(context);
   await page.goto(stack.url);
-  await button(page, "Pradėti be DI").click();
   await configureProvider(page, { url: stack.url, aiUrl: stack.ai.url, model: "fake-model" });
   await createIdea(page, stack, local);
   await replyByItself(page, stack, local);

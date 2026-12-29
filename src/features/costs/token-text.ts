@@ -20,4 +20,5 @@ export const describeTokens = ({
 export const describeThinking = ({ budget, control, outputCap }: CallThinking): string =>
   `Mąstymo riba ${formatNumber(budget)} · ${control} · išvesties riba ${formatNumber(outputCap)}`;
 
+export const DERIVED_FROM_LIST_NOTE = "išvestinė pagal kainoraštį";
 export const DERIVED_COST_NOTE = "kaina pagal išvestinę įvestį";

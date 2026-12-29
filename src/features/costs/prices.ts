@@ -11,15 +11,19 @@ export interface Tokens {
   usd?: number | undefined;
 }
 export type Rates = [input: number, cached: number, output: number];
-export interface Price {
+/** Prices for a million tokens. */
+export interface TokenPrice {
+  readonly rates: Rates;
+  /** For tokens that go into the cache. Without it they cost as much as other input. */
+  readonly write?: number | undefined;
+}
+export interface Price extends TokenPrice {
   model: string;
   since: string;
-  rates: Rates;
-  write?: number | undefined;
   above?: number;
 }
 // Standard USD per million. Publish changes by appending an effective date.
-// See README for the sources and the fixed accounting conversion.
+// OpenRouter models get their prices from its catalog. See README for the sources.
 const since = "2026-12-01";
 const price = (model: string, rates: Rates, write?: number): Price => ({
   model,
@@ -42,7 +46,6 @@ export const prices: Price[] = [
   { model: "gemini-3.8-flash", since: "2027-01-01", rates: [1.5, 0.15, 7.5] },
   price("gemini-3.1-flash-lite", [0.25, 0.025, 1.5]),
 ];
-export const eurPerDollar = 0.9;
 /** The version of a call that the provider refused, so its 0 € says nothing about the next one. */
 export const REJECTED = "rejected";
 /** A provider marks a model without a charge with this ending, so its price is always known. */
@@ -54,44 +57,26 @@ export function getPrice(model: string, date: string, input = 0, table = prices)
     .filter((p) => p.model === id && p.since <= date && input > (p.above ?? -1))
     .toSorted((a, b) => b.since.localeCompare(a.since) || (b.above ?? 0) - (a.above ?? 0))[0];
 }
-/** True only for a model that is missing from the price table and has no rates of the user. */
+/** True only when the user has to enter a price. OpenRouter tells its prices by itself. */
 export const isPriceMissing = (
   provider: ProviderId,
   model: string,
   { date, rates }: { readonly date: string; readonly rates: Readonly<Record<string, Rates>> },
 ): boolean =>
+  provider !== "openrouter" &&
   !isFreeModel(model) &&
   !rates[rateKey(provider, model)] &&
   (provider === "custom" || !getPrice(model, date));
 
-export function charge(
-  provider: ProviderId,
-  model: string,
-  date: string,
-  usage?: Tokens,
-  custom?: Rates,
-  table = prices,
-) {
-  if (isFreeModel(model)) return { cost: 0, version: "free" };
-  const listed = provider === "custom" ? undefined : getPrice(model, date, usage?.input, table);
-  const rates = custom ?? listed?.rates;
-  const version = custom
-    ? "EUR/" + date + "/" + custom.join("/")
-    : listed
-      ? "USD/" + listed.since + "/" + eurPerDollar
-      : "unknown";
-  if (!usage) return { cost: null, version };
-  const { input, output, cached, writes = 0, usd } = usage;
-  if (usd !== undefined && provider === "openrouter")
-    return { cost: usd * eurPerDollar, version: "OpenRouter/USD/" + date + "/" + eurPerDollar };
-  if (!rates) return { cost: null, version };
-  const [standard, read, out] = rates;
-  const write = custom ? standard : (listed?.write ?? standard);
-  const amount =
-    (Math.max(0, input - cached - writes) * standard +
-      cached * read +
-      writes * write +
-      output * out) /
-    1e6;
-  return { cost: amount * (custom ? 1 : eurPerDollar), version };
-}
+const TOKENS_PER_PRICE = 1e6;
+
+/** The currency of the result is the currency of the prices. */
+export const costOf = (
+  { input, output, cached, writes = 0 }: Tokens,
+  { rates: [standard, read, out], write = standard }: TokenPrice,
+): number =>
+  (Math.max(0, input - cached - writes) * standard +
+    cached * read +
+    writes * write +
+    output * out) /
+  TOKENS_PER_PRICE;

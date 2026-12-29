@@ -1,3 +1,3 @@
-- [evolu-gotchas](evolu-gotchas.md) — reserved ownerId, system columns in updates, database export holds secrets, useQuery suspends. tags: evolu, suspense, undo, dbchange
+- [evolu-gotchas](evolu-gotchas.md) — reserved ownerId, system columns in updates, database export holds secrets, useQuery suspends, unwatched queries drop. tags: evolu, suspense, undo, dbchange
 - [browser-checks](browser-checks.md) — e2e setup, installed Chrome, .env picks the relay, dialogs hide the page. tags: playwright, e2e, relay
 - [interface-gotchas](interface-gotchas.md) — cut-looking Į and Noto Sans, notices over dialogs, phone keyboard, select position. tags: keyboard, mobile, font, sonner, radix, dialog

@@ -6,6 +6,7 @@ import {
   EyeIcon,
   RotateCcwIcon,
 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,11 +31,13 @@ const STATUS_ICONS = {
   open: CircleHelpIcon,
   resolved: CircleCheckBigIcon,
   cancelled: BanIcon,
+  suggested: CircleHelpIcon,
 };
 const STATUS_LABELS = {
   open: "Laukia atsakymo",
   resolved: "Atsakyta",
   cancelled: "Atšauktas",
+  suggested: "Siūlomas",
 };
 
 interface QuestionThreadProps {
@@ -49,7 +52,6 @@ const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionT
 
   const attachFiles = useAttachFiles();
   const reply = useJob(jobs, "question-reply", question.id);
-  const suggestion = useJob(jobs, "suggestion", question.id);
   const busyReason = reply.isActive ? JOB_BUSY : null;
   const { id: questionId, ideaId } = question;
 
@@ -72,13 +74,6 @@ const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionT
         <>
           <SuggestedDecision question={question} />
           <JobStatus jobs={jobs} kind="suggestion" targetId={questionId} />
-          <Generate
-            kind="suggestion"
-            ideaId={ideaId}
-            targetId={questionId}
-            label="Siūlyti sprendimą"
-            disabledReason={busyReason ?? (suggestion.isActive ? JOB_BUSY : null)}
-          />
           {comments.at(-1)?.author === "user" && (
             <Generate
               kind="question-reply"
@@ -145,37 +140,46 @@ const QuestionMarks = ({ question, jobs }: Pick<QuestionThreadProps, "question" 
 };
 
 interface QuestionCardProps extends QuestionThreadProps {
-  readonly isExpanded: boolean;
-  readonly onExpandedChange: (isExpanded: boolean) => void;
+  readonly isInitiallyExpanded?: boolean;
+  /** A control beside the row, which a closed question still shows. */
+  readonly mark?: ReactNode;
 }
 
-export const QuestionCard = ({ isExpanded, onExpandedChange, ...thread }: QuestionCardProps) => {
+export const QuestionCard = ({
+  isInitiallyExpanded = false,
+  mark,
+  ...thread
+}: QuestionCardProps) => {
   const { question, jobs } = thread;
+  const [isExpanded, setIsExpanded] = useState(isInitiallyExpanded);
   const StatusIcon = STATUS_ICONS[question.status];
   const isMeta = isMetaQuestion(question);
   return (
     <Collapsible
       open={isExpanded}
-      onOpenChange={onExpandedChange}
+      onOpenChange={setIsExpanded}
       data-question-status={question.status}
       className="min-w-0"
     >
-      <CollapsibleTrigger asChild>
-        <Button
-          variant="ghost"
-          className="group h-auto min-h-13 w-full justify-start px-4 py-2 text-left whitespace-normal"
-        >
-          <StatusIcon
-            aria-label={STATUS_LABELS[question.status]}
-            className={question.status === "resolved" ? "text-primary" : "text-muted-foreground"}
-          />
-          <span className="min-w-0 flex-1 break-words">{question.title}</span>
-          {isMeta && <Badge variant="outline">Meta</Badge>}
-          <DecisionMarks question={question} />
-          {!isExpanded && <QuestionMarks question={question} jobs={jobs} />}
-          <ChevronDownIcon className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-        </Button>
-      </CollapsibleTrigger>
+      <div className="flex min-w-0 flex-wrap items-center">
+        <CollapsibleTrigger asChild>
+          <Button
+            variant="ghost"
+            className="group h-auto min-h-13 min-w-48 flex-1 justify-start px-4 py-2 text-left whitespace-normal"
+          >
+            <StatusIcon
+              aria-label={STATUS_LABELS[question.status]}
+              className={question.status === "resolved" ? "text-primary" : "text-muted-foreground"}
+            />
+            <span className="min-w-0 flex-1 break-words">{question.title}</span>
+            {isMeta && <Badge variant="outline">Meta</Badge>}
+            <DecisionMarks question={question} />
+            {!isExpanded && <QuestionMarks question={question} jobs={jobs} />}
+            <ChevronDownIcon className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+          </Button>
+        </CollapsibleTrigger>
+        {mark}
+      </div>
       {isMeta && question.status !== "cancelled" && <MetaQuestionNote question={question} />}
       <CollapsibleContent className="grid min-w-0 gap-4 px-4 pt-1 pb-4">
         {question.bodyMarkdown && <MarkdownView markdown={question.bodyMarkdown} />}

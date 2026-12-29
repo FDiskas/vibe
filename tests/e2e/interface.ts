@@ -2,7 +2,15 @@
 import type { BrowserContext, Page } from "playwright";
 import { IDEA_STATUSES } from "@/shared/statuses";
 import { check, createCamera, DESKTOP, newDevice, outDir, PHONE } from "./harness";
-import { button, createIdeaNamed, section, typeInEditor } from "./page-actions";
+import {
+  button,
+  createIdeaNamed,
+  MORE_ACTIONS,
+  openFold,
+  setStatus,
+  statusButton,
+  typeInEditor,
+} from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const TITLE = "Įrašų programėlė";
@@ -45,6 +53,7 @@ const findCoveredControls = (page: Page): Promise<string[]> =>
     return [...scope.querySelectorAll<HTMLElement>("button:enabled, a[href], [role=combobox]")]
       .filter((element) => {
         if (element.closest("label, .markdown, .tiptap, [aria-hidden=true]")) return false;
+        if (!element.checkVisibility()) return false;
         const { left, top, right, bottom } = visiblePart(element);
         if (right - left < 4 * EDGE_PX || bottom - top < 4 * EDGE_PX) return false;
         const [x, y] = [(left + right) / 2, (top + bottom) / 2];
@@ -70,10 +79,10 @@ const checkPressAreas = async (page: Page, view: string): Promise<void> => {
 };
 
 const lookAtEmptyBoard = async (context: BrowserContext, page: Page): Promise<void> => {
-  await page.locator("#column-implementing").waitFor();
-  const notes = await page.getByText("Idėjų čia nėra").count();
+  await page.locator("#column-ready").waitFor();
+  const notes = await page.locator("[data-column-pager] section p").count();
   check("10 every empty column says so", notes === IDEA_STATUSES.length, notes);
-  const fonts = await readFonts(context, page, "#column-implementing");
+  const fonts = await readFonts(context, page, "#column-ready");
   check("1 the column title uses the font of the app", fonts.join().startsWith("Noto Sans"), fonts);
   await capture(page, "board-empty");
 };
@@ -118,7 +127,7 @@ const checkOpeningFocus = async (page: Page): Promise<void> => {
 };
 
 const lookAtNotices = async (page: Page): Promise<void> => {
-  for (const status of ["Įgyvendinama", "Paruošta"]) {
+  for (const status of ["Klausimai", "Paruošta"]) {
     await button(page, /veiksmai/).click();
     await page.getByRole("menuitem", { name: status }).click();
   }
@@ -143,68 +152,57 @@ const lookAtNotices = async (page: Page): Promise<void> => {
   }
   await page.setViewportSize(DESKTOP);
   await page.locator("[data-sonner-toast]").getByRole("button", { name: "Atšaukti" }).click();
-  const status = page.getByRole("combobox", { name: "Būsena" });
-  await status.filter({ hasText: "Įgyvendinama" }).waitFor();
+  await statusButton(page, "Klausimai").waitFor();
   check("12 a notice works while a dialog is open", await page.getByRole("dialog").isVisible());
 };
 
-const lookAtStatusList = async (page: Page): Promise<void> => {
+const lookAtStatusMenu = async (page: Page): Promise<void> => {
+  const entries = page.getByRole("menu").locator("[role^=menuitem]:not([data-disabled])");
   for (const viewport of [DESKTOP, LOW_SCREEN, PHONE]) {
     await page.setViewportSize(viewport);
-    for (const status of ["Atšaukta", "Idėja", "Įgyvendinama"]) {
-      await page.getByRole("combobox", { name: "Būsena" }).click();
-      await page.getByRole("option", { name: status }).click();
-      await page
-        .locator("[role=listbox]")
-        .getByRole("option")
-        .first()
-        .waitFor({ state: "detached" });
-      await page.getByRole("combobox", { name: "Būsena" }).click();
+    for (const status of ["Idėja", "Paruošta"]) {
+      await setStatus(page, status);
+      await statusButton(page).click();
       await page.waitForTimeout(ANIMATION_MS);
-      const hidden = await page
-        .locator("[role=listbox]")
-        .getByRole("option")
-        .evaluateAll((options) =>
-          options
-            .filter((option) => {
-              const { left, top, bottom } = option.getBoundingClientRect();
-              return [top + 2, bottom - 2].some(
-                (y) => !option.contains(document.elementFromPoint(left + 20, y)),
-              );
-            })
-            .map(({ textContent }) => textContent),
-        );
+      const hidden = await entries.evaluateAll((options) =>
+        options
+          .filter((option) => {
+            const { left, top, bottom } = option.getBoundingClientRect();
+            return [top + 2, bottom - 2].some(
+              (y) => !option.contains(document.elementFromPoint(left + 20, y)),
+            );
+          })
+          .map(({ textContent }) => textContent),
+      );
       const size = `${viewport.width}x${viewport.height}`;
-      check(`4 ${size}: the whole list shows at „${status}“`, hidden.length === 0, hidden);
+      check(`4 ${size}: the whole menu shows at „${status}“`, hidden.length === 0, hidden);
       await page.keyboard.press("Escape");
-      await page
-        .locator("[role=listbox]")
-        .getByRole("option")
-        .first()
-        .waitFor({ state: "detached" });
+      await page.getByRole("menu").waitFor({ state: "detached" });
     }
   }
   await page.setViewportSize(DESKTOP);
 };
 
 const lookAtDialog = async (page: Page): Promise<void> => {
-  await section(page, "Įgyvendinimas");
+  await openFold(page, "Įgyvendinimas");
   await page.getByLabel("Nuoroda").fill("example.com");
   check("14 an unsaved link cannot be opened", (await page.getByText("Atverti").count()) === 0);
   await page.getByRole("button", { name: "Įrašyti", exact: true }).click();
   await page.getByText("Išsaugota", { exact: true }).waitFor();
-  await section(page, "Klausimai");
-  await button(page, "Klausimas ranka").waitFor();
-  const manual = await page.getByRole("button", { name: "Klausimas ranka" }).count();
-  check("15 one button adds a question", manual === 1, manual);
+  await button(page, MORE_ACTIONS).click();
+  const byHand = page.getByRole("menuitem", { name: "Klausimas ranka" });
+  await byHand.waitFor();
+  const manual = await byHand.count();
+  check("15 one action adds a question", manual === 1, manual);
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "detached" });
   await checkPressAreas(page, "idea");
   await page.setViewportSize(PHONE);
-  await section(page, "Žodynas");
+  await openFold(page, "Vidinis kontekstas");
   await button(page, "Pridėti terminą").waitFor();
-  check("a phone opens every section from one button", true);
-  await capture(page, "idea-phone-section");
+  check("a phone opens a folded part in its place", true);
+  await capture(page, "idea-phone-fold");
   await page.setViewportSize(DESKTOP);
-  await section(page, "Klausimai");
   await capture(page, "idea-open");
   await button(page, "Eksportuoti").click();
   await page.getByText("Tikslus aprašymas dar nepatvirtintas").waitFor();
@@ -213,8 +211,8 @@ const lookAtDialog = async (page: Page): Promise<void> => {
   await page.keyboard.press("Escape");
 };
 
-const lookAtCancelledIdea = async (page: Page, url: string): Promise<void> => {
-  await section(page, "Patikra");
+const lookAtArchivedIdea = async (page: Page, url: string): Promise<void> => {
+  await openFold(page, "Patikra");
   await button(page, "Pridėti punktą").click();
   await page.getByLabel("Problema").fill("Neveikia");
   await page.getByRole("button", { name: "Įrašyti", exact: true }).last().click();
@@ -224,9 +222,11 @@ const lookAtCancelledIdea = async (page: Page, url: string): Promise<void> => {
   await badge.waitFor();
   check("16 the verification badge says what it counts", true);
   await button(page, /veiksmai/).click();
-  await page.getByRole("menuitem", { name: "Atšaukta" }).click();
+  await page.getByRole("menuitem", { name: "Į archyvą" }).click();
   await badge.waitFor({ state: "detached" });
-  check("16 a cancelled idea has no verification badge", true);
+  await page.getByRole("link", { name: "Archyvas (1)" }).click();
+  await page.getByRole("link", { name: TITLE }).waitFor();
+  check("16 an archived idea has no verification badge", (await badge.count()) === 0);
 };
 
 const lookAtSettings = async (page: Page, url: string): Promise<void> => {
@@ -311,8 +311,9 @@ const lookAboveKeyboard = async (page: Page, url: string): Promise<void> => {
   await page.getByRole("button", { name: "Sukurti" }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   await page.getByRole("link", { name: "Telefono idėja" }).click();
+  await openFold(page, "Aptarimas");
   await typeAboveKeyboard(page, "Parašykite mintį arba klausimą", "Siųsti");
-  const status = page.getByRole("combobox", { name: "Būsena" });
+  const status = statusButton(page);
   const isAside = !(await status.isVisible());
   await page.setViewportSize(SMALL_PHONE);
   await status.waitFor();
@@ -323,16 +324,15 @@ const lookAboveKeyboard = async (page: Page, url: string): Promise<void> => {
 const run = async ({ browser, url }: Stack): Promise<void> => {
   const { context, page } = await newDevice(browser, "interface");
   await page.goto(url);
-  await button(page, "Pradėti be DI").click();
   await lookAtEmptyBoard(context, page);
   await lookAtNewIdea(page);
   await createIdeaNamed(page, TITLE, "Įvestis ir įrašai.");
   await lookAtNotices(page);
-  await lookAtStatusList(page);
+  await lookAtStatusMenu(page);
   await lookAtDialog(page);
-  await lookAtCancelledIdea(page, url);
+  await lookAtArchivedIdea(page, url);
   await lookAtSettings(page, url);
   await lookAboveKeyboard(page, url);
 };
 
-await runWithStack({ name: "interface", portOffset: 5 }, run);
+await runWithStack({ name: "interface", portOffset: 5, hasRelay: false }, run);

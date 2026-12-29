@@ -2,22 +2,22 @@ import { Suspense, useEffect } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEvoluApp } from "@/db/evolu";
 import { AutomationHost } from "@/features/automation/automation-host";
+import { ArchivePage } from "@/features/board/archive-page";
 import { BoardPage } from "@/features/board/board-page";
 import { IdeaDialog } from "@/features/idea/idea-dialog";
 import { JobSupervisor } from "@/features/jobs/stop-all-jobs";
-import { OnboardingDialog } from "@/features/onboarding/onboarding-dialog";
 import { describeJoinError, joinAccount } from "@/features/pairing/join-account";
 import { takePendingCode } from "@/features/pairing/pending-code";
 import { useSettings } from "@/features/settings/setting-store";
+import { PriceRecorder } from "@/features/openrouter/price-recorder";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { confirm } from "@/lib/confirm";
 import { notifyError } from "@/lib/notify";
-import { DownloadBar } from "@/features/local/download-bar";
+import { DownloadAnnouncer } from "@/features/local/download-announcer";
+import { IDEA_STATUSES } from "@/shared/statuses";
 import { AppHeader } from "./app-header";
-import { useRoute } from "./router";
+import { useRoute, type Route } from "./router";
 import { rememberTheme } from "./theme";
-
-const SKELETON_COLUMNS = 5;
 
 export const BoardSkeleton = () => (
   <div role="status" aria-label="Įkeliama" className="flex h-dvh flex-col overflow-hidden">
@@ -26,8 +26,8 @@ export const BoardSkeleton = () => (
       <Skeleton className="size-11" />
     </div>
     <div className="flex flex-1 gap-4 p-4">
-      {Array.from({ length: SKELETON_COLUMNS }, (_, index) => (
-        <Skeleton key={index} className="h-full w-72 shrink-0" />
+      {IDEA_STATUSES.map((status) => (
+        <Skeleton key={status} className="h-full w-full shrink-0 md:w-auto md:flex-1" />
       ))}
     </div>
   </div>
@@ -58,6 +58,17 @@ const useScannedCode = (): void => {
   }, [app]);
 };
 
+const Page = ({ route }: { readonly route: Route }) => {
+  switch (route.page) {
+    case "settings":
+      return <SettingsPage tab={route.tab} />;
+    case "archive":
+      return <ArchivePage />;
+    case "board":
+      return <BoardPage />;
+  }
+};
+
 export const AppShell = () => {
   const route = useRoute();
   useRememberedTheme();
@@ -65,18 +76,18 @@ export const AppShell = () => {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <AppHeader page={route.page} />
-      <DownloadBar />
       <Suspense fallback={<Skeleton className="m-3 flex-1" />}>
-        {route.page === "settings" ? <SettingsPage tab={route.tab} /> : <BoardPage />}
+        <Page route={route} />
       </Suspense>
       {route.page === "board" && route.ideaId && (
         <Suspense fallback={null}>
           <IdeaDialog ideaId={route.ideaId} />
         </Suspense>
       )}
-      <OnboardingDialog />
+      <DownloadAnnouncer />
       <JobSupervisor />
       <AutomationHost />
+      <PriceRecorder />
     </div>
   );
 };

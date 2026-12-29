@@ -7,6 +7,26 @@ A local-first board that turns a raw idea into a precise product description for
 - AI requests go from the browser straight to the provider, with the user's own key.
 - The app server (Bun) only serves files and hands over pairing codes. It gets no ideas and no keys, so many people can use one small server.
 
+## Statuses
+
+The board has four columns: **Idėja**, **Klausimai**, **Paruošta** and **Baigta**. Each status has one main button, so the next step is never a guess.
+
+| Status | Main button |
+| --- | --- |
+| Idėja | Aptarti idėją |
+| Klausimai | Kitas klausimas, or Atsakyti while a question is open. When no question is left: Paruošti tikslų aprašymą |
+| Paruošta | Eksportuoti |
+| Baigta | Patikrinti įgyvendinimą |
+
+- **Daugiau veiksmų** holds every other action, for example the check before the export, the glossary and the summary. Export is there in every status.
+- An idea that somebody builds has the badge **Įgyvendinama**. It opens the link to the product.
+- **Archyvas** next to the board holds the ideas that you put away. **Grąžinti** gives an idea its last status back.
+- A status change, an archive and a restore can be undone from their notice.
+
+### Ideas from the version with seven statuses
+
+[idea-status.ts](src/db/idea-status.ts) translates the old statuses each time it reads an idea. Analizuojama and Įgyvendinama become Paruošta, and Atšaukta goes to the archive. The update itself writes nothing, so a device that has not synced yet cannot lose a newer change. The database gets the new values when the user next moves the idea. `toLegacyStatus` is the way back.
+
 ## Start
 
 You need [Bun](https://bun.com) 1.4.4 or newer and Docker Desktop.
@@ -25,7 +45,7 @@ To run two projects at once, set another `PORT` in one of them.
 | `bun run build` | Production files in `dist/` |
 | `bun run start` | Production server; needs a build first |
 | `bun run test` | Unit tests |
-| `bun run e2e` | Browser tests with a fake AI provider; needs a build, Docker and Chrome. `E2E_FIRST_PORT` moves them from port 3100 |
+| `bun run e2e` | Browser tests with a fake AI provider; needs a build, Docker and Chrome. `E2E_FIRST_PORT` moves them from port 3100. Only `e2e:devices` and `e2e:debug` need Docker |
 | `bun run benchmark:tokens` | Tokens of one whole idea, with a simulated Gemini |
 | `bun run benchmark` | Ten-decision browser benchmark with a local test provider |
 | `bun run verify` | Type check, lint, unit tests and build |
@@ -59,7 +79,7 @@ Every build has a new id. The Evolu workers and the service worker cache carry i
 
 ## AI providers
 
-Each user connects their own account in **Nustatymai → DI**. The browser sends AI requests straight to the provider, so the app server never sees a key or an answer.
+Each user connects their own account in **Nustatymai → Pagrindiniai**. The browser sends AI requests straight to the provider, so the app server never sees a key or an answer.
 
 | Provider | Sign-in | Cost |
 | --- | --- | --- |
@@ -75,27 +95,29 @@ An OpenAI-compatible service must allow requests from other websites (CORS). For
 
 ### Choosing a model
 
-A paid job starts only with a button, unless you allow paid automation. Use **Generuoti klausimus** for the first set of up to ten questions, and **Atnaujinti klausimus** for one more question later. Check consistency explicitly before marking an idea ready and before exporting.
+A paid job starts only with a button, unless you allow paid automation. **Kitas klausimas** prepares one question. **Daugiau veiksmų** also offers up to ten questions at once, and the consistency check.
 
-**Nustatymai → DI → Automatinis modelių parinkimas** (closed at first) lets you change the default tier per job and set a cheaper model for the same provider. For a custom endpoint the cheap tier uses the selected model until you specify a different one. The arrow next to an AI button picks another tier for one run. The label of a button is binding: the job uses that tier and that model, and it asks once. When a job fails, or the answer is invalid or has a confidence score below 0.6, the job stops and shows the error. A retry on the same device and an escalation to an API are separate buttons, and an escalation first asks you to confirm the tier, the model and the estimated cost. Only a model whose id ends in `:free` repeats a bad answer once by itself, because it costs nothing.
+**Nustatymai → Pagrindiniai → Išplėstiniai** opens the rare settings, and the device remembers that choice. **Automatinis modelių parinkimas** there lets you change the default tier per job and set a cheaper model for the same provider. For a custom endpoint the cheap tier uses the selected model until you specify a different one. The arrow next to an AI button picks another tier for one run. For an action in **Daugiau veiksmų**, **Pakopa vienam kartui** does the same. The label of a button is binding: the job uses that tier and that model, and it asks once. When a job fails, or the answer is invalid or has a confidence score below 0.6, the job stops and shows the error. A retry on the same device and an escalation to an API are separate buttons, and an escalation first asks you to confirm the tier, the model and the estimated cost. Only a model whose id ends in `:free` repeats a bad answer once by itself, because it costs nothing.
 
 **Vidinis DI kontekstas** creates English hints on this device. Images are reduced to 1024 px for their reusable description.
 
 ### Contradictions
 
+- An idea without contradictions shows nothing about them. Otherwise the header of the idea shows their number, and each affected decision has a mark. Both open the details.
 - A conflict is identified by its two sources and its two quotes, in any order. **Tai ne prieštaravimas** keeps that pair for the idea. Later checks tell the model about it, and the app drops the pair when a model still reports it. A changed text makes a new pair.
 - **Teisingas šis** puts the chosen text into the losing decision or term in the same step. When no text has to change, the pair counts as dismissed.
-- **Išspręsti ir atmesti** lists the settled pairs. **Grąžinti** opens a pair again and restores the replaced text, unless you changed that text later.
+- **Vidinis kontekstas → Išspręsti ir atmesti** lists the settled pairs. **Grąžinti** opens a pair again and restores the replaced text, unless you changed that text later.
 - A question about the work itself, such as "Kokie sprendimai jau priimti?", gets the mark **Meta**. Its answer stays out of the checks, the precise description and the export. [meta-question.ts](src/features/questions/meta-question.ts) holds the rules.
 - An equal input gets the stored answer, and the job log says **Iš talpyklos**. The key covers the model, the provider and the texts, but not the hints for the model.
 - A local answer that fails its checks gets one more attempt with a correction. After that the same input does not go to the same local model again.
 
 ### Technologies
 
-Product decisions say what to build. Technology decisions say how to build it, and the analysis prepares them.
+Product decisions say what to build. Technology decisions say how to build it, and the analysis prepares them. **Patikrinti prieš eksportą** starts the analysis of an idea in **Paruošta**. Its report stays with the idea, so reading it again costs nothing.
 
 - The analysis first checks the product. In the same request it then verifies the technologies that the idea names, or recommends some for the open areas: stack, runtime, storage and sync, libraries, hosting and external APIs.
-- A named technology gets no replacement. If it has a blocker, the idea returns to **Klausimai** with one question that holds the evidence. The next analysis asks about the next blocker.
+- A named technology gets no replacement. If it has a blocker, the report suggests one question that holds the evidence. The next analysis asks about the next blocker.
+- A suggested question changes nothing until you accept it. Then it opens, and the idea returns to **Klausimai**.
 - A recommendation is only a proposal. Each item has alternatives and a trade-off, and can be accepted, edited or rejected. **Siūlyti kitą variantą** is a separate, cheaper job that replaces only the items that still wait.
 - An accepted item becomes a normal decision with the mark **ADR** and its reason. The code, not the AI, writes the accepted items into the section "Pasirinktos technologijos" of the precise description and the export.
 - An export without technologies shows the note "Technologijos nepasirinktos" and still works. The app knows about a technology that only the description names after an analysis.
@@ -141,12 +163,14 @@ The same table has a trigger for each job: **Rankinis** (button only), **Automat
 
 ### Offline models
 
-You choose the model that runs on your device in **Nustatymai → DI → Šio įrenginio modeliai**. The choice belongs to this device and does not sync.
+You choose the model that runs on your device in **Nustatymai → Pagrindiniai → Išplėstiniai → Šio įrenginio modeliai**. The choice belongs to this device and does not sync. The size of the downloaded models and the button to delete them stay outside **Išplėstiniai**.
 
 - The list first shows the models that were tried with this app: Qwen3.5 0.8B, 2B, 4B and 9B, and Gemma 4 E2B and E4B. A search by name, or by `vision`, also covers the live [Transformers.js list on Hugging Face](https://huggingface.co/models?library=transformers.js).
 - Each model has a badge for this device, from the limits that the browser reports. The badge is an advice. Only a missing WebGPU, or a buffer above the limit of the browser, blocks a model.
 - WebGPU does not tell the memory of the graphics card. The memory needs in the list are estimates.
 - The first job with a model asks before the download and shows its size. Several models can stay on the device.
+- The card of the model shows the progress of its download. On other screens a small chip shows the percent and opens that card. Models download one at a time, also when the app is open in several tabs.
+- A download that stops keeps its files, and the card shows their size. **Tęsti** continues after them, and **Ištrinti** deletes them. A short loss of the network repairs itself.
 - A model that fails to load, or that stops the tab, is marked with its error. The app then goes back to a model that worked, and does not try the failed one until you pick it again.
 - Until you choose, the app uses Qwen3.5 4B, 2B or 0.8B, by the capabilities of the device.
 
@@ -158,9 +182,19 @@ Inference runs in a cancellable dedicated worker. Model files stay in the browse
 
 ### Cost accounting
 
-The idea card, the **DI išlaidos** section of an idea and Stats sum call amounts saved in the job log. Nullable fields preserve existing rows. A total shows the known sum and, next to it, the number of unknown prices. A price is unknown when the model is not in the price table or the provider sent no usage. When the usage leaves out the input tokens, the app takes the total without the thoughts and the answer, and marks the input as derived (**išvestinė**). Local calls, result cache hits, `:free` models and requests that the provider refused cost zero. Web search is off for `:free` models, because OpenRouter charges for it separately. Each estimate uses up to 20 recent priced calls for that job kind, tier and model, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. Stats reports mean absolute error in euros and warns at 80% of a positive monthly budget, using UTC months. The table of AI jobs shows the share of thoughts in all tokens, and the average thoughts of a request next to its limit.
+The idea card, the header of an idea and Stats sum call amounts saved in the job log. Nullable fields preserve existing rows. The card and the header show one number, such as `DI 0,84 €`, and add `+ nežinoma` when a price is unknown. A click opens the explanation. Stats has the split by job kind. A price is unknown when the model is not in the price table or the provider sent no usage. When the usage leaves out the input tokens, the app takes the total without the thoughts and the answer, and marks the input as derived (**išvestinė**). Local calls, result cache hits, `:free` models and requests that the provider refused cost zero. Web search is off for `:free` models, because OpenRouter charges for it separately. Each estimate uses up to 20 recent priced calls for that job kind, tier and model, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. OpenRouter estimates work differently, see below. Stats reports mean absolute error in euros and warns at 80% of a positive monthly budget, using UTC months. The table of AI jobs shows the share of thoughts in all tokens, and the average thoughts of a request next to its limit.
 
-[prices.ts](src/features/costs/prices.ts) records effective dates and USD rates per million tokens from [OpenAI](https://developers.openai.com/api/docs/pricing), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [Google](https://aistudio.google.com/docs/pricing). It uses a fixed accounting conversion of €0.90 per USD. OpenRouter's reported USD charge takes precedence when available. Set custom input, cached input and output rates in euros under **Tarifai**. Each new call stores its price version and computed amount. Future changes leave historical totals intact. Provider invoices may differ due to exchange rates, search fees, taxes or discounts.
+[prices.ts](src/features/costs/prices.ts) records effective dates and USD rates per million tokens from [OpenAI](https://developers.openai.com/api/docs/pricing), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [Google](https://aistudio.google.com/docs/pricing). Set custom input, cached input and output rates in euros in the price table, under **Tarifai**. Each new call stores its price version and computed amount. Future changes leave historical totals intact. Provider invoices may differ due to exchange rates, search fees, taxes or discounts.
+
+**OpenRouter prices.** With OpenRouter as the provider, the app downloads the public [model catalog](https://openrouter.ai/api/v1/models) and keeps a copy for 24 hours. The providers of the selected model, and their prices, come from its `endpoints` address. Without a connection the app uses the saved copy and shows its age. Without a copy you type the model id.
+
+- Selecting a model saves its price with the date (`priceSnapshot`). A later price change adds a new row and does not change the old one.
+- An estimate uses the input tokens of recent jobs of the same kind, the output cap of the job, and the cache price for the cached share. It is a range when providers have different prices. The cap is an upper limit, so the real cost is usually lower.
+- The job log saves the charge that OpenRouter reports, in dollars. Without a reported charge the app multiplies the tokens by the saved price and marks the amount as derived.
+- The cost stays unknown only when a request to OpenRouter got no answer, for example after a lost connection. OpenRouter can still charge for it.
+- The range leaves out opt-in service tiers (`flex`, `priority`). Estimates leave out web search fees and the special prices for long prompts or certain hours.
+
+**Currency.** Dollars are the saved truth for each priced call. Euros on the screen use the daily reference rate of the [European Central Bank](https://data-api.ecb.europa.eu), or your own rate from the price table. Stats show the rate and its date. A new rate changes only what the screen shows. Calls from before this feature, and prices that you entered in euros, keep their saved euros.
 
 ### Why there are no subscriptions
 
@@ -222,7 +256,9 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 - **A new notice replaces the last one of its type**, and an open dialog makes room for it. All notices go through `src/lib/notify.ts`.
 - **The font is Noto Sans**, served by the app. Segoe UI draws the hook of "Į" so thin that the letter looks cut.
 - **A finding that is imported again** after it was marked done goes back to waiting. A rejected finding stays rejected.
+- **An archive is not a deletion.** An archived idea keeps everything, and **Grąžinti** brings it back.
 - **Deleted ideas** go to the trash and can be restored.
-- **Cards move** by drag, or by their menu with the keyboard.
+- **Cards move** by drag, or by the status menu on the card and in the idea.
+- **A phone shows one column at a time.** A swipe or the tabs above the board change it.
 - **Images** are reduced to at most 2560 px. Identical files are stored once.
 - **Text alignment** is saved as `<p align="…">`, because Markdown has no alignment for paragraphs.
