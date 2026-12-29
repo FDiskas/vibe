@@ -34,7 +34,7 @@ To run two projects at once, set another `PORT` in one of them.
 
 1. Create a **Compose** service from this repository. It uses `docker-compose.yml`.
 2. In **Environment**, set `EVOLU_RELAY_URL` to the public address of the relay, for example `wss://relay.example.com`.
-3. In **Domains**, add a domain for `app` (port 3000) and turn on HTTPS.
+3. In **Domains**, add a domain for `vibe-app` (port 3000) and turn on HTTPS.
 4. Deploy.
 
 The app itself stores nothing on the server.
@@ -43,7 +43,7 @@ The app itself stores nothing on the server.
 
 One relay can serve several projects, for example this one and [filmai](https://github.com/FDiskas/filmai). The relay stores each message under the id of its account, and that id comes from the random secret of the account. Accounts of two projects therefore never mix. Use a separate recovery phrase in each project: with the same phrase, both projects write to one account and share its storage limit.
 
-To run a separate relay instead, also set `COMPOSE_PROFILES=relay` and add a domain for `evolu-relay` (port 4000). The `evolu-relay-data` volume then holds its encrypted database.
+To run a separate relay instead, also set `COMPOSE_PROFILES=relay` and add a domain for `vibe-relay` (port 4000). The `evolu-relay-data` volume then holds its encrypted database.
 
 Anyone who opens the address can make an account. `EVOLU_RELAY_MAX_OWNER_BYTES` limits the storage of each account (1 GiB by default). For a shared relay, set it in the project that runs the relay. Without it, a relay has no limit.
 

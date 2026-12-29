@@ -1,7 +1,8 @@
-# Production deployment with Dokploy. Add a domain in Dokploy for the service `app`, port 3000.
+# Production deployment with Dokploy. Add a domain in Dokploy for the service `vibe-app`, port 3000.
 # EVOLU_RELAY_URL can be the relay of another project, because a relay keeps every account apart.
+# All projects share one Dokploy network, so a service name must be unique on the whole server.
 services:
-  app:
+  vibe-app:
     build: .
     init: true
     restart: unless-stopped
@@ -13,7 +14,7 @@ services:
       driver: local
 
   # Starts only with COMPOSE_PROFILES=relay. It then needs its own domain, port 4000.
-  evolu-relay:
+  vibe-relay:
     profiles: ["relay"]
     image: docker.io/evoluhq/relay:4
     restart: unless-stopped

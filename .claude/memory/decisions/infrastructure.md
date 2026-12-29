@@ -9,6 +9,7 @@ updated: 2026-12-29
 ### Rule / Fact
 - The layout is the same as in https://github.com/FDiskas/filmai: `docker-compose.yml` is for Dokploy, `docker-compose.dev.yml` is the local relay that `scripts/dev.ts` starts.
 - Image tags are equal in both projects: `oven/bun:1.4-alpine` and `evoluhq/relay:4`.
+- Service names in `docker-compose.yml` start with `vibe-`. Projects share one Dokploy network, and a name such as `app` can reach the wrong project.
 - The relay in `docker-compose.yml` is off by default (profile `relay`), because the owner plans to use the relay of filmai.
 
 ### Why
