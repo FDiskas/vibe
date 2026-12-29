@@ -1,4 +1,4 @@
-import type { DebugEntry } from "./entry";
+import { upgradeEntry, type DebugEntry } from "./entry";
 
 const databaseName = "vibe-ai-debug";
 const table = "logs";
@@ -40,7 +40,8 @@ function transaction(owner: string, change?: DebugEntry | null): Promise<DebugEn
     };
   });
 }
-export const readLog = (owner: string) => transaction(owner);
+export const readLog = async (owner: string): Promise<DebugEntry[]> =>
+  (await transaction(owner)).map(upgradeEntry);
 
 export function watchLog(refresh: () => void) {
   const channel = new BroadcastChannel(databaseName);

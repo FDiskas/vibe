@@ -1,0 +1,113 @@
+import { useEvolu } from "@/db/evolu";
+import {
+  canBeAutomatic,
+  TRIGGER_LABELS,
+  triggerOf,
+  TRIGGERS,
+  type Trigger,
+} from "@/features/automation/triggers";
+import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
+import { saveSettings, useSettings } from "@/features/settings/setting-store";
+import { JOB_KINDS, type JobKind } from "@/shared/statuses";
+import { defaults, localKindBlocker } from "./policy";
+import { TIERS, tiers, type Tier } from "./route";
+
+const COLUMNS =
+  "grid grid-cols-[repeat(3,minmax(0,1fr))_8rem] items-center @md:grid-cols-[minmax(0,1fr)_repeat(3,13%)_8rem]";
+
+const TierChoice = ({ kind, tier }: { readonly kind: JobKind; readonly tier: Tier }) => {
+  const db = useEvolu();
+  const { policy } = useSettings();
+  return (
+    <label className="grid min-h-11 cursor-pointer place-items-center has-checked:bg-primary/10 has-disabled:cursor-not-allowed">
+      <input
+        className="size-4 accent-primary"
+        type="radio"
+        name={kind}
+        aria-label={`${JOB_KIND_LABELS[kind].name} · ${tiers[tier]}`}
+        disabled={tier === "local" && localKindBlocker(kind) !== null}
+        checked={(policy[kind] ?? defaults[kind][0]) === tier}
+        onChange={() => saveSettings(db, { policy: { ...policy, [kind]: tier } })}
+      />
+    </label>
+  );
+};
+
+const TriggerChoice = ({ kind }: { readonly kind: JobKind }) => {
+  const db = useEvolu();
+  const { triggers } = useSettings();
+  return (
+    <select
+      aria-label={`${JOB_KIND_LABELS[kind].name} · paleidimas`}
+      value={triggerOf(kind, triggers)}
+      onChange={({ target }) =>
+        saveSettings(db, { triggers: { ...triggers, [kind]: target.value as Trigger } })
+      }
+      className="h-11 w-full min-w-0 rounded-md border bg-background px-2 text-foreground"
+    >
+      {TRIGGERS.map((trigger) => {
+        const hasNoEvent = trigger === "auto" && !canBeAutomatic(kind);
+        return (
+          <option key={trigger} value={trigger} disabled={hasNoEvent}>
+            {TRIGGER_LABELS[trigger]}
+            {hasNoEvent && " (nėra įvykio)"}
+          </option>
+        );
+      })}
+    </select>
+  );
+};
+
+const useRowNotes = (kind: JobKind): string[] => {
+  const { policy, triggers, paidAutomation, budget } = useSettings();
+  const blocker = localKindBlocker(kind);
+  const notes = blocker ? [`Lokalus negalimas: ${blocker}`] : [];
+  const isPaid = (policy[kind] ?? defaults[kind][0]) !== "local";
+  if (!isPaid || triggerOf(kind, triggers) !== "auto") return notes;
+  return [
+    ...notes,
+    paidAutomation && budget > 0
+      ? "Automatiškai naudos mokamą API, kol užteks biudžeto"
+      : "Automatiškai veiks tik su pakopa „Lokalus“",
+  ];
+};
+
+const PolicyRow = ({ kind }: { readonly kind: JobKind }) => {
+  const notes = useRowNotes(kind);
+  return (
+    <div className="py-1">
+      <div className={COLUMNS}>
+        <span className="col-span-4 pt-1 pr-1 font-medium [overflow-wrap:anywhere] @md:col-span-1 @md:pt-0 @md:font-normal">
+          {JOB_KIND_LABELS[kind].name}
+        </span>
+        {TIERS.map((tier) => (
+          <TierChoice key={tier} kind={kind} tier={tier} />
+        ))}
+        <TriggerChoice kind={kind} />
+      </div>
+      {notes.map((note) => (
+        <p key={note} className="py-1 text-muted-foreground">
+          {note}
+        </p>
+      ))}
+    </div>
+  );
+};
+
+/** Which tier each job uses and what starts it. */
+export const PolicyTable = () => (
+  <div className="@container text-xs">
+    <div className={`${COLUMNS} py-2 text-center font-medium`}>
+      <span className="hidden text-left @md:block">Darbas</span>
+      {TIERS.map((tier) => (
+        <span key={tier}>{tiers[tier]}</span>
+      ))}
+      <span>Paleidimas</span>
+    </div>
+    <div className="divide-y border-t">
+      {JOB_KINDS.map((kind) => (
+        <PolicyRow key={kind} kind={kind} />
+      ))}
+    </div>
+  </div>
+);

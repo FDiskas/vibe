@@ -1,5 +1,5 @@
 import type { JobLogId } from "@/db/schema";
-import { charge, rateKey } from "@/features/costs/prices";
+import { charge, isFreeModel, rateKey, REJECTED } from "@/features/costs/prices";
 import type { Call } from "@/features/costs/ledger";
 import type { AttemptData } from "@/features/debug-log/entry";
 import { redact } from "@/features/debug-log/redact";
@@ -9,7 +9,7 @@ import {
   JobRequestError,
 } from "@/features/jobs/job-errors";
 import { runWorker } from "@/features/local/runtime";
-import type { Tier } from "@/features/routing/policy";
+import type { Tier } from "@/features/routing/route";
 import type { AiSetup, Settings } from "@/features/settings/setting-store";
 import { defaultCapabilities } from "@/shared/providers";
 import type { CompletionRequest } from "./ai-request";
@@ -17,14 +17,23 @@ import { askProvider } from "./ask-provider";
 import { askInBackground } from "./background/ask-in-background";
 import { measure } from "./background/ai-worker";
 import { checkOutputLimit } from "./output-limit";
+import { LocalContextError, LocalModelError } from "./run-ai-task";
 import { reportedUsage } from "./providers/usage";
+
+const LOCAL_CAPABILITIES = { webSearch: false, structuredOutput: false, vision: true };
 
 export function capabilitiesFor(setup: AiSetup, tier: Tier, model: string) {
   const { provider } = setup.credential;
-  if (tier === "local") return { webSearch: false, structuredOutput: false, vision: true };
-  if (model === setup.model || provider === "custom") return setup.capabilities;
-  const capabilities = defaultCapabilities(provider, model);
-  return provider === "openrouter" ? { ...capabilities, vision: true } : capabilities;
+  if (tier === "local") return LOCAL_CAPABILITIES;
+  const known =
+    model === setup.model || provider === "custom"
+      ? setup.capabilities
+      : {
+          ...defaultCapabilities(provider, model),
+          ...(provider === "openrouter" && { vision: true }),
+        };
+  // Providers charge for a search also when the model itself is free.
+  return isFreeModel(model) ? { ...known, webSearch: false } : known;
 }
 
 interface Options {
@@ -33,7 +42,6 @@ interface Options {
   signal: AbortSignal;
   jobId?: JobLogId;
   reason?: string;
-  nextModel?: string;
   sentences?: readonly string[] | undefined;
 }
 
@@ -46,10 +54,13 @@ function errorUsage(provider: AiSetup["credential"]["provider"], raw: string) {
   }
 }
 
+/** A provider that refuses a request before it answers does not charge for it. */
+const isRejected = ({ name }: { name: string }) => /^HTTP 4\d\d$/.test(name);
+
 // Exactly one attempt, without routing, caching, validation or idea mutations.
 export async function executeCall(
   request: CompletionRequest,
-  { tier, rates, signal, jobId, reason, nextModel, sentences }: Options,
+  { tier, rates, signal, jobId, reason, sentences }: Options,
 ): Promise<AttemptData & { error?: Error }> {
   const {
     model,
@@ -95,15 +106,24 @@ export async function executeCall(
         call,
         charge(provider, model, call.at.slice(0, 10), call.usage, rates[rateKey(provider, model)]),
       );
-      if (result.kind === "error") throw new JobRequestError(result);
+      if (result.kind === "error") {
+        if (isRejected(result) && call.cost === null)
+          Object.assign(call, { cost: 0, version: REJECTED });
+        throw new JobRequestError(result);
+      }
       call.model = redact(result.model ?? model, [secret]);
       data.response = result.text;
-      checkOutputLimit(request, result, nextModel);
+      checkOutputLimit(request, result);
     }
     signal.throwIfAborted();
     return data;
   } catch (error) {
-    return { ...data, error: error instanceof Error ? error : new Error(String(error)) };
+    if (local && error instanceof Error && error.message === "LOCAL_CONTEXT")
+      return { ...data, error: new LocalContextError() };
+    const known = error instanceof Error ? error : new Error(String(error));
+    // The reason of a stop, for example by the user, is not a problem of the model.
+    const isModelProblem = local && !signal.aborted;
+    return { ...data, error: isModelProblem ? new LocalModelError(known.message) : known };
   } finally {
     if (!measured) call.ms = Date.now() - start;
   }

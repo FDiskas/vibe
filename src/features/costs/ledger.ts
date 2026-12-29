@@ -1,7 +1,7 @@
 import type { JobLog } from "@/db/rows";
-import type { Tier } from "@/features/routing/policy";
-import type { JobKind } from "@/shared/statuses";
-import type { Tokens } from "./prices";
+import { parseRoute, type Tier } from "@/features/routing/route";
+import { plural } from "@/lib/plural";
+import { isFreeModel, type Tokens } from "./prices";
 
 export interface Call {
   provider: string;
@@ -15,7 +15,10 @@ export interface Call {
   reason?: string;
   hit?: boolean;
 }
-export const callsOf = ({ callsJson }: Pick<JobLog, "callsJson">): Call[] => {
+
+type CostJob = Pick<JobLog, "callsJson"> & Partial<Pick<JobLog, "routeJson">>;
+
+const parseCalls = (callsJson: string | null): Call[] => {
   if (!callsJson) return [];
   try {
     const value = JSON.parse(callsJson);
@@ -32,6 +35,36 @@ export const callsOf = ({ callsJson }: Pick<JobLog, "callsJson">): Call[] => {
     return [];
   }
 };
+
+/** Older rows hold a free model without a price, so the reader adds the 0 and changes no data. */
+export const callsOf = (job: CostJob): Call[] => {
+  const models = parseRoute(job)?.models;
+  return parseCalls(job.callsJson).map((call) => {
+    const isFree = isFreeModel(call.model) || isFreeModel(models?.[call.tier] ?? "");
+    return call.cost === null && isFree ? { ...call, cost: 0 } : call;
+  });
+};
+
+/** One line of the ledger. A finished job without saved calls stays visible as an unknown price. */
+export type CostEntry = Pick<Call, "provider" | "at" | "cost">;
+
+export const entriesOf = (job: JobLog): CostEntry[] =>
+  job.status === "done" && !job.callsJson
+    ? [{ provider: "Be kainos įrašo", at: job.queuedAt, cost: null }]
+    : callsOf(job);
+
+export interface CostSum {
+  /** The sum of the known prices in euros. */
+  readonly known: number;
+  /** How many prices are not known. */
+  readonly unknown: number;
+}
+
+export const sumCosts = (entries: ReadonlyArray<Pick<Call, "cost">>): CostSum => ({
+  known: entries.reduce((total, { cost }) => total + (cost ?? 0), 0),
+  unknown: entries.filter(({ cost }) => cost === null).length,
+});
+
 export const euro = (n: number | null) =>
   n === null
     ? "kaina nežinoma"
@@ -40,48 +73,26 @@ export const euro = (n: number | null) =>
       : n < 0.000001
         ? "<0,000001 €"
         : n.toLocaleString("lt-LT", { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + " €";
-export const sum = (calls: Call[]) => calls.reduce((total, c) => total + (c.cost ?? 0), 0);
-export const tally = (jobs: readonly JobLog[]) => {
-  const calls = jobs.flatMap(callsOf);
-  const unknown =
-    calls.some((c) => c.cost === null) || jobs.some((j) => j.status === "done" && !j.callsJson);
-  return { amount: sum(calls), unknown, known: calls.some((c) => c.cost !== null) };
+
+const UNKNOWN_PRICES = {
+  one: "nežinoma kaina",
+  few: "nežinomos kainos",
+  other: "nežinomų kainų",
 };
-export const totalOf = (jobs: readonly JobLog[]) => {
-  const { amount, unknown, known } = tally(jobs);
-  return unknown ? (known ? euro(amount) + " + ?" : "kaina nežinoma") : euro(amount);
+
+/** Always the known sum, and next to it how much is missing. */
+export const formatCost = ({ known, unknown }: CostSum): string =>
+  unknown === 0 ? euro(known) : `${euro(known)} + ${plural(unknown, UNKNOWN_PRICES)}`;
+
+export const costOfJobs = (jobs: ReadonlyArray<JobLog>): CostSum =>
+  sumCosts(jobs.flatMap(entriesOf));
+
+export const totalOf = (jobs: ReadonlyArray<JobLog>): string => formatCost(costOfJobs(jobs));
+
+const DECISIONS = { one: "sprendimas", few: "sprendimai", other: "sprendimų" };
+
+export const formatCostPerDecision = ({ known, unknown }: CostSum, decisions: number): string => {
+  if (decisions === 0) return "dar nėra sprendimų";
+  const missing = unknown > 0 ? " + nežinoma" : "";
+  return `${euro(known / decisions)}${missing} (${plural(decisions, DECISIONS)})`;
 };
-export const recentEstimate = (jobs: readonly JobLog[], kind: JobKind, tier: Tier) => {
-  if (tier === "local") return 0;
-  const known = jobs
-    .filter((j) => j.jobKind === kind)
-    .flatMap(callsOf)
-    .filter((c) => c.tier === tier && !c.hit && c.cost !== null)
-    .toSorted((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 20);
-  return known.length ? sum(known) / known.length : null;
-};
-export function accuracy(jobs: readonly JobLog[]) {
-  let error = 0,
-    count = 0;
-  for (const job of jobs) {
-    const calls = callsOf(job);
-    if (
-      !job.routeJson ||
-      !calls.length ||
-      calls.some((c) => c.cost === null) ||
-      calls[0]?.tier === "local"
-    )
-      continue;
-    try {
-      const estimate = JSON.parse(job.routeJson)?.estimate;
-      if (Number.isFinite(estimate)) {
-        error += Math.abs(estimate - sum(calls));
-        count++;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return { count, mean: count ? error / count : null };
-}

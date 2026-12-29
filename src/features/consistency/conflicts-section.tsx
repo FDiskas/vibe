@@ -6,6 +6,7 @@ import { useEvolu } from "@/db/evolu";
 import type { Conflict, GlossaryTerm, Idea, JobLog, Question } from "@/db/rows";
 import { Generate } from "@/features/routing/generate";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { JOB_BUSY } from "@/features/jobs/job-view";
 import { notifyWithUndo } from "@/lib/notify";
 import { reviewReason } from "./conflict-plan";
 import { setConflictStatus } from "./conflict-store";
@@ -114,7 +115,7 @@ export const ConflictsSection = (props: ConflictsSectionProps) => {
         kind="consistency"
         ideaId={idea.id}
         label="Tikrinti prieštaravimus"
-        disabled={check.isActive}
+        disabledReason={check.isActive ? JOB_BUSY : null}
       />
     </div>
   );

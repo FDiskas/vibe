@@ -41,6 +41,10 @@ export const prices: Price[] = [
   price("gemini-3.1-flash-lite", [0.25, 0.025, 1.5]),
 ];
 export const eurPerDollar = 0.9;
+/** The version of a call that the provider refused, so its 0 € says nothing about the next one. */
+export const REJECTED = "rejected";
+/** A provider marks a model without a charge with this ending, so its price is always known. */
+export const isFreeModel = (model: string) => /:free$/i.test(model);
 export const rateKey = (provider: ProviderId, model: string) => provider + "/" + model;
 export function getPrice(model: string, date: string, input = 0, table = prices) {
   const id = model.replace(/^.*\//, "").replace(/^(claude-\w+-\d+)\./, "$1-");
@@ -48,6 +52,16 @@ export function getPrice(model: string, date: string, input = 0, table = prices)
     .filter((p) => p.model === id && p.since <= date && input > (p.above ?? -1))
     .toSorted((a, b) => b.since.localeCompare(a.since) || (b.above ?? 0) - (a.above ?? 0))[0];
 }
+/** True only for a model that is missing from the price table and has no rates of the user. */
+export const isPriceMissing = (
+  provider: ProviderId,
+  model: string,
+  { date, rates }: { readonly date: string; readonly rates: Readonly<Record<string, Rates>> },
+): boolean =>
+  !isFreeModel(model) &&
+  !rates[rateKey(provider, model)] &&
+  (provider === "custom" || !getPrice(model, date));
+
 export function charge(
   provider: ProviderId,
   model: string,
@@ -56,6 +70,7 @@ export function charge(
   custom?: Rates,
   table = prices,
 ) {
+  if (isFreeModel(model)) return { cost: 0, version: "free" };
   const listed = provider === "custom" ? undefined : getPrice(model, date, usage?.input, table);
   const rates = custom ?? listed?.rates;
   const version = custom

@@ -1,5 +1,6 @@
 - [stack-decisions](stack-decisions.md) — Bun only, cn package, secrets sync via Evolu, Dokploy; these win over the spec. tags: vite, tailwind, spec
 - [ai-access](ai-access.md) — AI runs in the browser (jobs in the service worker) with own keys; why no subscriptions and no AI on the server. tags: claude, background, chatgpt, openrouter, oauth, cors, tanstack
 - [ai-rejected-options](ai-rejected-options.md) — provider terms on subscriptions, AI on the server, ai-react. tags: claude, chatgpt, google, siwc, terms
-- [manual-ai-checks](manual-ai-checks.md) — the consistency check starts only by hand; export warnings never block. tags: consistency, conflicts, export
+- [manual-ai-checks](manual-ai-checks.md) — the final consistency check starts only by hand; export warnings never block. tags: consistency, conflicts, export
+- [binding-cost-label](binding-cost-label.md) — a button's tier, model and price are binding; escalation asks; local automation. tags: cost, free, budget, trigger
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay

@@ -2,11 +2,10 @@ import { newTopics } from "@/features/questions/batch-job";
 import { describe, test, expect } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
-import { z } from "zod";
-import { runAiTask } from "@/features/ai/run-ai-task";
 import { Reasons } from "@/features/costs/cost-view";
 import { readSettings } from "@/features/settings/setting-store";
-import { routeJob, reasons, type Tier } from "@/features/routing/policy";
+import { routeJob, reasons, tierAbove } from "@/features/routing/policy";
+import type { Tier } from "@/features/routing/route";
 import { isSpendLimit } from "@/features/jobs/quota";
 import { modelFetch } from "@/features/local/model-fetch";
 import { selectModel } from "@/features/local/models";
@@ -14,19 +13,18 @@ import { buildJob, buildQuestion } from "./builders";
 import { rankVectors, related } from "@/features/routing/context";
 
 const settings = { ...readSettings([]), providerId: "openai" as const, modelId: "gpt-6.3-astra" };
-const task = {
-  name: "unit",
-  schema: z.object({ notes: z.array(z.string()) }),
-  instructions: "",
-  context: "",
-};
-const good = '{"notes":["ok"]}';
-const badge = (reason: string) =>
+const badgeAfter = (failedTier: Tier) =>
   renderToStaticMarkup(
     createElement(Reasons, {
-      job: buildJob({ callsJson: JSON.stringify([{ model: "test", cost: 0, at: "", reason }]) }),
+      job: buildJob({
+        routeJson: JSON.stringify({ tier: "cheap", repair: { tier: failedTier } }),
+        callsJson: JSON.stringify([
+          { model: "test", tier: "cheap", cost: 0, at: "", reason: reasons.schema },
+        ]),
+      }),
     }),
   );
+
 describe("one-click routing", () => {
   test("default table, one-off override and no GPU", () => {
     expect(routeJob("summary", settings, null, "Qwen").tier).toBe("local");
@@ -41,35 +39,29 @@ describe("one-click routing", () => {
       routeJob("summary", { ...settings, policy: { summary: "main" } }, null, "Qwen").tier,
     ).toBe("main");
   });
-  test("local Lithuanian output escalates before inference", () => {
-    const route = routeJob("idea-reply", settings, null, "Qwen", "local");
-    expect(route.tier).toBe("cheap");
-    expect(badge(route.reasons[0]!)).toContain(reasons.lt);
-  });
-  test.each([
-    ["invalid", reasons.schema],
-    ['{"confidence":0.2,"notes":[]}', reasons.confidence],
-  ])("local answer %s escalates with badge", async (first, why) => {
-    const attempts: Tier[] = [];
-    const result = await runAiTask(task, "local", async ({ tier, reason }) => {
-      attempts.push(tier);
-      if (tier === "cheap") expect(badge(reason)).toContain(why);
-      return { text: tier === "local" ? first : good };
+  test("the tier that the user picks stays, also for a Lithuanian answer", () => {
+    expect(routeJob("idea-reply", settings, null, "Qwen", "local")).toMatchObject({
+      tier: "local",
+      language: "lt",
+      reasons: [],
     });
-    expect(result.notes).toEqual(["ok"]);
-    expect(attempts).toEqual(["local", "cheap"]);
   });
-  test("context overflow and one paid retry at most", async () => {
-    const attempts: Tier[] = [];
-    await expect(
-      runAiTask(task, "local", async ({ tier, reason }) => {
-        attempts.push(tier);
-        if (tier === "local") throw new Error("LOCAL_CONTEXT");
-        if (tier === "cheap") expect(reason).toBe(reasons.context);
-        return { text: "{}" };
-      }),
-    ).rejects.toThrow();
-    expect(attempts).toEqual(["local", "cheap", "main"]);
+  test("a job that a local model cannot hold names the API before the click", () => {
+    const policy = { "precise-description": "local" as const };
+    expect(routeJob("precise-description", { ...settings, policy }, null, "Qwen")).toMatchObject({
+      tier: "cheap",
+      reasons: [reasons.context],
+    });
+  });
+  test("the paid tier above a local one follows the automatic choice", () => {
+    expect(tierAbove("local", "local")).toBe("cheap");
+    expect(tierAbove("local", "main")).toBe("main");
+    expect(tierAbove("cheap", "cheap")).toBe("main");
+    expect(tierAbove("main", "main")).toBeNull();
+  });
+  test("the badge of a corrected job says if the tier changed", () => {
+    expect(badgeAfter("local")).toContain("Pakopa pakeista");
+    expect(badgeAfter("cheap")).toContain("Pakartota");
   });
   test("quota is distinct from a short-lived rate limit", () => {
     expect(isSpendLimit("HTTP 429", "too many requests")).toBeFalse();

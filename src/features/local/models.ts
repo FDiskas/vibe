@@ -18,6 +18,8 @@ export interface Device {
   model: string | null;
   reason: string;
 }
+export const isPhone = (): boolean => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+
 export async function inspectDevice(): Promise<Device> {
   try {
     const nav = navigator as Navigator & {
@@ -31,10 +33,9 @@ export async function inspectDevice(): Promise<Device> {
     };
     const gpu = await nav.gpu?.requestAdapter();
     if (gpu && typeof caches !== "undefined" && typeof Worker !== "undefined") {
-      const mobile = /Android|iPhone|iPad|Mobile/i.test(nav.userAgent);
       return {
         model: selectModel(
-          mobile,
+          isPhone(),
           nav.deviceMemory ?? 8,
           nav.hardwareConcurrency || 6,
           gpu.limits.maxBufferSize,

@@ -1,4 +1,4 @@
-import type { Route } from "@/features/routing/policy";
+import type { Route } from "@/features/routing/route";
 import { useCallback } from "react";
 import { navigate, settingsPath } from "@/app/router";
 import { useEvolu } from "@/db/evolu";

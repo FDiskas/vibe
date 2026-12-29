@@ -66,6 +66,10 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
   await page.getByRole("link", { name: title }).click();
   ai.nextAnswer = invalid;
   await button(page, "Aptarti idėją").click();
+  const retry = button(page, "Bandyti dar kartą");
+  await retry.waitFor();
+  check("a bad paid answer is not paid for again by itself", ai.requests.length === 10);
+  await retry.click();
   await page
     .getByText(/Idėja verta dėmesio/)
     .first()
@@ -95,7 +99,7 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
     await row.click();
     entries.push(await copy());
   }
-  const [success, escalated, failed] = entries;
+  const [success, unreadable, failed] = entries;
   const serialized = JSON.stringify(entries);
   check(
     "evicts first, retains 2–8 newest first",
@@ -111,11 +115,11 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
       ![key, planted, "oauth-planted", "Authorization:"].some((s) => serialized.includes(s)),
   );
   check(
-    "escalation keeps unparsed text and reason",
-    escalated?.status === "escalated" &&
-      escalated.response === invalid &&
-      escalated.validation === "invalid" &&
-      !!escalated.escalationReason,
+    "a failed answer keeps unparsed text and reason",
+    unreadable?.status === "failed" &&
+      unreadable.response === invalid &&
+      unreadable.validation === "invalid" &&
+      !!unreadable.nextReason,
   );
   check(
     "copied JSON has exact prompt, response body, tokens, cost and title",
@@ -131,6 +135,14 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
   await page.getByLabel("Pakartojimo pakopa").selectOption("cheap");
   ai.nextAnswer = JSON.stringify({ reply: comparison, proposedDescription: "new proposal" });
   await button(page, "Pakartoti").click();
+  const question = page.getByRole("alertdialog");
+  const text = await question.innerText();
+  check(
+    "a paid replay asks first, with the tier, the model and the price",
+    ai.requests.length === 11 && /Pigus.*second-model.*apie 0,0152 €/s.test(text),
+    text.replaceAll("\n", " "),
+  );
+  await question.getByRole("button", { name: "Patvirtinti ir siųsti" }).click();
   const original = page.locator('pre[aria-label="Pradinis atsakymas"]');
   const repeated = page.locator('pre[aria-label="Pakartotas atsakymas"]');
   await repeated.waitFor();

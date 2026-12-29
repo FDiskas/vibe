@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEvoluApp } from "@/db/evolu";
+import { AutomationHost } from "@/features/automation/automation-host";
 import { BoardPage } from "@/features/board/board-page";
 import { IdeaDialog } from "@/features/idea/idea-dialog";
 import { JobSupervisor } from "@/features/jobs/stop-all-jobs";
@@ -73,6 +74,7 @@ export const AppShell = () => {
       )}
       <OnboardingDialog />
       <JobSupervisor />
+      <AutomationHost />
     </div>
   );
 };

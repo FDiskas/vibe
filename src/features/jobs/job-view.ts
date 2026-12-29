@@ -1,7 +1,12 @@
 import type { JobLog } from "@/db/rows";
+import { isAutomatic } from "@/features/routing/route";
 import type { ErrorDescription } from "@/lib/api";
 import { JOB_SLOW_AFTER_MS, JOB_STUCK_AFTER_MS } from "@/shared/limits";
 import type { JobKind } from "@/shared/statuses";
+import { DISMISSED_NOTE, INTERRUPTED_NOTE, SUPERSEDED_NOTE } from "./job-note";
+
+/** Tells why a button that starts the same work does not react. */
+export const JOB_BUSY = "Darbas jau vykdomas";
 
 export const JOB_KIND_LABELS: Record<JobLog["jobKind"], { active: string; name: string }> = {
   replay: { active: "Pakartojama užklausa", name: "Užklausos pakartojimas" },
@@ -46,9 +51,6 @@ export const JOB_KIND_LABELS: Record<JobLog["jobKind"], { active: string; name: 
   },
 };
 
-/** Marks a job that ended because the browser stopped its background work. */
-export const INTERRUPTED_NOTE = "interrupted";
-
 export type JobView =
   | { readonly state: "waiting"; readonly startedAt: number }
   | {
@@ -65,6 +67,10 @@ export type JobView =
 /** Tells what the log says. A job of a closed app can stay unfinished, see toJobView. */
 export const isJobUnfinished = ({ status }: Pick<JobLog, "status">): boolean =>
   status === "queued" || status === "running";
+
+/** Such a job needs nothing from the user: a newer job replaced it, or the user closed it. */
+export const isJobSettled = ({ note }: Pick<JobLog, "note">): boolean =>
+  note === SUPERSEDED_NOTE || note === DISMISSED_NOTE;
 
 export const isJobActive = (view: JobView): boolean =>
   view.state === "waiting" || view.state === "running";
@@ -118,3 +124,23 @@ export const latestJob = (
     .filter((job) => job.jobKind === kind && job.targetId === targetId)
     .toSorted((a, b) => a.queuedAt.localeCompare(b.queuedAt))
     .at(-1) ?? null;
+
+const PROBLEM_STATES = new Set<JobView["state"]>(["failed", "stuck", "interrupted"]);
+export const isJobProblem = ({ state }: JobView): boolean => PROBLEM_STATES.has(state);
+
+/** The newest automatic job of each kind and target, unless nothing about it is open. */
+const newestAutomaticJobs = (jobs: ReadonlyArray<JobLog>): JobLog[] =>
+  [...Map.groupBy(jobs, ({ jobKind, targetId }) => `${jobKind}:${targetId ?? ""}`).values()]
+    .flatMap((same) => same.toSorted((a, b) => a.queuedAt.localeCompare(b.queuedAt)).at(-1) ?? [])
+    .filter((job) => isAutomatic(job) && !isJobSettled(job));
+
+/** The automatic jobs that run, or that stopped and wait for a decision. */
+export const openAutomaticJobs = (jobs: ReadonlyArray<JobLog>, now: number): JobLog[] =>
+  newestAutomaticJobs(jobs).filter((job) => {
+    const view = toJobView(job, now);
+    return isJobActive(view) || isJobProblem(view);
+  });
+
+export const countStoppedAutomaticJobs = (jobs: ReadonlyArray<JobLog>): number =>
+  newestAutomaticJobs(jobs).filter(({ status }) => status === "failed" || status === "stuck")
+    .length;

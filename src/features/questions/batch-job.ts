@@ -40,8 +40,7 @@ export const generateBatch: JobHandler = async ({ db, ideaId, ask }) => {
     check: (result) => newTopics(questions, result.questions),
   });
   const current = await loadIdeaRows(db, "question", ideaId);
-  for (const { title, body } of answer.questions) {
-    if (!newTopics(current, [{ title }]))
-      await addQuestion(db, ideaId, { title, bodyMarkdown: body });
-  }
+  const added = answer.questions.filter(({ title }) => !newTopics(current, [{ title }]));
+  for (const { title, body } of added) await addQuestion(db, ideaId, { title, bodyMarkdown: body });
+  return { found: added.length };
 };

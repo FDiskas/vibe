@@ -6,7 +6,7 @@ updated: 2026-12-29
 ---
 
 ### Rule / Fact
-- `bun run e2e` tests `dist/`, so run `bun run build` first. It needs Docker and an installed Chrome, and uses ports from 3100.
+- `bun run e2e` tests `dist/`, so run `bun run build` first. It needs Docker and an installed Chrome, and uses ports from 3100. `E2E_FIRST_PORT` moves the ports and renames the relay containers.
 - Playwright starts the installed Chrome (`channel: "chrome"`). Its own Chromium is not downloaded.
 - Bun loads `.env` by itself. A server that is started without an explicit `EVOLU_RELAY_URL` syncs to the relay from `.env`.
 
@@ -15,6 +15,7 @@ Test accounts that reach a real relay stay there. The e2e stack starts its own r
 
 ### How to apply
 - In a manual check, always set `EVOLU_RELAY_URL` to a test relay.
+- `tests/e2e/fake-local.ts` replaces WebGPU and the inference worker. It does not test a real local model.
 - An open modal dialog hides the page from `getByRole`. If a visible link is "not found", look for the welcome dialog first.
 - The 400 or 401 of a forced AI failure and a refused relay connection are expected console errors.
 - Run `bun run e2e` after a change in stores, sync, pairing or the service worker. Unit tests do not run Evolu in a browser.

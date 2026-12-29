@@ -7,6 +7,7 @@ updated: 2026-12-29
 
 ### Rule / Fact
 - The app uses Noto Sans. In Segoe UI the hook of "Į" is about 1 px wide at 14 px, so the letter looks cut although no box cuts it.
+- The ink of "J" in Noto Sans starts about 2 px left of its text box. A container with `overflow: hidden`, `truncate` or `line-clamp` and no side padding cuts it. Use `-mx-1 px-1` on that container.
 - Sonner sets its own font family, so the toaster needs `font-sans!`.
 - A Radix modal turns off pointer events on `body` and closes on a press outside. The toaster needs `pointer-events-auto`, and `DialogContent` ignores presses inside it.
 - `--notice-space` in `globals.css` makes dialogs shorter while a notice shows.
@@ -20,6 +21,6 @@ A changed line height or overflow does not fix the letter. The cause was found b
 - A new dialog with its own height must subtract `--notice-space`.
 - Give the reason of a disabled button with `ActionButton`.
 - `Link` must call a passed `onClick`, because a Radix trigger with `asChild` passes one.
-- `bun run e2e:interface` checks these points.
+- `bun run e2e:interface` checks these points, and `bun run e2e:clipping` looks for cut letters in every dialog and menu.
 
 Related: [[browser-checks]]

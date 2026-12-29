@@ -8,6 +8,7 @@ import { useIdeaRows } from "@/db/queries";
 import type { Idea, JobLog, Proposal } from "@/db/rows";
 import { Generate } from "@/features/routing/generate";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { JOB_BUSY } from "@/features/jobs/job-view";
 import { ProposalPanel } from "@/features/proposals/proposal-panel";
 import { pendingProposal } from "@/features/proposals/proposal-store";
 import { useAiSetup } from "@/features/settings/setting-store";
@@ -32,7 +33,7 @@ export const AnalysisSection = ({ idea, jobs, proposals }: AnalysisSectionProps)
           ideaId={idea.id}
           label={report ? "Analizuoti iš naujo" : "Pradėti"}
           primary={!report}
-          disabled={isActive}
+          disabledReason={isActive ? JOB_BUSY : null}
         />
         <InfoTip text="Amber patikrins, ar idėją įmanoma įgyvendinti, kokios yra išorinių paslaugų ribos ir ar eksportas aiškus pašaliniam. Analizė nebūtina." />
         {setup && !setup.capabilities.webSearch && (

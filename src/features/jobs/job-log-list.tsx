@@ -6,9 +6,13 @@ import type { JobLog } from "@/db/rows";
 import { OriginalError } from "@/features/ai/ai-error-report";
 import { formatDateTime, formatElapsed, formatNumber, formatResponseTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
+import { isAutomatic } from "@/features/routing/route";
+import { SUPERSEDED_NOTE } from "./job-note";
+import { describeResult } from "./job-result";
 import { StopJobButton } from "./job-status";
 import {
   isJobActive,
+  isJobProblem,
   isJobUnfinished,
   jobErrorOf,
   JOB_KIND_LABELS,
@@ -28,7 +32,6 @@ const STATE_LABELS: Record<JobView["state"], string> = {
   failed: "Nepavyko",
   done: "Baigta",
 };
-const PROBLEM_STATES = new Set<JobView["state"]>(["stuck", "interrupted", "failed"]);
 
 const formatChars = (chars: number | null): string =>
   chars === null ? NO_VALUE : `${formatNumber(chars)} simb.`;
@@ -53,22 +56,25 @@ const Metric = ({ label, value }: { readonly label: string; readonly value: stri
 const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number }) => {
   const view = toJobView(job, now);
   const error = jobErrorOf(job);
+  const result = describeResult(job);
   return (
     <li className="grid gap-2 py-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{JOB_KIND_LABELS[job.jobKind].name}</span>
-        <Badge variant={PROBLEM_STATES.has(view.state) ? "destructive" : "secondary"}>
-          {STATE_LABELS[view.state]}
+        <Badge variant={isJobProblem(view) ? "destructive" : "secondary"}>
+          {job.note === SUPERSEDED_NOTE ? "Pakeista naujesniu" : STATE_LABELS[view.state]}
         </Badge>
       </div>
       <p className="text-xs text-muted-foreground tabular-nums">
         {formatDateTime(job.queuedAt)} · bandymas {job.attempt}
+        {isAutomatic(job) && " · automatinis"}
       </p>
       <dl className="grid grid-cols-3 gap-2">
         <Metric label="Įvestis" value={formatChars(job.contextChars)} />
         <Metric label="Išvestis" value={formatChars(job.outputChars)} />
         <Metric label="Atsako laikas" value={describeResponseTime(job, view, now)} />
       </dl>
+      {result && <p>{result}</p>}
       <CallCosts job={job} />
       {error && <OriginalError error={error} />}
       {isJobActive(view) && (

@@ -3,6 +3,7 @@ import { loadAllRows, loadIdeaRows } from "@/db/queries";
 import type { Idea } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { comparePositions, lastPosition, positionBetween, toFlag } from "@/db/values";
+import { announce } from "@/features/automation/events";
 import type { IdeaStatus } from "@/shared/statuses";
 
 export interface NewIdea {
@@ -12,7 +13,9 @@ export interface NewIdea {
 
 export const createIdea = (db: Db, input: NewIdea, ideas: ReadonlyArray<Idea>): IdeaId => {
   const position = lastPosition(ideas.filter((idea) => idea.status === "idea"));
-  return db.insert("idea", { ...input, status: "idea", position }).id;
+  const { id } = db.insert("idea", { ...input, status: "idea", position });
+  announce({ event: "idea-created", ideaId: id });
+  return id;
 };
 
 export const loadIdea = async (db: Db, ideaId: IdeaId): Promise<Idea | null> =>
@@ -24,6 +27,7 @@ export const updateIdea = (
   changes: Partial<Pick<Idea, "title" | "implementationUrl" | "implementationNotes">>,
 ): void => {
   db.update("idea", { id, ...changes });
+  if (changes.title !== undefined) announce({ event: "inputs-changed", ideaId: id });
 };
 
 /** The accepted export no longer matches the idea once a decision or the description changes. */
@@ -37,6 +41,7 @@ export const updateDescription = (db: Db, idea: Idea, descriptionMarkdown: strin
   if (descriptionMarkdown === idea.descriptionMarkdown) return;
   db.update("idea", { id: idea.id, descriptionMarkdown });
   markPromptStale(db, idea);
+  announce({ event: "inputs-changed", ideaId: idea.id });
 };
 
 export interface BoardTarget {

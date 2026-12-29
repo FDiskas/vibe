@@ -1,4 +1,5 @@
-import { TIERS } from "@/features/routing/policy";
+import { TRIGGERS } from "@/features/automation/triggers";
+import { TIERS } from "@/features/routing/route";
 import { createIdFromString } from "@evolu/common";
 import { useMemo } from "react";
 import { z } from "zod";
@@ -20,10 +21,16 @@ export type Theme = (typeof THEMES)[number];
 export const ANSWER_LANGUAGES = { lt: "Lietuvių", en: "Anglų" } as const;
 export type AnswerLanguage = keyof typeof ANSWER_LANGUAGES;
 
+const DEFAULT_BATTERY_PERCENT = 50;
+
 /** Every synced setting with the value used until the user picks one. */
 const settingSchemas = {
   policy: z.record(z.string(), z.enum(TIERS)).catch({}),
   cheapModels: z.record(z.string(), z.string()).catch({}),
+  triggers: z.record(z.string(), z.enum(TRIGGERS)).catch({}),
+  /** Paid tiers start by themselves only with this permission and a monthly budget. */
+  paidAutomation: z.boolean().catch(false),
+  batteryThreshold: z.number().min(0).max(100).catch(DEFAULT_BATTERY_PERCENT),
   budget: z.number().nonnegative().catch(0),
   rates: z
     .record(

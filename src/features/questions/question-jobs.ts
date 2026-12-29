@@ -57,14 +57,13 @@ export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
   });
 
   await mergeGlossary(db, ideaId, answer.glossary);
-  if (answer.question) {
-    await addQuestion(db, ideaId, {
-      title: answer.question.title,
-      bodyMarkdown: answer.question.body,
-      suggestedDecisionMarkdown: answer.question.suggestedDecision,
-    });
-    return;
-  }
+  if (!answer.question) return { found: 0 };
+  await addQuestion(db, ideaId, {
+    title: answer.question.title,
+    bodyMarkdown: answer.question.body,
+    suggestedDecisionMarkdown: answer.question.suggestedDecision,
+  });
+  return { found: 1 };
 };
 
 const questionReplySchema = z.object({

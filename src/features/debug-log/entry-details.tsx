@@ -1,9 +1,9 @@
 import { RotateCcwIcon } from "lucide-react";
 import { useState } from "react";
+import { ActionButton } from "@/components/action-button";
 import { CopyButton, CopyIconButton } from "@/components/copy-button";
-import { Button } from "@/components/ui/button";
 import { euro } from "@/features/costs/ledger";
-import { TIERS, tiers, type Tier } from "@/features/routing/policy";
+import { TIERS, tiers, type Tier } from "@/features/routing/route";
 import { formatBytes } from "@/lib/format";
 import type { DebugEntry } from "./entry";
 
@@ -47,9 +47,9 @@ function Answer({ entry, label }: { entry: DebugEntry; label: string }) {
         </p>
       )}
       {entry.routeReason && <p>Pakopa parinkta · {entry.routeReason}</p>}
-      {entry.escalationReason && (
+      {entry.nextReason && (
         <p className="rounded-md bg-warning p-2 text-warning-foreground">
-          Eskaluota · {entry.escalationReason}
+          Taisytina · {entry.nextReason}
         </p>
       )}
       {entry.error && <p className="whitespace-pre-wrap text-destructive">{entry.error}</p>}
@@ -111,10 +111,13 @@ export function EntryDetails({ entry, original, busy, onReplay }: Props) {
             </option>
           ))}
         </select>
-        <Button disabled={busy} onClick={() => onReplay(tier)}>
+        <ActionButton
+          disabledReason={busy ? "Pakartojimas vykdomas" : null}
+          onClick={() => onReplay(tier)}
+        >
           <RotateCcwIcon className={busy ? "motion-safe:animate-spin" : ""} />
-          {busy ? "Vykdoma…" : "Pakartoti"}
-        </Button>
+          Pakartoti
+        </ActionButton>
       </div>
       <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))]">
         {original && <Answer entry={original} label="Pradinis atsakymas" />}

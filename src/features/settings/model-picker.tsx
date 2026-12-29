@@ -59,7 +59,7 @@ export const ModelPicker = ({ credential, model, onPick }: ModelPickerProps) => 
             aria-labelledby="model-label"
             className="min-w-0 justify-between"
           >
-            <span className="truncate">{model || "Pasirinkite"}</span>
+            <span className="-ml-1 truncate pl-1">{model || "Pasirinkite"}</span>
             <ChevronsUpDownIcon className="opacity-50" />
           </Button>
         </PopoverTrigger>

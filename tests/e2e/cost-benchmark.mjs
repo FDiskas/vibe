@@ -148,7 +148,7 @@ async function run(before) {
     await button(page, "Aptarti idėją").click();
     await page.getByText("Reikia tikslinti").waitFor();
     await button(page, /Į „Klausimai/).click();
-    if (!before) await button(page, "Generuoti iki 10").click();
+    if (!before) await button(page, "Generuoti klausimus").click();
     for (const [title, decision] of scenarios) {
       const q = page.locator('[data-question-status="open"]').filter({ hasText: title }).first();
       await q.waitFor();
@@ -226,8 +226,8 @@ async function run(before) {
       await page.getByText("DI · " + total, { exact: true }).waitFor();
       await page.goto(url + "/settings/stats");
       await page.getByText(total, { exact: true }).first().waitFor();
-      await page.locator("#budget").fill("0.001");
-      await page.locator("#budget").blur();
+      await page.getByLabel(/Mėnesio biudžetas/).fill("0.001");
+      await page.getByLabel(/Mėnesio biudžetas/).blur();
       await page
         .getByText(/Išnaudota/)
         .first()

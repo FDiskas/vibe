@@ -1,5 +1,6 @@
 import { ArrowLeftIcon, LightbulbIcon, SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { JobQueueButton } from "@/features/jobs/job-queue";
 import { StopAllJobsButton } from "@/features/jobs/stop-all-jobs";
 import { Link } from "./link";
 import { boardPath, settingsPath, type Route } from "./router";
@@ -21,6 +22,7 @@ export const AppHeader = ({ page }: Pick<Route, "page">) => (
       </h1>
     )}
     <div className="ml-auto flex items-center gap-1">
+      <JobQueueButton />
       <StopAllJobsButton />
       <SyncIndicator />
       {page === "board" && (

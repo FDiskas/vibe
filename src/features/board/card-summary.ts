@@ -1,7 +1,7 @@
 import { totalOf } from "@/features/costs/ledger";
 import type { Attachment, Conflict, JobLog, Question, VerificationItem } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
-import { isJobUnfinished } from "@/features/jobs/job-view";
+import { countStoppedAutomaticJobs, isJobUnfinished } from "@/features/jobs/job-view";
 
 export interface CardSummary {
   readonly cost: string;
@@ -11,6 +11,8 @@ export interface CardSummary {
   readonly thumbnail: Attachment | null;
   /** AI work on the idea itself or on any of its questions. */
   readonly unfinishedJobs: ReadonlyArray<JobLog>;
+  /** Automatic jobs that stopped and wait for a decision of the user. */
+  readonly stoppedJobs: number;
 }
 
 export interface BoardRows {
@@ -51,6 +53,7 @@ export const summarizeCards = ({
       waitingItems: waitingItems.get(ideaId) ?? 0,
       thumbnail: attachments.find(({ id }) => id === image?.thumbnailAttachmentId) ?? image ?? null,
       unfinishedJobs: unfinishedJobs.get(ideaId as IdeaId) ?? [],
+      stoppedJobs: countStoppedAutomaticJobs(all.get(ideaId as IdeaId) ?? []),
     };
   };
 };

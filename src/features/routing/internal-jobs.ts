@@ -60,8 +60,9 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
           .map((s, i) => i + " " + s)
           .join("\n"),
     });
-    await storeHint(kind, key, JSON.stringify(vectors ? rankVectors(vectors) : related));
-    return;
+    const ranked = vectors ? rankVectors(vectors) : (related ?? []);
+    await storeHint(kind, key, JSON.stringify(ranked));
+    return { found: ranked.length };
   }
   const visual = kind === "image-description";
   const hintKey = visual ? await imageKey(db, idea) : key;
@@ -97,5 +98,7 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
     context,
     schema: z.object({ notes: z.array(z.string()) }),
   });
-  await storeHint(kind, hintKey, notes.join(" | "));
+  const found = notes.filter((note) => note.trim());
+  await storeHint(kind, hintKey, found.join(" | "));
+  return { found: found.length };
 };

@@ -3,6 +3,7 @@ import { loadIdeaRows, loadQuestionComments } from "@/db/queries";
 import type { Question } from "@/db/rows";
 import type { IdeaId, QuestionId } from "@/db/schema";
 import { lastPosition, nowIso, toFlag } from "@/db/values";
+import { announce } from "@/features/automation/events";
 import { loadIdea, markPromptStale } from "@/features/board/idea-store";
 import { forgetDismissedConflicts } from "@/features/consistency/conflict-store";
 import type { DecisionSource } from "@/shared/statuses";
@@ -82,6 +83,7 @@ export const decideQuestion = async (
   }
   await markAcceptedComment(db, question.id, decision);
   await forgetDismissedConflicts(db, question);
+  announce({ event: "decision-saved", ideaId: question.ideaId });
   const idea = await loadIdea(db, question.ideaId);
   if (!idea) return;
   markPromptStale(db, idea);
@@ -96,6 +98,7 @@ export const cancelQuestion = async (db: Db, question: Question): Promise<void> 
     resolvedAt: nowIso(),
   });
   await markAcceptedComment(db, question.id, null);
+  announce({ event: "inputs-changed", ideaId: question.ideaId });
   const idea = await loadIdea(db, question.ideaId);
   if (!idea) return;
   if (question.status === "resolved") markPromptStale(db, idea);
@@ -111,6 +114,7 @@ export const reopenQuestion = async (db: Db, question: Question): Promise<void> 
     suggestedDecisionMarkdown: question.decisionMarkdown ?? question.suggestedDecisionMarkdown,
   });
   await markAcceptedComment(db, question.id, null);
+  announce({ event: "inputs-changed", ideaId: question.ideaId });
   const idea = await loadIdea(db, question.ideaId);
   if (idea) markPromptStale(db, idea);
 };

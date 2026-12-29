@@ -1,7 +1,9 @@
 import type { Idea, JobLog, Attachment, Question } from "@/db/rows";
-import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
+import { triggerOf } from "@/features/automation/triggers";
+import { useSettings } from "@/features/settings/setting-store";
+import { JOB_BUSY, JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
-import { INTERNAL_KINDS } from "@/shared/statuses";
+import { INTERNAL_KINDS, type JobKind } from "@/shared/statuses";
 import { Generate } from "./generate";
 
 interface Props {
@@ -10,6 +12,17 @@ interface Props {
   attachments: readonly Attachment[];
   questions: readonly Question[];
 }
+const findMissingInput = (
+  kind: JobKind,
+  { attachments, questions }: Pick<Props, "attachments" | "questions">,
+): string | null => {
+  if (kind === "image-description" && !attachments.some((a) => a.ownerKind === "description"))
+    return "Prie aprašymo nėra pridėto vaizdo";
+  if (kind === "embeddings" && !questions.some((q) => q.status === "resolved"))
+    return "Dar nėra priimtų sprendimų, kuriuos būtų galima lyginti";
+  return null;
+};
+
 function Tool({
   kind,
   idea,
@@ -18,17 +31,16 @@ function Tool({
   questions,
 }: Props & { kind: (typeof INTERNAL_KINDS)[number] }) {
   const job = useJob(jobs, kind);
-  const disabled =
-    job.isActive ||
-    (kind === "image-description" && !attachments.some((a) => a.ownerKind === "description")) ||
-    (kind === "embeddings" && !questions.some((q) => q.status === "resolved"));
+  const { triggers } = useSettings();
+  if (triggerOf(kind, triggers) === "off") return null;
+  const missing = findMissingInput(kind, { attachments, questions });
   return (
     <div className="grid min-w-0 gap-1 py-2">
       <Generate
         kind={kind}
         ideaId={idea.id}
         label={"Generuoti · " + JOB_KIND_LABELS[kind].name}
-        disabled={disabled}
+        disabledReason={job.isActive ? JOB_BUSY : missing}
       />
       <JobStatus jobs={jobs} kind={kind} />
     </div>

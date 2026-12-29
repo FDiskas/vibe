@@ -5,7 +5,10 @@ import { check, openBrowser, outDir, problems, results } from "./harness";
 import { createRelay } from "./relay";
 import { waitUntilReady } from "./wait-until-ready";
 
-const FIRST_PORT = 3100;
+const DEFAULT_FIRST_PORT = 3100;
+/** Another first port lets a run live next to the containers and servers of an earlier one. */
+const FIRST_PORT = Number(process.env.E2E_FIRST_PORT ?? DEFAULT_FIRST_PORT);
+const RUN_SUFFIX = FIRST_PORT === DEFAULT_FIRST_PORT ? "" : `-${FIRST_PORT}`;
 const PORTS_PER_STACK = 10;
 /** The browser itself logs the answer to a forced failure, an unreachable relay and a lost network. */
 const EXPECTED_PROBLEMS =
@@ -31,7 +34,11 @@ const startStack = async ({ name, portOffset }: StackOptions) => {
   const port = FIRST_PORT + portOffset * PORTS_PER_STACK;
   const [aiPort, relayPort, containerPort] = [port + 1, port + 2, port + 3];
   const url = `http://localhost:${port}`;
-  const relay = createRelay({ name: `vibe-e2e-${name}`, port: relayPort, containerPort });
+  const relay = createRelay({
+    name: `vibe-e2e-${name}${RUN_SUFFIX}`,
+    port: relayPort,
+    containerPort,
+  });
   let log = "";
 
   const startServer = (distDir?: string) => {

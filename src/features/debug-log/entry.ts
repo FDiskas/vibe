@@ -8,13 +8,16 @@ export interface Context {
   ideaId: IdeaId | null;
   ideaTitle: string;
   jobKind: JobKind | "connection-test";
+  /** True when an event started the job, and not a click. */
+  automatic?: boolean;
 }
 
 export interface Outcome {
-  status: "success" | "failed" | "escalated";
+  status: "success" | "failed" | "repeated";
   validation: "valid" | "invalid" | "not-checked";
   error?: string;
-  escalationReason?: string;
+  /** What a next attempt has to correct. */
+  nextReason?: string;
 }
 
 export interface DebugEntry extends Context, Outcome {
@@ -40,6 +43,22 @@ export interface DebugEntry extends Context, Outcome {
   replayOf?: string;
 }
 
+/** Entries of the time when a job changed its tier by itself. */
+interface EscalatedEntry extends Omit<DebugEntry, "status"> {
+  status: "escalated";
+  escalationReason?: string;
+}
+
+export const upgradeEntry = (stored: DebugEntry | EscalatedEntry): DebugEntry => {
+  if (stored.status !== "escalated") return stored;
+  const { escalationReason, ...entry } = stored;
+  return {
+    ...entry,
+    status: "repeated",
+    ...(escalationReason && { nextReason: escalationReason }),
+  };
+};
+
 export interface AttemptData {
   id: string;
   call: Call;
@@ -64,6 +83,7 @@ export function makeEntry(
     ideaId: context.ideaId,
     ideaTitle: context.ideaTitle,
     jobKind: context.jobKind,
+    ...(context.automatic && { automatic: true }),
     at: call.at,
     tier: call.tier,
     provider: call.provider,

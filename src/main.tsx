@@ -4,7 +4,7 @@ import { loadPublicConfig } from "./app/public-config";
 import { registerServiceWorker } from "./app/service-worker";
 import { startEvoluApp } from "./db/evolu";
 import { jobHandlers } from "./features/jobs/job-handlers";
-import { registerJobHandlers } from "./features/jobs/job-runner";
+import { registerJobHandlers } from "./features/jobs/job-execution";
 import { readPairingCode } from "./features/pairing/pairing-crypto";
 import { readPendingCode } from "./features/pairing/pending-code";
 import { handOverOpenRouterSignIn } from "./features/settings/open-router-sign-in";

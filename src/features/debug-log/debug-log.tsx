@@ -1,22 +1,23 @@
 import { ChevronDownIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ActionButton } from "@/components/action-button";
 import { InfoTip } from "@/components/info-tip";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useEvolu } from "@/db/evolu";
 import { euro } from "@/features/costs/ledger";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
-import { tiers, type Tier } from "@/features/routing/policy";
+import { confirmPaid } from "@/features/routing/confirm-paid";
+import { tiers, type Tier } from "@/features/routing/route";
 import { confirm } from "@/lib/confirm";
 import { formatDateTime } from "@/lib/format";
 import { notifyError } from "@/lib/notify";
 import type { DebugEntry } from "./entry";
 import { EntryDetails } from "./entry-details";
-import { replay } from "./replay";
+import { planReplay, replay } from "./replay";
 import { clearLog, readLog, watchLog } from "./store";
 
-const statuses = { success: "Pavyko", failed: "Nepavyko", escalated: "Eskaluota" };
+const statuses = { success: "Pavyko", failed: "Nepavyko", repeated: "Kartota" };
 
 function Summary({ entry }: { entry: DebugEntry }) {
   const { jobKind, status } = entry;
@@ -29,7 +30,7 @@ function Summary({ entry }: { entry: DebugEntry }) {
           <Badge
             variant={status === "failed" ? "destructive" : "secondary"}
             className={
-              status === "escalated"
+              status === "repeated"
                 ? "bg-warning text-warning-foreground"
                 : status === "success"
                   ? "bg-primary/10 text-primary"
@@ -41,6 +42,7 @@ function Summary({ entry }: { entry: DebugEntry }) {
         </span>
         <span className="text-xs text-muted-foreground">
           {entry.replayOf && "Pakartota · "}
+          {entry.automatic && "Automatiškai · "}
           {entry.ideaTitle && name + " · "}
           {tiers[entry.tier]} · {entry.model}
         </span>
@@ -84,6 +86,11 @@ function Entries() {
   async function run(entry: DebugEntry, tier: Tier) {
     setBusy(true);
     try {
+      if (
+        tier !== "local" &&
+        !(await confirmPaid("Užklausos pakartojimas", await planReplay(db, entry, tier)))
+      )
+        return;
       const result = await replay(db, entry, tier);
       setSource(entry);
       select(result.id);
@@ -141,9 +148,14 @@ function Entries() {
           );
         })}
       </ol>
-      <Button className="mt-2 text-destructive" variant="ghost" onClick={clear} disabled={busy}>
+      <ActionButton
+        className="mt-2 text-destructive"
+        variant="ghost"
+        onClick={clear}
+        disabledReason={busy ? "Palaukite, kol baigsis pakartojimas" : null}
+      >
         <Trash2Icon /> Išvalyti logą
-      </Button>
+      </ActionButton>
     </div>
   );
 }
@@ -165,7 +177,7 @@ export function DebugLog() {
             AI debug log
           </button>
         </h2>
-        <InfoTip text="10 paskutinių DI užklausų šioje naršyklėje. Jos nesinchronizuojamos ir nepatenka į kopijas. Įraše gali būti privačių duomenų. Kartojant užklausa siunčiama pasirinktai pakopai ir gali kainuoti. Idėja nesikeičia." />
+        <InfoTip text="10 paskutinių DI užklausų šioje naršyklėje. Jos nesinchronizuojamos ir nepatenka į kopijas. Įraše gali būti privačių duomenų. Prieš siunčiant pakartojimą į API, matysite modelį ir kainą. Idėja nesikeičia." />
       </div>
       {open && <Entries key={appOwner.id} />}
     </Card>

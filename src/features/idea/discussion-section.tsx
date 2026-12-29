@@ -3,11 +3,13 @@ import { EmptyState } from "@/components/empty-state";
 import { useEvolu } from "@/db/evolu";
 import { useIdeaRows } from "@/db/queries";
 import type { Attachment, Idea, JobLog, Proposal } from "@/db/rows";
+import { announce } from "@/features/automation/events";
 import { Generate } from "@/features/routing/generate";
 import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { CommentComposer } from "@/features/comments/comment-composer";
 import { CommentThread } from "@/features/comments/comment-thread";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { JOB_BUSY } from "@/features/jobs/job-view";
 import { ProposalPanel } from "@/features/proposals/proposal-panel";
 import { pendingProposal } from "@/features/proposals/proposal-store";
 
@@ -31,6 +33,7 @@ export const DiscussionSection = ({
   const discussion = useJob(jobs, "idea-discussion");
   const reply = useJob(jobs, "idea-reply");
   const isBusy = discussion.isActive || reply.isActive;
+  const busyReason = isBusy ? JOB_BUSY : null;
   const latest =
     (reply.job?.queuedAt ?? "") > (discussion.job?.queuedAt ?? "") ? reply : discussion;
   const canRetryDiscussion = latest === discussion && discussion.isVisible && !isBusy;
@@ -47,6 +50,7 @@ export const DiscussionSection = ({
       ownerKind: "comment",
       attachedToId: id,
     });
+    announce({ event: "idea-message", ideaId: idea.id });
   };
 
   return (
@@ -74,11 +78,16 @@ export const DiscussionSection = ({
           ideaId={idea.id}
           label="Aptarti idėją"
           primary={!comments.length}
-          disabled={isBusy}
+          disabledReason={busyReason}
         />
       )}
       {comments.at(-1)?.author === "user" && (
-        <Generate kind="idea-reply" ideaId={idea.id} label="Generuoti atsakymą" disabled={isBusy} />
+        <Generate
+          kind="idea-reply"
+          ideaId={idea.id}
+          label="Generuoti atsakymą"
+          disabledReason={busyReason}
+        />
       )}
       <CommentComposer
         draftName={`idea-comment.${idea.id}`}

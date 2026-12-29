@@ -4,7 +4,7 @@ import type { Page } from "playwright";
 import { createImage } from "./create-image";
 import { PLANTED_CONFLICT, QUESTION_TITLES } from "./fake-ai";
 import { check, createCamera, newDevice, outDir } from "./harness";
-import { button, section, typeInEditor, watchDialog } from "./page-actions";
+import { button, configureProvider, section, typeInEditor, watchDialog } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const SECRET_KEY = "sk-e2e-SECRET-1234567890abcdef";
@@ -14,14 +14,8 @@ const capture = await createCamera();
 let stack: Stack;
 
 const configureAi = async (page: Page): Promise<void> => {
-  await page.goto(`${stack.url}/settings/ai`);
-  await page.locator("#provider").click();
-  await page.getByRole("option", { name: /suderinamas/i }).click();
-  await page.getByLabel("Adresas").fill(stack.ai.url);
-  await page.getByLabel("API raktas").fill(SECRET_KEY);
-  await page.getByRole("button", { name: "Įrašyti" }).last().click();
-  await page.getByRole("button", { name: "Modelis" }).click();
-  await page.getByRole("button", { name: "fake-model" }).click();
+  const { url, ai } = stack;
+  await configureProvider(page, { url, aiUrl: ai.url, model: "fake-model", key: SECRET_KEY });
   await page.getByRole("switch", { name: "Vaizdų supratimas" }).click();
   await button(page, "Tikrinti ryšį").click();
   await page.getByText("Ryšys veikia").waitFor();
@@ -162,13 +156,20 @@ const consistencyRequests = () =>
 
 const answerQuestions = async (page: Page): Promise<void> => {
   await button(page, /Į „Klausimai/).click();
-  await button(page, "Paklausti dar").waitFor();
+  await button(page, "Generuoti klausimus").waitFor();
   check(
     "Moving to questions makes no request",
-    !stack.ai.requests.some((r) => r.task === "next_question"),
+    !stack.ai.requests.some((r) => /question/.test(r.task)),
   );
-  await button(page, "Paklausti dar").click();
+  const update = page.getByRole("button", { name: "Atnaujinti klausimus" });
+  check("an idea without questions offers only to generate them", (await update.count()) === 0);
+  await button(page, "Generuoti klausimus").click();
   await page.getByText(QUESTION_TITLES[0]!).first().waitFor();
+  await update.waitFor();
+  check(
+    "an idea with questions offers only to update them",
+    (await page.getByRole("button", { name: "Generuoti klausimus" }).count()) === 0,
+  );
   await typeInEditor(page, "Atsakykite arba klauskite", "Tik nariai.");
   await button(page, "Siųsti").click();
   await button(page, "Generuoti atsakymą").click();
@@ -177,7 +178,7 @@ const answerQuestions = async (page: Page): Promise<void> => {
   stack.ai.plantConflict = true;
   const stopWatching = await watchDialog(page);
   await button(page, "Priimti").click();
-  await button(page, "Paklausti dar").click();
+  await button(page, "Atnaujinti klausimus").click();
   await page.getByText(QUESTION_TITLES[1]!).first().waitFor();
   await page.waitForTimeout(1500);
   const framesGone = await stopWatching();

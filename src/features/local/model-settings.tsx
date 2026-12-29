@@ -62,7 +62,7 @@ function Download({ id, allowed }: { id: string; allowed: boolean }) {
           Pašalinti iš įrenginio
         </Button>
       ) : (
-        <Button variant="outline" disabled={!allowed} onClick={install}>
+        <Button variant="outline" onClick={install}>
           Sutinku atsisiųsti
         </Button>
       )}

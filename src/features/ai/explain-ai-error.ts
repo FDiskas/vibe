@@ -22,8 +22,18 @@ const RULES: ReadonlyArray<AdviceRule> = [
     isFixedInSettings: true,
   },
   {
+    pattern: /LocalContextError/,
+    text: "Šiam darbui vietinis modelis per mažas. Sutrumpinkite aprašymą arba naudokite API.",
+    isFixedInSettings: false,
+  },
+  {
+    pattern: /LocalModelError/,
+    text: "Vietinis modelis neatliko darbo. Bandykite dar kartą arba rinkitės API.",
+    isFixedInSettings: false,
+  },
+  {
     pattern: /InvalidAiAnswerError/,
-    text: "Modelis du kartus atsakė netinkamu formatu. Bandykite dar kartą arba pasirinkite kitą modelį.",
+    text: "Modelis atsakė netinkamu formatu. Bandykite dar kartą arba pasirinkite kitą modelį.",
     isFixedInSettings: true,
   },
   {

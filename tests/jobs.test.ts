@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { extractJson } from "@/features/ai/extract-json";
-import { INTERRUPTED_NOTE, isJobActive, latestJob, toJobView } from "@/features/jobs/job-view";
+import { INTERRUPTED_NOTE } from "@/features/jobs/job-note";
+import { isJobActive, latestJob, toJobView } from "@/features/jobs/job-view";
 import { JOB_SLOW_AFTER_MS, JOB_STUCK_AFTER_MS } from "@/shared/limits";
 import { asId, buildJob } from "./builders";
 

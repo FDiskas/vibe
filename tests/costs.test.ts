@@ -1,7 +1,18 @@
-import { test, expect } from "bun:test";
+import { describe, test, expect } from "bun:test";
 import { reportedUsage } from "@/features/ai/providers/usage";
-import { charge, type Price } from "@/features/costs/prices";
-import { accuracy, callsOf, totalOf, recentEstimate, sum, euro } from "@/features/costs/ledger";
+import { describePrice, estimateAccuracy, estimateCost } from "@/features/costs/estimate";
+import {
+  callsOf,
+  costOfJobs,
+  euro,
+  formatCost,
+  formatCostPerDecision,
+  sumCosts,
+  totalOf,
+} from "@/features/costs/ledger";
+import { charge, isPriceMissing, REJECTED, type Price } from "@/features/costs/prices";
+import { routeJob } from "@/features/routing/policy";
+import { readSettings } from "@/features/settings/setting-store";
 import { summarizeCards } from "@/features/board/card-summary";
 import { buildJob } from "./builders";
 
@@ -50,7 +61,7 @@ test("historical ledger uses dated rates and is the only source for totals", () 
   ];
   table.push({ model: "m", since: "2027-01-01", rates: [20, 10, 60] });
   expect(charge("openai", "m", "2027-01-01", usage, undefined, table).cost).toBeCloseTo(0.02115, 9);
-  expect(sum(jobs.flatMap(callsOf))).toBe(charged.cost!);
+  expect(sumCosts(jobs.flatMap(callsOf))).toEqual({ known: charged.cost!, unknown: 0 });
   const summary = summarizeCards({
     jobs,
     questions: [],
@@ -60,8 +71,125 @@ test("historical ledger uses dated rates and is the only source for totals", () 
   });
   expect(summary("idea-1").cost).toBe(euro(charged.cost));
   expect(totalOf(jobs)).toBe(euro(charged.cost));
-  expect(recentEstimate(jobs, "consistency", "cheap")).toBe(charged.cost);
-  expect(recentEstimate(jobs, "analysis", "cheap")).toBeNull();
-  expect(accuracy(jobs).mean).toBeCloseTo(0.000115, 9);
-  expect(totalOf([buildJob({ status: "done", callsJson: null })])).toContain("nežinoma");
+  expect(estimateAccuracy(jobs)).toEqual({ count: 1, mean: expect.closeTo(0.000115, 9) });
+});
+
+const NOW = Date.parse("2026-12-29T10:00:00.000Z");
+const call = (changes: object) => ({
+  at: "2026-12-29T09:00:00.000Z",
+  tier: "cheap",
+  provider: "openai",
+  model: "gpt-5.4-mini",
+  cost: 0.0004,
+  version: "test",
+  ms: 10,
+  ...changes,
+});
+const doneJob = (calls: object[], route: object = { tier: "cheap" }) =>
+  buildJob({
+    status: "done",
+    routeJson: JSON.stringify(route),
+    callsJson: JSON.stringify(calls),
+  });
+
+describe("known and unknown costs", () => {
+  test.each([
+    [0, "0,000769 €"],
+    [1, "0,000769 € + 1 nežinoma kaina"],
+    [3, "0,000769 € + 3 nežinomos kainos"],
+    [10, "0,000769 € + 10 nežinomų kainų"],
+    [21, "0,000769 € + 21 nežinoma kaina"],
+  ])("a total with %d unknown prices names them", (unknown, text) => {
+    expect(formatCost({ known: 0.000769, unknown })).toBe(text);
+  });
+  test("a total without any known price is never a bare question mark", () => {
+    expect(totalOf([doneJob([call({ cost: null })])])).toBe("0 € + 1 nežinoma kaina");
+  });
+  test("a finished job without saved calls counts as one unknown price", () => {
+    expect(costOfJobs([buildJob({ status: "done", callsJson: null })])).toEqual({
+      known: 0,
+      unknown: 1,
+    });
+  });
+  test("the card shows the same total as the detail and Stats", () => {
+    const jobs = [doneJob([call({}), call({ cost: null })]), buildJob({ status: "done" })];
+    const rows = { questions: [], items: [], attachments: [], conflicts: [] };
+    expect(summarizeCards({ ...rows, jobs })("idea-1").cost).toBe(formatCost(costOfJobs(jobs)));
+  });
+  test("cost per decision uses the known sum and says that it is partial", () => {
+    expect(formatCostPerDecision({ known: 0.000765, unknown: 3 }, 15)).toBe(
+      "0,000051 € + nežinoma (15 sprendimų)",
+    );
+    expect(formatCostPerDecision({ known: 0.02, unknown: 0 }, 1)).toBe("0,02 € (1 sprendimas)");
+    expect(formatCostPerDecision({ known: 0.02, unknown: 0 }, 0)).toBe("dar nėra sprendimų");
+  });
+});
+
+describe("estimates", () => {
+  const settings = {
+    ...readSettings([]),
+    providerId: "openai" as const,
+    modelId: "gpt-6.3-astra",
+  };
+  const estimate = (override: "local" | "cheap" | "main", jobs = [doneJob([])]) => {
+    const kind = "consistency" as const;
+    const route = routeJob(kind, settings, null, "Qwen", override);
+    return estimateCost({ kind, route, jobs, rates: {}, now: NOW });
+  };
+  test("a local job costs 0 €", () => {
+    expect(describePrice(estimate("local"))).toBe("0 €");
+  });
+  test("the first estimate uses the price table", () => {
+    expect(estimate("cheap")).toBeCloseTo(((1500 * 0.75 + 600 * 4.5) / 1e6) * 0.9, 9);
+  });
+  test("later estimates use calls of the same model only", () => {
+    const jobs = [
+      doneJob([call({ model: "gpt-5.4-mini-2026-03-17", cost: 0.002 })]),
+      doneJob([call({ model: "gpt-4.1", cost: 9 })]),
+    ];
+    expect(estimate("cheap", jobs)).toBeCloseTo(0.002, 9);
+  });
+  test("a refused request does not make a paid model look free", () => {
+    const refused = doneJob([call({ cost: 0, version: REJECTED })]);
+    expect(estimate("cheap", [refused])).toBeGreaterThan(0);
+  });
+  test("accuracy has no number before the first estimated job, and one after it", () => {
+    expect(estimateAccuracy([doneJob([call({})])])).toEqual({ count: 0, mean: null });
+    const local = doneJob([call({ tier: "local", cost: 0 })], { tier: "local", estimate: 0 });
+    expect(estimateAccuracy([local])).toEqual({ count: 1, mean: 0 });
+  });
+});
+
+describe("free models", () => {
+  const FREE = "nvidia/nemotron-3.5-super-vl:free";
+  test("cost 0 € with and without reported usage", () => {
+    expect(charge("openrouter", FREE, "2026-12-29").cost).toBe(0);
+    expect(charge("custom", FREE, "2026-12-29", { input: 9, cached: 0, output: 9 }).cost).toBe(0);
+  });
+  test("are estimated as 0 €", () => {
+    const settings = {
+      ...readSettings([]),
+      providerId: "openrouter" as const,
+      modelId: FREE,
+    };
+    const route = routeJob("consistency", settings, null, null, "main");
+    const price = estimateCost({ kind: "consistency", route, jobs: [], rates: {}, now: NOW });
+    expect(describePrice(price)).toBe("0 €");
+  });
+  test("older rows without a price total as 0 €", () => {
+    expect(totalOf([doneJob([call({ model: FREE, cost: null })])])).toBe("0 €");
+    const answeredByOtherName = doneJob([call({ model: "nvidia/nemotron", cost: null })], {
+      tier: "cheap",
+      models: { local: "", cheap: FREE, main: FREE },
+    });
+    expect(totalOf([answeredByOtherName])).toBe("0 €");
+  });
+  test("are never offered for the price table, unlike a model that is missing from it", () => {
+    const options = { date: "2026-12-29", rates: {} };
+    expect(isPriceMissing("openrouter", FREE, options)).toBeFalse();
+    expect(isPriceMissing("openrouter", "maker/new-model", options)).toBeTrue();
+    expect(isPriceMissing("openai", "gpt-4.1", options)).toBeFalse();
+    const rates = { "openrouter/maker/new-model": [1, 1, 1] as [number, number, number] };
+    expect(isPriceMissing("openrouter", "maker/new-model", { ...options, rates })).toBeFalse();
+  });
 });

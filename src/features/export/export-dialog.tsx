@@ -1,6 +1,7 @@
 import { zipSync } from "fflate";
 import { DownloadIcon, FileOutputIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { ActionButton } from "@/components/action-button";
 import { CopyButton } from "@/components/copy-button";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -30,6 +31,7 @@ import { Generate } from "@/features/routing/generate";
 import { isIdeaImage, loadAttachmentBlob } from "@/features/attachments/attachment-store";
 import { consistencyStateOf } from "@/features/consistency/consistency-freshness";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { JOB_BUSY } from "@/features/jobs/job-view";
 import { isPreciseConfirmed } from "@/features/proposals/proposal-store";
 import { useAiSetup } from "@/features/settings/setting-store";
 import { downloadBlob } from "@/lib/download";
@@ -146,7 +148,7 @@ const ExportContent = (props: ExportDialogProps) => {
                 kind="consistency"
                 ideaId={idea.id}
                 label="Tikrinti prieštaravimus"
-                disabled={check.isActive}
+                disabledReason={check.isActive ? JOB_BUSY : null}
               />
             )}
           </AlertDescription>
@@ -173,18 +175,18 @@ const ExportContent = (props: ExportDialogProps) => {
             kind="export-regeneration"
             ideaId={idea.id}
             label="Sugeneruoti iš naujo"
-            disabled={regeneration.isActive}
+            disabledReason={regeneration.isActive ? JOB_BUSY : null}
           />
         ) : (
-          <Button
+          <ActionButton
             variant="ghost"
             className="sm:mr-auto"
-            disabled={regeneration.isActive}
+            disabledReason={regeneration.isActive ? JOB_BUSY : null}
             onClick={regenerate}
           >
             <RefreshCwIcon />
             Sugeneruoti iš naujo
-          </Button>
+          </ActionButton>
         )}
         <Button variant="outline" onClick={download}>
           <DownloadIcon />

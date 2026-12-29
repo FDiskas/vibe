@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Outcome } from "@/features/debug-log/entry";
-import { reasons, type Tier } from "@/features/routing/policy";
+import { reasons } from "@/features/routing/policy";
+import type { FollowUp } from "@/features/routing/route";
 import { ANSWER_LANGUAGES, type AiSetup } from "@/features/settings/setting-store";
 import type { AiImage, CompletionRequest } from "./ai-request";
 import { OutputLimitError } from "./output-limit";
@@ -16,6 +17,8 @@ export interface AiTask<Schema extends z.ZodObject> {
   readonly images?: ReadonlyArray<AiImage>;
   readonly webSearch?: boolean;
 }
+
+const MIN_CONFIDENCE = 0.6;
 
 const LANGUAGE_RULES = {
   lt: "Write every text value in clear, natural Lithuanian.",
@@ -80,83 +83,119 @@ export class InvalidAiAnswerError extends Error {
   override readonly name = "InvalidAiAnswerError";
 }
 
-interface Attempt {
+/** The local model cannot hold the request together with its answer. */
+export class LocalContextError extends Error {
+  override readonly name = "LocalContextError";
+  override readonly message = "Užklausa netelpa į vietinio modelio kontekstą.";
+}
+
+/** Any other problem of the local model, with the message that it gave. */
+export class LocalModelError extends Error {
+  override readonly name = "LocalModelError";
+}
+
+interface Attempt extends FollowUp {
   finish?: (result: Outcome) => Promise<void>;
-  tier: Tier;
-  reason: string;
-  correction: string;
-  withoutReasoning: boolean;
 }
 interface Result {
   text: string;
   save?: () => Promise<void>;
 }
+interface Failure {
+  readonly error: unknown;
+  readonly validation: Outcome["validation"];
+  /** What a next attempt can correct, or null when a new attempt has nothing to add. */
+  readonly next: FollowUp | null;
+  /** True when the same model can do better at once. */
+  readonly canRepeat: boolean;
+}
+
+export const FIRST_ATTEMPT = { reason: "", correction: "", withoutReasoning: false };
+
+const describeCallFailure = (error: unknown, { tier }: FollowUp): Failure => {
+  const failure = { error, validation: "not-checked" } as const;
+  if (error instanceof OutputLimitError) {
+    const correction = "\nReturn concise, complete JSON only.";
+    const next = { tier, reason: error.reason, correction, withoutReasoning: true };
+    return { ...failure, next, canRepeat: error.canRepeat };
+  }
+  const next =
+    error instanceof LocalContextError ? { ...FIRST_ATTEMPT, tier, reason: reasons.context } : null;
+  return { ...failure, next, canRepeat: false };
+};
+
+const isUnsure = (text: string): boolean => {
+  const raw = extractJson(text) as { confidence?: unknown; lowConfidence?: boolean } | null;
+  return (
+    raw?.lowConfidence === true ||
+    raw?.confidence === "low" ||
+    (typeof raw?.confidence === "number" && raw.confidence < MIN_CONFIDENCE)
+  );
+};
+
+const checkAnswer = <S extends z.ZodObject>(
+  task: AiTask<S>,
+  text: string,
+  { tier, withoutReasoning }: FollowUp,
+): { readonly value: z.infer<S> } | Failure => {
+  const validation = validate(task.schema, text);
+  const problem = "problem" in validation ? validation.problem : task.check?.(validation.value);
+  const isLow = isUnsure(text);
+  if ("value" in validation && !problem && !isLow) return validation;
+  const reason = isLow ? reasons.confidence : reasons.schema;
+  const correction = `\nCheck your answer carefully. ${problem || "Resolve uncertainties using the provided facts."}`;
+  return {
+    error: new InvalidAiAnswerError(problem || reason),
+    validation: problem ? "invalid" : "valid",
+    next: { tier, reason, correction, withoutReasoning },
+    canRepeat: true,
+  };
+};
+
+interface Runner {
+  readonly complete: (attempt: Attempt) => Promise<Result>;
+  /** True for a free model of a provider: one repeat with the same model keeps the 0 € promise. */
+  readonly repeatsForFree: boolean;
+  readonly onFollowUp?: (next: FollowUp) => void;
+}
+
+/**
+ * Asks once, with the tier that the user saw on the button. It never changes the tier and never
+ * pays for a second attempt. What went wrong goes to `onFollowUp`, and the user decides.
+ */
 export async function runAiTask<S extends z.ZodObject>(
   task: AiTask<S>,
-  initial: Tier,
-  complete: (attempt: Attempt) => Promise<Result>,
-  initialReason = "",
+  first: FollowUp,
+  { complete, repeatsForFree, onFollowUp }: Runner,
 ): Promise<z.infer<S>> {
-  let tier = initial,
-    reason = initialReason,
-    correction = "";
-  let paid = 0,
-    withoutReasoning = false;
-  for (;;) {
-    if (tier !== "local") paid++;
-    const attempt: Attempt = { tier, reason, correction, withoutReasoning };
-    let answer: Result;
+  let current = first;
+  for (let mayRepeat = repeatsForFree; ; mayRepeat = false) {
+    const attempt: Attempt = { ...current };
+    let result: { readonly value: z.infer<S> } | Failure;
+    let answer: Result | null = null;
     try {
       answer = await complete(attempt);
+      result = checkAnswer(task, answer.text, current);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const retry =
-        error instanceof OutputLimitError
-          ? paid < 2 && error.canRetry && error.reason
-          : tier === "local" && message === "LOCAL_CONTEXT" && reasons.context;
-      await attempt.finish?.({
-        status: retry ? "escalated" : "failed",
-        validation: "not-checked",
-        error: message,
-        ...(retry && { escalationReason: retry }),
-      });
-      if (!retry) throw error;
-      reason = retry;
-      if (error instanceof OutputLimitError) {
-        tier = "main";
-        withoutReasoning = true;
-        correction = "\nReturn concise, complete JSON only.";
-        continue;
-      }
-      tier = "cheap";
-      continue;
+      result = describeCallFailure(error, current);
     }
-    const validation = validate(task.schema, answer.text);
-    const raw = extractJson(answer.text) as {
-      confidence?: unknown;
-      lowConfidence?: boolean;
-    } | null;
-    const low =
-      raw?.lowConfidence === true ||
-      raw?.confidence === "low" ||
-      (typeof raw?.confidence === "number" && raw.confidence < 0.6);
-    const problem = "problem" in validation ? validation.problem : task.check?.(validation.value);
-    if ("value" in validation && !problem && !low) {
+    if ("value" in result) {
       await attempt.finish?.({ status: "success", validation: "valid" });
-      await answer.save?.();
-      return validation.value;
+      await answer?.save?.();
+      return result.value;
     }
-    reason = low ? reasons.confidence : reasons.schema;
+    const { error, validation, next, canRepeat } = result;
+    const repeats = mayRepeat && canRepeat && next !== null;
     await attempt.finish?.({
-      status: paid >= 2 ? "failed" : "escalated",
-      validation: problem ? "invalid" : "valid",
-      error: problem || reason,
-      ...(paid < 2 && { escalationReason: reason }),
+      status: repeats ? "repeated" : "failed",
+      validation,
+      error: error instanceof Error ? error.message : String(error),
+      ...(next && { nextReason: next.reason }),
     });
-    if (paid >= 2) throw new InvalidAiAnswerError(problem || reason);
-    correction =
-      "\nCheck your answer carefully. " +
-      (problem || "Resolve uncertainties using the provided facts.");
-    tier = tier === "local" ? "cheap" : "main";
+    if (!repeats) {
+      if (next) onFollowUp?.(next);
+      throw error;
+    }
+    current = next;
   }
 }

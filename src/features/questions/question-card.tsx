@@ -14,11 +14,13 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useEvolu } from "@/db/evolu";
 import type { Attachment, Comment, JobLog, Question } from "@/db/rows";
+import { announce } from "@/features/automation/events";
 import { Generate } from "@/features/routing/generate";
 import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { CommentComposer } from "@/features/comments/comment-composer";
 import { CommentThread } from "@/features/comments/comment-thread";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { JOB_BUSY } from "@/features/jobs/job-view";
 import { ManualDecision, SuggestedDecision, useCancelQuestion } from "./decision-panel";
 import { reopenQuestion, setNeedsReview } from "./question-store";
 
@@ -45,6 +47,8 @@ const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionC
 
   const attachFiles = useAttachFiles();
   const reply = useJob(jobs, "question-reply", question.id);
+  const suggestion = useJob(jobs, "suggestion", question.id);
+  const busyReason = reply.isActive ? JOB_BUSY : null;
   const { id: questionId, ideaId } = question;
 
   const send = (bodyMarkdown: string, files: ReadonlyArray<File>): void => {
@@ -54,6 +58,8 @@ const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionC
       bodyMarkdown,
     });
     void attachFiles(files, { ideaId, ownerKind: "comment", attachedToId: id });
+    if (question.status === "open")
+      announce({ event: "question-message", ideaId, targetId: questionId });
   };
 
   return (
@@ -69,7 +75,7 @@ const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionC
             ideaId={ideaId}
             targetId={questionId}
             label="Siūlyti sprendimą"
-            disabled={reply.isActive}
+            disabledReason={busyReason ?? (suggestion.isActive ? JOB_BUSY : null)}
           />
           {comments.at(-1)?.author === "user" && (
             <Generate
@@ -77,7 +83,7 @@ const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionC
               ideaId={ideaId}
               targetId={questionId}
               label="Generuoti atsakymą"
-              disabled={reply.isActive}
+              disabledReason={busyReason}
             />
           )}
           <CommentComposer

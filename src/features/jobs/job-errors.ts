@@ -1,7 +1,7 @@
 import type { JobLog } from "@/db/rows";
 import { describeError } from "@/lib/api";
 import { sanitizeSecrets } from "@/shared/sanitize";
-import { INTERRUPTED_NOTE } from "./job-view";
+import { INTERRUPTED_NOTE } from "./job-note";
 
 export class JobStuckError extends Error {
   override readonly name = "JobStuckError";
@@ -11,6 +11,12 @@ export class JobStuckError extends Error {
 export class JobCancelledError extends Error {
   override readonly name = "JobCancelledError";
   override readonly message = "The user stopped the job.";
+}
+
+/** An automatic job gives way when the user leaves the tab. It starts again after the return. */
+export class JobPausedError extends Error {
+  override readonly name = "JobPausedError";
+  override readonly message = "The tab is hidden, so the automatic job waits.";
 }
 
 export class JobInterruptedError extends Error {

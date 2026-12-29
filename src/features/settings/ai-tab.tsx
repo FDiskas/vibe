@@ -1,4 +1,5 @@
 import { PolicySettings } from "@/features/routing/policy-settings";
+import { AutomationSettings } from "@/features/automation/automation-settings";
 import { ModelSettings } from "@/features/local/model-settings";
 import { Label } from "@/components/ui/label";
 import {
@@ -197,6 +198,7 @@ export const AiTab = () => {
       </SettingsBlock>
       <ModelSettings />
       <PolicySettings />
+      <AutomationSettings />
     </SettingsGrid>
   );
 };

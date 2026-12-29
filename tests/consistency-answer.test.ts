@@ -8,7 +8,7 @@ import {
 import { buildConsistencyContext } from "@/features/consistency/consistency-context";
 import { planConflicts, reviewReason } from "@/features/consistency/conflict-plan";
 import { explicitConflicts } from "@/features/consistency/rules";
-import { runAiTask } from "@/features/ai/run-ai-task";
+import { FIRST_ATTEMPT, runAiTask } from "@/features/ai/run-ai-task";
 import { buildIdea, buildConflict, buildQuestion, buildTerm } from "./builders";
 
 const statementA = "Rezervuoti galima be paskyros.";
@@ -34,19 +34,26 @@ describe("consistency citations", () => {
 
   test("brackets, same-source contradictions and one unknown label do not lose other findings or spend a retry", async () => {
     let requests = 0;
-    const result = await runAiTask(task, "main", async () => {
-      requests++;
-      return {
-        text: JSON.stringify({
-          conflicts: [
-            finding,
-            { ...finding, statementB: internal, labelB: "D" },
-            { ...finding, statementB: "A source that does not exist", labelB: "Q42" },
-          ],
-          affectedLabels: ["[Q1]"],
-        }),
-      };
-    });
+    const result = await runAiTask(
+      task,
+      { ...FIRST_ATTEMPT, tier: "main" },
+      {
+        repeatsForFree: false,
+        complete: async () => {
+          requests++;
+          return {
+            text: JSON.stringify({
+              conflicts: [
+                finding,
+                { ...finding, statementB: internal, labelB: "D" },
+                { ...finding, statementB: "A source that does not exist", labelB: "Q42" },
+              ],
+              affectedLabels: ["[Q1]"],
+            }),
+          };
+        },
+      },
+    );
     expect(requests).toBe(1);
     const found = resolveFindings(context, result.conflicts);
     expect(found[0]).toMatchObject({ sourceA: "description", sourceB: "question:question-1" });

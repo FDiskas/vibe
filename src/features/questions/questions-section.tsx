@@ -4,9 +4,14 @@ import { useIdeaQuestionComments } from "@/db/queries";
 import type { Attachment, Idea, JobLog, Question } from "@/db/rows";
 import { Generate } from "@/features/routing/generate";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { JOB_BUSY } from "@/features/jobs/job-view";
 import { ManualQuestionDialog } from "./manual-question-dialog";
 import { QuestionCard } from "./question-card";
 import { sortQuestions } from "./question-flow";
+
+/** One action at a time: the first set of questions, and later one more question. */
+const FIRST_QUESTIONS = { kind: "question-batch", label: "Generuoti klausimus" } as const;
+const MORE_QUESTIONS = { kind: "question-generation", label: "Atnaujinti klausimus" } as const;
 
 interface QuestionsSectionProps {
   readonly idea: Idea;
@@ -20,6 +25,7 @@ export const QuestionsSection = ({ idea, questions, jobs, attachments }: Questio
   const commentsByQuestion = Map.groupBy(comments, ({ questionId }) => questionId);
   const batch = useJob(jobs, "question-batch");
   const generation = useJob(jobs, "question-generation");
+  const action = questions.length === 0 ? FIRST_QUESTIONS : MORE_QUESTIONS;
   return (
     <div className="grid min-w-0 gap-3">
       <JobStatus jobs={jobs} kind="question-batch" />
@@ -38,16 +44,10 @@ export const QuestionsSection = ({ idea, questions, jobs, attachments }: Questio
       ))}
       <div className="flex flex-wrap gap-2">
         <Generate
-          kind="question-generation"
+          key={action.kind}
+          {...action}
           ideaId={idea.id}
-          label="Paklausti dar"
-          disabled={generation.isActive || batch.isActive}
-        />
-        <Generate
-          kind="question-batch"
-          ideaId={idea.id}
-          label="Generuoti iki 10 klausimų"
-          disabled={generation.isActive || batch.isActive}
+          disabledReason={generation.isActive || batch.isActive ? JOB_BUSY : null}
         />
         <ManualQuestionDialog ideaId={idea.id} />
       </div>

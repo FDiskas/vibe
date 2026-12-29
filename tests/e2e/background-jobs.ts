@@ -1,7 +1,7 @@
 /** Proves that AI jobs live outside the page, can be stopped, and show their numbers in the log. */
 import type { BrowserContext, Page } from "playwright";
 import { check, createCamera, newDevice } from "./harness";
-import { button, createIdeaNamed, section } from "./page-actions";
+import { button, configureProvider, createIdeaNamed, section } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const SECRET_KEY = "sk-e2e-BACKGROUND-1234567890";
@@ -13,14 +13,7 @@ const STOPPED_WORKER_TIMEOUT = 30_000;
 const capture = await createCamera();
 
 const configureAi = async (page: Page, { url, ai }: Stack): Promise<void> => {
-  await page.goto(`${url}/settings/ai`);
-  await page.locator("#provider").click();
-  await page.getByRole("option", { name: /suderinamas/i }).click();
-  await page.getByLabel("Adresas").fill(ai.url);
-  await page.getByLabel("API raktas").fill(SECRET_KEY);
-  await page.getByRole("button", { name: "Įrašyti" }).last().click();
-  await page.getByRole("button", { name: "Modelis" }).click();
-  await page.getByRole("button", { name: "fake-model" }).click();
+  await configureProvider(page, { url, aiUrl: ai.url, model: "fake-model", key: SECRET_KEY });
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
 };
 

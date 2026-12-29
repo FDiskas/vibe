@@ -1,10 +1,12 @@
 import { Reasons } from "@/features/costs/cost-view";
 import {
   CircleAlertIcon,
+  CircleCheckIcon,
   ClockIcon,
   Loader2Icon,
   CircleStopIcon,
   SettingsIcon,
+  XIcon,
 } from "lucide-react";
 import { navigate, settingsPath } from "@/app/router";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -13,13 +15,17 @@ import { useEvolu } from "@/db/evolu";
 import type { JobLog } from "@/db/rows";
 import { AiErrorReport } from "@/features/ai/ai-error-report";
 import { adviseOnAiError } from "@/features/ai/explain-ai-error";
-import { Generate } from "@/features/routing/generate";
+import { FollowUpActions } from "@/features/routing/follow-up-actions";
+import { isAutomatic, parseRoute } from "@/features/routing/route";
 import { formatElapsed } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import type { JobKind } from "@/shared/statuses";
+import { DISMISSED_NOTE, waitLabelOf } from "./job-note";
+import { describeResult } from "./job-result";
 import { cancelJobs } from "./job-runner";
 import {
   isJobActive,
+  isJobSettled,
   isJobUnfinished,
   jobErrorOf,
   JOB_KIND_LABELS,
@@ -43,7 +49,7 @@ export const useJob = (
 } => {
   const job = latestJob(jobs, kind, targetId);
   const now = useNow(job !== null && isJobUnfinished(job));
-  const view = job && toJobView(job, now);
+  const view = job && !isJobSettled(job) ? toJobView(job, now) : null;
   return {
     job,
     view,
@@ -64,12 +70,18 @@ export const StopJobButton = ({ job }: { readonly job: JobLog }) => {
   );
 };
 
-const ActiveJob = ({ job, view, now }: { job: JobLog; view: JobView; now: number }) => {
+const describeWait = (job: JobLog): string => {
+  const isOffline = !navigator.onLine && parseRoute(job)?.tier !== "local";
+  return waitLabelOf(job.note) ?? (isOffline ? "laukia interneto" : "eilėje");
+};
+
+export const ActiveJob = ({ job, view, now }: { job: JobLog; view: JobView; now: number }) => {
   if (view.state !== "waiting" && view.state !== "running") return null;
   const isWaiting = view.state === "waiting";
   const parts = [
     JOB_KIND_LABELS[job.jobKind].active,
-    ...(isWaiting ? [navigator.onLine ? "eilėje" : "laukia interneto"] : []),
+    ...(isAutomatic(job) ? ["automatiškai"] : []),
+    ...(isWaiting ? [describeWait(job)] : []),
     `praėjo ${formatElapsed(now - view.startedAt)}`,
     ...(view.state === "running" && view.isSlow ? ["užtrunka ilgiau nei įprasta"] : []),
   ];
@@ -108,6 +120,36 @@ const describeProblem = (job: JobLog, view: JobView): { title: string; text: str
   }
 };
 
+const FinishedJob = ({ job }: { readonly job: JobLog }) => {
+  const result = describeResult(job);
+  return (
+    <>
+      <Reasons job={job} />
+      {result && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <CircleCheckIcon className="size-4 shrink-0 text-primary" />
+          {result}
+        </p>
+      )}
+    </>
+  );
+};
+
+/** The user did not start an automatic job, so its problem can be closed without a retry. */
+const DismissButton = ({ job }: { readonly job: JobLog }) => {
+  const db = useEvolu();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      onClick={() => db.update("jobLog", { id: job.id, note: DISMISSED_NOTE })}
+    >
+      <XIcon />
+      Uždaryti
+    </Button>
+  );
+};
+
 interface JobStatusProps {
   readonly jobs: ReadonlyArray<JobLog>;
   readonly kind: JobKind;
@@ -118,7 +160,7 @@ interface JobStatusProps {
 export const JobStatus = ({ jobs, kind, targetId = null }: JobStatusProps) => {
   const { job, view, isActive, now } = useJob(jobs, kind, targetId);
   if (!job || !view) return null;
-  if (view.state === "done") return <Reasons job={job} />;
+  if (view.state === "done") return <FinishedJob job={job} />;
   if (isActive) return <ActiveJob job={job} view={view} now={now} />;
   const { title, text } = describeProblem(job, view);
   const { ideaId } = job;
@@ -130,16 +172,15 @@ export const JobStatus = ({ jobs, kind, targetId = null }: JobStatusProps) => {
       <AlertDescription>
         {text && <p>{text}</p>}
         {error && <AiErrorReport error={error} />}
-        <div className="mt-1 flex flex-wrap gap-2">
-          {ideaId && (
-            <Generate kind={kind} ideaId={ideaId} targetId={targetId} label="Bandyti dar kartą" />
-          )}
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          {ideaId && <FollowUpActions job={job} kind={kind} ideaId={ideaId} />}
           {error && adviseOnAiError(error).isFixedInSettings && (
             <Button type="button" variant="ghost" onClick={() => navigate(settingsPath("ai"))}>
               <SettingsIcon />
               Atverti DI nustatymus
             </Button>
           )}
+          {isAutomatic(job) && <DismissButton job={job} />}
         </div>
       </AlertDescription>
     </Alert>

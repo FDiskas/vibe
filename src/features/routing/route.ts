@@ -1,0 +1,48 @@
+import type { JobLog } from "@/db/rows";
+import type { ProviderId } from "@/shared/providers";
+
+export const TIERS = ["local", "cheap", "main"] as const;
+export type Tier = (typeof TIERS)[number];
+export const tiers = { local: "Lokalus", cheap: "Pigus", main: "Pagrindinis" };
+
+/** What a next request must correct. It needs its own click, because it can cost money. */
+export interface FollowUp {
+  /** The tier that gave the answer to correct. */
+  tier: Tier;
+  reason: string;
+  correction: string;
+  withoutReasoning: boolean;
+}
+
+/** The tier, the model and the price that the user saw. A job never leaves them by itself. */
+export interface Route {
+  tier: Tier;
+  models: Record<Tier, string>;
+  provider: ProviderId | null;
+  language: "lt" | "en";
+  reasons: string[];
+  estimate: number | null;
+  /** Set when an event started the job, and not a click. */
+  automatic?: boolean;
+  /** The failed attempt that this job corrects. */
+  repair?: FollowUp;
+  /** What the next job can correct after this one failed. */
+  followUp?: FollowUp;
+}
+
+export const parseRoute = ({ routeJson }: Partial<Pick<JobLog, "routeJson">>): Route | null => {
+  if (!routeJson) return null;
+  try {
+    const route: unknown = JSON.parse(routeJson);
+    return typeof route === "object" ? (route as Route | null) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const isAutomatic = (job: Partial<Pick<JobLog, "routeJson">>): boolean =>
+  parseRoute(job)?.automatic === true;
+
+/** A row without a saved route is older than local models, so it used an API. */
+export const isPaidJob = (job: Partial<Pick<JobLog, "routeJson">>): boolean =>
+  parseRoute(job)?.tier !== "local";

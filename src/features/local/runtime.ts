@@ -8,11 +8,15 @@ import {
   type WorkerOutput,
 } from "./models";
 let detected: Promise<Device> | undefined;
+export const detectDevice = (): Promise<Device> => (detected ??= inspectDevice());
+
+const UNCHECKED: Device = { model: null, reason: "Tikrinama WebGPU…" };
+export const isDeviceChecked = (device: Device): boolean => device !== UNCHECKED;
+
 export function useDevice() {
-  const [device, set] = useState<Device>({ model: null, reason: "Tikrinama WebGPU…" });
+  const [device, set] = useState(UNCHECKED);
   useEffect(() => {
-    detected ??= inspectDevice();
-    void detected.then(set);
+    void detectDevice().then(set);
   }, []);
   return device;
 }
@@ -20,6 +24,21 @@ const marker = "/local-model-ready";
 export async function installed(id: string) {
   const response = await caches.match(marker, { cacheName: modelCache(id) });
   return response ? Number(await response.text()) : 0;
+}
+/** Null until the browser answers. */
+export function useInstalled(id: string): boolean | null {
+  const [state, setState] = useState<{ id: string; isInstalled: boolean } | null>(null);
+  useEffect(() => {
+    let isCurrent = true;
+    if (typeof caches === "undefined" || !id) return undefined;
+    void installed(id).then((size) => {
+      if (isCurrent) setState({ id, isInstalled: size > 0 });
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [id]);
+  return state?.id === id ? state.isInstalled : null;
 }
 export async function removeModel(id: string) {
   await caches.delete(modelCache(id));

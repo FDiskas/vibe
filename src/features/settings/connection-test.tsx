@@ -4,8 +4,9 @@ import { useEvolu } from "@/db/evolu";
 import { loadAllRows } from "@/db/queries";
 import { useMutation } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleXIcon, Loader2Icon, PlugZapIcon } from "lucide-react";
+import { ActionButton } from "@/components/action-button";
+import { isPaidJob } from "@/features/routing/route";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { AiErrorReport } from "@/features/ai/ai-error-report";
 import type { CompletionRequest } from "@/features/ai/ai-request";
 import { executeCall } from "@/features/ai/execute-call";
@@ -74,7 +75,7 @@ export const ConnectionTest = ({ setup }: { readonly setup: AiSetup }) => {
     onError: async (error) => {
       const { name, message } = describeError(error);
       if (isSpendLimit(name, message)) {
-        cancelJobs(db, await loadAllRows(db, "jobLog"));
+        cancelJobs(db, (await loadAllRows(db, "jobLog")).filter(isPaidJob));
         announceLimit(sanitizeSecrets(message, [setup.credential.secret]));
       }
     },
@@ -82,14 +83,14 @@ export const ConnectionTest = ({ setup }: { readonly setup: AiSetup }) => {
   const failure = test.isError ? describeError(test.error) : null;
   return (
     <div className="grid min-w-0 gap-3">
-      <Button
+      <ActionButton
         className="justify-self-start"
-        disabled={test.isPending}
+        disabledReason={test.isPending ? "Laukiama modelio atsakymo" : null}
         onClick={() => test.mutate()}
       >
         {test.isPending ? <Loader2Icon className="motion-safe:animate-spin" /> : <PlugZapIcon />}
         Tikrinti ryšį
-      </Button>
+      </ActionButton>
       {test.isSuccess && (
         <Alert role="status">
           <CircleCheckIcon />

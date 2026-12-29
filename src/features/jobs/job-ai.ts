@@ -1,13 +1,16 @@
 import type { JobLogId, IdeaId } from "@/db/schema";
+import { isFreeModel } from "@/features/costs/prices";
 import { capabilitiesFor, executeCall } from "@/features/ai/execute-call";
 import { makeEntry } from "@/features/debug-log/entry";
 import { record } from "@/features/debug-log/store";
-import { runAiTask, toRequest } from "@/features/ai/run-ai-task";
+import { FIRST_ATTEMPT, LocalContextError, runAiTask, toRequest } from "@/features/ai/run-ai-task";
 import type { Call } from "@/features/costs/ledger";
-import { defaults, type Route } from "@/features/routing/policy";
+import { defaults, LOCAL_CONTEXT_TOKENS } from "@/features/routing/policy";
+import type { FollowUp, Route } from "@/features/routing/route";
 import type { AiSetup, Settings } from "@/features/settings/setting-store";
 import { hashText } from "@/lib/hash";
 import type { JobKind } from "@/shared/statuses";
+import { JobPausedError } from "./job-errors";
 import type { JobContext } from "./job-runner";
 
 export interface JobUsage {
@@ -28,8 +31,10 @@ interface Options {
   rates: Settings["rates"];
   signal: AbortSignal;
   onUsage: (usage: JobUsage) => void;
+  onFollowUp?: (next: FollowUp) => void;
 }
 const results = "ai-results-v1";
+const MAX_LOCAL_CHARS = 16000;
 export const createJobAsk = ({
   jobId,
   ideaId,
@@ -42,17 +47,23 @@ export const createJobAsk = ({
   rates,
   signal,
   onUsage,
+  onFollowUp,
 }: Options): JobContext["ask"] => {
+  const { tier } = route;
+  const model = route.models[tier];
+  const local = tier === "local";
+  const provider = setup.credential.provider;
+  const first: FollowUp = {
+    ...(route.repair ?? { ...FIRST_ATTEMPT, reason: route.reasons.join(" · ") }),
+    tier,
+  };
   const usage: JobUsage = { contextChars: 0, outputChars: 0, responseMs: null, calls: [] };
   return (task) =>
-    runAiTask(
-      task,
-      route.tier,
-      async (attempt) => {
-        const { tier, reason, correction, withoutReasoning } = attempt;
-        const model = route.models[tier];
-        const local = tier === "local";
-        const provider = setup.credential.provider;
+    runAiTask(task, first, {
+      repeatsForFree: !local && isFreeModel(model),
+      ...(onFollowUp && { onFollowUp }),
+      complete: async (attempt) => {
+        const { reason, correction, withoutReasoning } = attempt;
         if (!local && (!route.provider || !model || route.provider !== provider))
           throw new Error("Šiai pakopai reikia DI tiekėjo. Patikrinkite nustatymus.");
         const capabilities = capabilitiesFor(setup, tier, model);
@@ -68,9 +79,10 @@ export const createJobAsk = ({
         if (
           local &&
           !task.sentences &&
-          (request.user.length + request.system.length > 16000 || maxTokens >= 8192)
+          (request.user.length + request.system.length > MAX_LOCAL_CHARS ||
+            maxTokens >= LOCAL_CONTEXT_TOKENS)
         )
-          throw new Error("LOCAL_CONTEXT");
+          throw new LocalContextError();
         const key =
           "/result/" +
           (await hashText(
@@ -105,14 +117,14 @@ export const createJobAsk = ({
           reason,
           rates,
           signal,
-          nextModel: route.models.main,
           sentences: task.sentences,
         });
+        if (signal.reason instanceof JobPausedError) throw signal.reason;
         attempt.finish = (outcome) =>
           record(
             owner,
             makeEntry(
-              { ideaId, ideaTitle, jobKind: kind },
+              { ideaId, ideaTitle, jobKind: kind, automatic: route.automatic === true },
               request,
               result,
               outcome,
@@ -136,6 +148,5 @@ export const createJobAsk = ({
           },
         };
       },
-      route.reasons.join(" · "),
-    );
+    });
 };

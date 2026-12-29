@@ -6,9 +6,10 @@ import type { CompletionRequest } from "@/features/ai/ai-request";
 import { capabilitiesFor, executeCall } from "@/features/ai/execute-call";
 import { extractJson } from "@/features/ai/extract-json";
 import { restoreImages } from "@/features/attachments/ai-images";
-import { embedding, inspectDevice } from "@/features/local/models";
-import { installed } from "@/features/local/runtime";
-import { modelsFor, type Tier } from "@/features/routing/policy";
+import { charge, rateKey } from "@/features/costs/prices";
+import { detectDevice, installed } from "@/features/local/runtime";
+import { localModelFor, modelsFor } from "@/features/routing/policy";
+import type { Route, Tier } from "@/features/routing/route";
 import { readSettings, resolveAiSetup } from "@/features/settings/setting-store";
 import { getDeviceId } from "@/lib/device";
 import { JOB_STUCK_AFTER_MS } from "@/shared/limits";
@@ -44,17 +45,38 @@ function validate(entry: DebugEntry, response: string, error?: Error): Outcome {
   }
 }
 
+const FALLBACK_USAGE = { input: 1500, cached: 0, output: 600 };
+
+/** What a replay with an API tier would use and cost. The user confirms it before the request. */
+export async function planReplay(
+  db: Db,
+  { usage }: DebugEntry,
+  tier: Exclude<Tier, "local">,
+): Promise<Pick<Route, "tier" | "models" | "estimate">> {
+  const settings = readSettings(await loadAllRows(db, "setting"));
+  const { providerId, rates } = settings;
+  const models = modelsFor(settings, null);
+  if (!providerId) return { tier, models, estimate: null };
+  const { input, cached, output } = usage ?? FALLBACK_USAGE;
+  const estimate = charge(
+    providerId,
+    models[tier],
+    nowIso().slice(0, "2026-01-01".length),
+    { input, cached, output },
+    rates[rateKey(providerId, models[tier])],
+  ).cost;
+  return { tier, models, estimate };
+}
+
 export async function replay(db: Db, original: DebugEntry, tier: Tier) {
   const settings = readSettings(await loadAllRows(db, "setting"));
   const credentials = await loadAllRows(db, "credential");
   const api = resolveAiSetup(settings, credentials);
   const local = tier === "local";
   if (!local && !api) throw new Error("Nustatykite DI tiekėją.");
-  const deviceModel = !local
-    ? null
-    : original.jobKind === "embeddings"
-      ? embedding
-      : (await inspectDevice()).model;
+  const device = local ? (await detectDevice()).model : null;
+  const deviceModel =
+    original.jobKind === "connection-test" ? device : localModelFor(original.jobKind, device);
   const model = modelsFor(settings, deviceModel)[tier];
   if (!model) throw new Error("Šiame įrenginyje modelis neprieinamas.");
   if (local && !(await installed(model)))

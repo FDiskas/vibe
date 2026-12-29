@@ -3,6 +3,7 @@ import { QrCodeIcon, RefreshCwIcon } from "lucide-react";
 import { useMemo } from "react";
 import { renderSVG } from "uqr";
 import { usePublicConfig } from "@/app/public-config";
+import { ActionButton } from "@/components/action-button";
 import { CopyIconButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
@@ -45,7 +46,7 @@ const PairingCode = ({ pairing, onRenew }: { pairing: ActivePairing; onRenew: ()
         <span className="tabular-nums">{formatElapsed(remainingMs)}</span>.
       </p>
       <div className="flex w-full min-w-0 items-center gap-1 rounded-md bg-muted pl-3">
-        <code className="min-w-0 flex-1 truncate font-mono text-xs">{pairing.link}</code>
+        <code className="-ml-1 min-w-0 flex-1 truncate pl-1 font-mono text-xs">{pairing.link}</code>
         <CopyIconButton text={pairing.link} label="Kopijuoti nuorodą" />
       </div>
     </div>
@@ -73,10 +74,13 @@ export const PairingPanel = () => {
   if (pairing.data) return <PairingCode pairing={pairing.data} onRenew={() => pairing.mutate()} />;
   return (
     <div className="grid justify-items-start gap-2">
-      <Button disabled={pairing.isPending} onClick={() => pairing.mutate()}>
+      <ActionButton
+        disabledReason={pairing.isPending ? "Kuriamas kodas" : null}
+        onClick={() => pairing.mutate()}
+      >
         <QrCodeIcon />
         Rodyti QR kodą
-      </Button>
+      </ActionButton>
       {pairing.isError && (
         <p role="alert" className="text-sm break-words text-destructive">
           Nepavyko sukurti kodo: {describeError(pairing.error).message}

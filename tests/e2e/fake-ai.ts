@@ -10,6 +10,8 @@ export const QUESTION_TITLES = ["Kas gali rezervuoti laiką?", "Kiek laiko galio
 export const PRECISE_DESCRIPTION =
   "## Rezervacija\n\nRezervuoja tik registruoti nariai. Rezervacija galioja 30 minučių.\n\n| Būsena | Reikšmė |\n| --- | --- |\n| Laisva | Galima rezervuoti |";
 
+export const FREE_MODEL = "maker/no-charge:free";
+
 export interface FakeAi {
   readonly url: string;
   /** User messages by task name, to prove what each request contains. */
@@ -39,6 +41,7 @@ interface ChatBody {
 const TASK_MARKERS: Record<string, string> = {
   idea_discussion: "proposedDescription",
   image_description: "Describe the reference images",
+  question_batch: "Ask up to ten distinct",
   next_question: 'suggestedDecision":{"type":"string","description":"The recommended',
   question_reply: "cancelReason",
   consistency_check: "affectedLabels",
@@ -75,7 +78,13 @@ const answerPreflight = (request: Request): Response => {
 };
 
 const listModels = () =>
-  Response.json({ object: "list", data: [{ id: "fake-model", object: "model" }] });
+  Response.json({
+    object: "list",
+    data: [
+      { id: "fake-model", object: "model" },
+      { id: FREE_MODEL, object: "model" },
+    ],
+  });
 
 export const startFakeAi = (port: number): FakeAi => {
   let failure: string | null = null;
@@ -89,6 +98,13 @@ export const startFakeAi = (port: number): FakeAi => {
         return {
           reply: "Idėja verta dėmesio. Panašių produktų netikrinau.",
           proposedDescription: null,
+        };
+      case "question_batch":
+        return {
+          questions: QUESTION_TITLES.slice(askedQuestions, ++askedQuestions).map((title) => ({
+            title,
+            body: "Tik nariai arba visi?",
+          })),
         };
       case "next_question": {
         const title = QUESTION_TITLES[askedQuestions++];

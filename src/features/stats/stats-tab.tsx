@@ -224,7 +224,7 @@ const AttachmentsBlock = () => {
         <ul className="divide-y">
           {largestFiles(attachments, LARGEST_FILES).map((attachment) => (
             <li key={attachment.id} className="flex items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1 truncate">{attachment.fileName}</span>
+              <span className="-ml-1 min-w-0 flex-1 truncate pl-1">{attachment.fileName}</span>
               <span className="text-muted-foreground tabular-nums">
                 {formatBytes(attachment.byteSize)}
               </span>

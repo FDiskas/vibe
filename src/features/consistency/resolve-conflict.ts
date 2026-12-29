@@ -1,6 +1,7 @@
 import type { Db } from "@/db/evolu";
 import type { Conflict, Question } from "@/db/rows";
 import type { GlossaryTermId } from "@/db/schema";
+import { announce } from "@/features/automation/events";
 import { addQuestion, decideQuestion } from "@/features/questions/question-store";
 import { reviewReason } from "./conflict-plan";
 import { setConflictStatus } from "./conflict-store";
@@ -58,6 +59,7 @@ export const chooseWinner = async (
       decisionSource: "manual",
       resolvedAt: new Date().toISOString(),
     });
+    announce({ event: "decision-saved", ideaId: conflict.ideaId });
   }
 };
 

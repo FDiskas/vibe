@@ -22,7 +22,8 @@ export class OutputLimitError extends Error {
   override readonly name = "OutputLimitError";
   constructor(
     readonly reason: string,
-    readonly canRetry: boolean,
+    /** True when the same model can do better without its reasoning. */
+    readonly canRepeat: boolean,
   ) {
     super(reason + ". Pasirinkite kitą modelį arba sutrumpinkite užklausą.");
   }
@@ -35,7 +36,7 @@ interface Answer {
 }
 
 // Check after recording usage so even an empty or cut-off reply is accounted for.
-export function checkOutputLimit(request: CompletionRequest, answer: Answer, nextModel?: string) {
+export function checkOutputLimit(request: CompletionRequest, answer: Answer) {
   const { text, usage, truncated } = answer;
   const thinkingOnly = !text.trim() && !!usage?.reasoning && usage.reasoning >= usage.output;
   if (!thinkingOnly && !truncated) return;
@@ -43,11 +44,10 @@ export function checkOutputLimit(request: CompletionRequest, answer: Answer, nex
   const canReduce =
     !!nemotronReasoning(request)?.max_tokens &&
     (thinkingOnly || !!usage?.reasoning || !text.trim());
-  const canSwitch = !!nextModel && nextModel !== request.model;
   throw new OutputLimitError(
     thinkingOnly
       ? "Modelis visus išvesties žetonus skyrė mąstymui ir nepateikė atsakymo"
       : "Modelis pasiekė išvesties žetonų ribą ir nebaigė atsakymo",
-    canReduce || canSwitch,
+    canReduce,
   );
 }

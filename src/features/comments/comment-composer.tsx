@@ -45,7 +45,7 @@ export const CommentComposer = ({ draftName, label, lockReason, onSend }: Commen
                 aria-label={`Nepridėti „${file.name}“`}
                 onClick={() => setFiles(files.filter((_, position) => position !== index))}
               >
-                <span className="truncate">{file.name}</span>
+                <span className="-ml-1 truncate pl-1">{file.name}</span>
                 <XIcon />
               </Button>
             </li>

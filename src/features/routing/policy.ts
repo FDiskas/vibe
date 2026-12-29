@@ -1,10 +1,12 @@
 import type { Settings, AiSetup } from "@/features/settings/setting-store";
+import { isFreeModel } from "@/features/costs/prices";
+import { embedding } from "@/features/local/models";
 import type { ProviderId } from "@/shared/providers";
 import { INTERNAL_KINDS, type JobKind } from "@/shared/statuses";
+import type { Route, Tier } from "./route";
 
-export const TIERS = ["local", "cheap", "main"] as const;
-export type Tier = (typeof TIERS)[number];
-export const tiers = { local: "Lokalus", cheap: "Pigus", main: "Pagrindinis" };
+/** The local model holds the request and the answer together in this many tokens. */
+export const LOCAL_CONTEXT_TOKENS = 8192;
 export const internal = (kind: JobKind) => INTERNAL_KINDS.some((k) => k === kind);
 export const defaults: Record<JobKind, [Tier, number, string]> = {
   embeddings: ["local", 512, "Panašumui pakanka trumpų skaitinių vektorių."],
@@ -38,7 +40,6 @@ export const cheapDefault: Record<ProviderId, string> = {
   custom: "",
 };
 export const reasons = {
-  lt: "Reikia lietuviško atsakymo",
   search: "Reikia paieškos internete",
   context: "Viršyta vietinio modelio konteksto riba",
   schema: "Netinkama atsakymo struktūra",
@@ -46,14 +47,10 @@ export const reasons = {
   gpu: "WebGPU neprieinamas",
   vision: "Reikia vaizdų palaikymo",
 };
-export interface Route {
-  tier: Tier;
-  models: Record<Tier, string>;
-  provider: ProviderId | null;
-  language: "lt" | "en";
-  reasons: string[];
-  estimate: number | null;
-}
+/** The embeddings have a small model of their own. */
+export const localModelFor = (kind: JobKind, deviceModel: string | null): string | null =>
+  deviceModel && kind === "embeddings" ? embedding : deviceModel;
+
 export function modelsFor(settings: Settings, local: string | null) {
   const { providerId, modelId: main } = settings;
   const cheap =
@@ -61,6 +58,21 @@ export function modelsFor(settings: Settings, local: string | null) {
   return { main, cheap, local: local ?? "" };
 }
 
+/** Why no local model can do this kind of job, or null when one can. */
+export const localKindBlocker = (kind: JobKind): string | null =>
+  defaults[kind][1] >= LOCAL_CONTEXT_TOKENS ? reasons.context : null;
+
+/** Why the local model of this device cannot do a job, or null when it can. */
+export const localBlocker = (kind: JobKind, local: string | null): string | null => {
+  return local ? localKindBlocker(kind) : reasons.gpu;
+};
+
+const isSearchKind = (kind: JobKind) => kind === "analysis" || kind === "idea-discussion";
+
+/**
+ * Chooses the tier before the click, so the button can name it. A tier that the user picks
+ * for one run always stays as it is.
+ */
 export const routeJob = (
   kind: JobKind,
   settings: Settings,
@@ -68,33 +80,35 @@ export const routeJob = (
   local: string | null,
   override?: Tier,
 ): Route => {
-  let tier = override ?? settings.policy[kind] ?? defaults[kind][0];
-  const language = internal(kind) ? "en" : settings.answerLanguage;
+  const models = modelsFor(settings, local);
   const why: string[] = [];
-  if (tier === "local" && (!local || language === "lt")) {
-    why.push(!local ? reasons.gpu : reasons.lt);
-    tier = "cheap";
-  }
-  if (tier === "local" && defaults[kind][1] >= 8192) {
-    tier = "cheap";
-    why.push(reasons.context);
-  }
-  if (
-    (kind === "analysis" || kind === "idea-discussion") &&
-    setup?.capabilities.webSearch &&
-    tier !== "main"
-  ) {
-    why.push(reasons.search);
-    tier = "main";
+  let tier = override ?? settings.policy[kind] ?? defaults[kind][0];
+  if (!override) {
+    const blocker = tier === "local" ? localBlocker(kind, local) : null;
+    if (blocker) {
+      why.push(blocker);
+      tier = "cheap";
+    }
+    const canSearch = setup?.capabilities.webSearch && !isFreeModel(models.main);
+    if (tier === "cheap" && isSearchKind(kind) && canSearch) {
+      why.push(reasons.search);
+      tier = "main";
+    }
   }
   return {
     tier,
-    models: modelsFor(settings, local),
-    language,
+    models,
+    language: internal(kind) ? "en" : settings.answerLanguage,
     provider: settings.providerId,
     reasons: why,
     estimate: null,
   };
+};
+
+/** The paid tier to offer after a failed attempt, or null when there is no stronger one. */
+export const tierAbove = (tier: Tier, automaticTier: Tier): Tier | null => {
+  if (tier === "local") return automaticTier === "local" ? "cheap" : automaticTier;
+  return tier === "cheap" ? "main" : null;
 };
 export const explain = (kind: JobKind, settings: Settings, auto: Route) =>
   auto.reasons.join(" · ") ||

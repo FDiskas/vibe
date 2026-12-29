@@ -1,5 +1,11 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { CircleHelpIcon, ListChecksIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  CircleHelpIcon,
+  ListChecksIcon,
+  TriangleAlertIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useMemo } from "react";
 import { cn } from "cn";
 import { Link } from "@/app/link";
@@ -37,14 +43,15 @@ interface IdeaCardContentProps {
 
 export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
   const excerpt = useMemo(() => toPlainText(idea.descriptionMarkdown), [idea.descriptionMarkdown]);
-  const { openQuestions, openConflicts, waitingItems, thumbnail, unfinishedJobs } = summary;
+  const { openQuestions, openConflicts, waitingItems, thumbnail, unfinishedJobs, stoppedJobs } =
+    summary;
   return (
     <>
       {thumbnail && (
         <AttachmentImage attachment={thumbnail} className="h-28 w-full rounded-t-xl object-cover" />
       )}
       <div className="grid gap-2 p-3">
-        <CardTitle className="line-clamp-2 min-h-8 pr-9 text-sm leading-snug font-medium break-words">
+        <CardTitle className="-ml-1 line-clamp-2 min-h-8 pr-9 pl-1 text-sm leading-snug font-medium break-words">
           <Link
             href={ideaPath(idea.id)}
             draggable={false}
@@ -54,13 +61,16 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
           </Link>
         </CardTitle>
         {excerpt && (
-          <p className="line-clamp-3 text-sm break-words text-muted-foreground">{excerpt}</p>
+          <p className="-mx-1 line-clamp-3 px-1 text-sm break-words text-muted-foreground">
+            {excerpt}
+          </p>
         )}
         <div className="flex flex-wrap gap-1.5 empty:hidden">
           <span className="self-center text-xs text-muted-foreground tabular-nums">
             DI · {summary.cost}
           </span>
           <IdeaJobBadge jobs={unfinishedJobs} />
+          <CountBadge icon={CircleAlertIcon} count={stoppedJobs} label="Sustojo DI darbai" />
           <CountBadge icon={CircleHelpIcon} count={openQuestions} label="Atviri klausimai" />
           <CountBadge icon={TriangleAlertIcon} count={openConflicts} label="Prieštaravimai" />
           {needsVerification(idea.status) && (

@@ -117,10 +117,14 @@ export const BackupPanel = () => {
 
   return (
     <div className="flex flex-wrap gap-2">
-      <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate()}>
+      <ActionButton
+        variant="outline"
+        disabledReason={save.isPending ? "Ruošiama kopija" : null}
+        onClick={() => save.mutate()}
+      >
         <DownloadIcon />
         Atsisiųsti kopiją
-      </Button>
+      </ActionButton>
       <Button variant="outline" onClick={() => fileInput.current?.click()}>
         <UploadIcon />
         Atkurti iš kopijos
