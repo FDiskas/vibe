@@ -30,7 +30,7 @@ import { useEvolu } from "@/db/evolu";
 import { useAllRows } from "@/db/queries";
 import { useRemoveAttachment } from "@/features/attachments/use-attachments";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
-import { SettingsBlock, SettingsGrid } from "@/features/settings/settings-block";
+import { SettingsBlock, SettingsColumn, SettingsGrid } from "@/features/settings/settings-block";
 import {
   formatBytes,
   formatDateTime,
@@ -81,7 +81,7 @@ const StorageBlock = () => {
   return (
     <SettingsBlock
       title="Vieta naršyklėje"
-      info="Ištrinti įrašai ir priedai dingsta iš programos, bet jų istorija dar užima vietą duomenų bazėje."
+      info="„Panaudota“ – viskas, ką programa laiko šioje naršyklėje: duomenų bazė ir programos failai, kad ji veiktų be interneto. Duomenų bazėje yra jūsų įrašai, priedai ir jų pakeitimų istorija, todėl ištrinti įrašai dar užima vietą. Naršyklė dydžius pateikia apytikriai."
     >
       {data ? (
         <>
@@ -96,11 +96,6 @@ const StorageBlock = () => {
               {formatBytes(otherBytes(data.usage.usedBytes, data.databaseBytes))}
             </Fact>
           </dl>
-          <p className="text-sm text-muted-foreground">
-            „Panaudota“ – viskas, ką programa laiko šioje naršyklėje: duomenų bazė ir programos
-            failai, kad ji veiktų be interneto. Duomenų bazėje yra tik jūsų įrašai, priedai ir jų
-            pakeitimų istorija. Naršyklė dydžius pateikia apytikriai.
-          </p>
           {data.usage.isNearLimit && (
             <Alert className="bg-warning text-warning-foreground">
               <TriangleAlertIcon />
@@ -289,12 +284,16 @@ const AiUsageBlock = () => {
 
 export const StatsTab = () => (
   <SettingsGrid>
-    <DebugLog />
-    <SpendStats />
-    <StorageBlock />
-    <SyncBlock />
-    <CountsBlock />
-    <AttachmentsBlock />
+    <SettingsColumn>
+      <SpendStats />
+      <AttachmentsBlock />
+    </SettingsColumn>
+    <SettingsColumn>
+      <StorageBlock />
+      <SyncBlock />
+      <CountsBlock />
+    </SettingsColumn>
     <AiUsageBlock />
+    <DebugLog />
   </SettingsGrid>
 );

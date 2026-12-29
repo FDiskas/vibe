@@ -9,6 +9,7 @@ import {
   configureProvider,
   createIdeaNamed,
   decideByHand,
+  openBlock,
   section,
   typeInEditor,
 } from "./page-actions";
@@ -64,6 +65,7 @@ const send = async (page: Page, text: string): Promise<void> => {
 
 const setReply = async (page: Page, { url }: Stack, trigger: string): Promise<void> => {
   await page.goto(`${url}/settings/ai`);
+  await openBlock(page, "Automatinis modelių parinkimas");
   await page.getByRole("radio", { name: "Atsakymas apie idėją · Lokalus" }).click();
   await page.getByLabel("Atsakymas apie idėją · paleidimas").selectOption(trigger);
   await page.waitForTimeout(500);
@@ -201,7 +203,11 @@ const readMarks = async (page: Page, { url }: Stack): Promise<void> => {
 
 /** The owner allows paid automation here. The cap must still stop it. */
 const payWithPermission = async (page: Page, stack: Stack): Promise<void> => {
-  const openSettings = () => page.goto(`${stack.url}/settings/ai`);
+  const openSettings = async (): Promise<void> => {
+    await page.goto(`${stack.url}/settings/ai`);
+    await openBlock(page, "Automatinis modelių parinkimas");
+    await openBlock(page, "Automatiniai darbai");
+  };
   await openSettings();
   await button(page, "Pridėti į kainų lentelę").click();
   const form = page.locator("form").filter({ hasText: "fake-model" });

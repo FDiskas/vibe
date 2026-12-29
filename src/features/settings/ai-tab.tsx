@@ -1,6 +1,9 @@
 import { PolicySettings } from "@/features/routing/policy-settings";
 import { AutomationSettings } from "@/features/automation/automation-settings";
 import { ModelSettings } from "@/features/local/model-settings";
+import { Disclosure } from "@/components/disclosure";
+import { RatesSettings } from "@/features/costs/rates-settings";
+import { modelsFor } from "@/features/routing/policy";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -36,7 +39,7 @@ import {
   useSettings,
   type AnswerLanguage,
 } from "./setting-store";
-import { SettingsBlock, SettingsGrid } from "./settings-block";
+import { SettingsBlock, SettingsColumn, SettingsGrid } from "./settings-block";
 
 const CAPABILITY_LABELS: Record<keyof ModelCapabilities, string> = {
   webSearch: "Paieška internete",
@@ -44,6 +47,11 @@ const CAPABILITY_LABELS: Record<keyof ModelCapabilities, string> = {
   vision: "Vaizdų supratimas",
 };
 const CAPABILITIES = Object.keys(CAPABILITY_LABELS) as Array<keyof ModelCapabilities>;
+
+const listCapabilities = (capabilities: ModelCapabilities): string =>
+  CAPABILITIES.filter((key) => capabilities[key])
+    .map((key) => CAPABILITY_LABELS[key].toLowerCase())
+    .join(", ") || "tik tekstas";
 
 /** Fills in what the provider list knows, and otherwise the best guess for the model. */
 const selectModel = (db: Db, provider: ProviderId): void => {
@@ -122,81 +130,88 @@ export const AiTab = () => {
 
   const { providerId, modelId, answerLanguage } = settings;
   const setup = resolveAiSetup(settings, credentials);
+  const { main, cheap } = modelsFor(settings, null);
   const credential = credentials.find(({ provider }) => provider === providerId) ?? null;
   const capabilities =
     settings.modelCapabilities ?? (providerId && defaultCapabilities(providerId, modelId));
 
   return (
     <SettingsGrid>
-      <SettingsBlock
-        title="DI tiekėjas"
-        info="Raktai yra tik jūsų įrenginiuose, o tarp jų keliauja užšifruoti. Naršyklė kreipiasi tiesiai į DI tiekėją, tad šios programėlės serveris raktų negauna. Jie nepatenka į eksportus ir atsargines kopijas."
-      >
-        <ProviderSelect provider={providerId} />
-        {providerId !== null && (
-          <KeyPanel key={providerId} provider={providerId} credential={credential} />
-        )}
-      </SettingsBlock>
-      {providerId !== null && credential !== null && (
-        <SettingsBlock title="Modelis">
-          <ModelPicker
-            credential={{
-              provider: providerId,
-              secret: credential.secret ?? "",
-              baseUrl: credential.baseUrl,
-            }}
-            model={modelId}
-            onPick={(model, picked) =>
-              saveSettings(db, { modelId: model, modelCapabilities: picked })
-            }
-          />
-          {capabilities && (
-            <fieldset className="grid">
-              <legend className="text-sm font-medium">Modelio galimybės</legend>
-              {CAPABILITIES.map((key) => (
-                <Label key={key} className="min-h-11 cursor-pointer justify-between font-normal">
-                  {CAPABILITY_LABELS[key]}
-                  <Switch
-                    checked={capabilities[key]}
-                    onCheckedChange={(checked) =>
-                      saveSettings(db, {
-                        modelCapabilities: { ...capabilities, [key]: checked },
-                      })
-                    }
-                  />
-                </Label>
-              ))}
-            </fieldset>
-          )}
-          {setup ? (
-            <ConnectionTest key={`${providerId}:${modelId}`} setup={setup} />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Pasirinkite modelį, kad DI pradėtų veikti.
-            </p>
+      <SettingsColumn>
+        <SettingsBlock
+          title="DI tiekėjas"
+          info="Raktai yra tik jūsų įrenginiuose, o tarp jų keliauja užšifruoti. Naršyklė kreipiasi tiesiai į DI tiekėją, tad šios programėlės serveris raktų negauna. Jie nepatenka į eksportus ir atsargines kopijas."
+        >
+          <ProviderSelect provider={providerId} />
+          {providerId !== null && (
+            <KeyPanel key={providerId} provider={providerId} credential={credential} />
           )}
         </SettingsBlock>
-      )}
-      <SettingsBlock title="Atsakymų kalba">
-        <Select
-          value={answerLanguage}
-          onValueChange={(language) =>
-            saveSettings(db, { answerLanguage: language as AnswerLanguage })
-          }
-        >
-          <SelectTrigger aria-label="Atsakymų kalba" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries(ANSWER_LANGUAGES).map(([language, label]) => (
-              <SelectItem key={language} value={language}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SettingsBlock>
-      <ModelSettings />
+        {providerId !== null && credential !== null && (
+          <SettingsBlock title="Modelis">
+            <ModelPicker
+              credential={{
+                provider: providerId,
+                secret: credential.secret ?? "",
+                baseUrl: credential.baseUrl,
+              }}
+              model={modelId}
+              onPick={(model, picked) =>
+                saveSettings(db, { modelId: model, modelCapabilities: picked })
+              }
+            />
+            {capabilities && (
+              <Disclosure title={`Modelio galimybės · ${listCapabilities(capabilities)}`}>
+                {CAPABILITIES.map((key) => (
+                  <Label key={key} className="min-h-11 cursor-pointer justify-between font-normal">
+                    {CAPABILITY_LABELS[key]}
+                    <Switch
+                      checked={capabilities[key]}
+                      onCheckedChange={(checked) =>
+                        saveSettings(db, {
+                          modelCapabilities: { ...capabilities, [key]: checked },
+                        })
+                      }
+                    />
+                  </Label>
+                ))}
+              </Disclosure>
+            )}
+            {modelId && (
+              <RatesSettings providerId={providerId} models={[...new Set([main, cheap])]} />
+            )}
+            {setup ? (
+              <ConnectionTest key={`${providerId}:${modelId}`} setup={setup} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Pasirinkite modelį, kad DI pradėtų veikti.
+              </p>
+            )}
+          </SettingsBlock>
+        )}
+      </SettingsColumn>
+      <SettingsColumn>
+        <SettingsBlock title="Atsakymų kalba">
+          <Select
+            value={answerLanguage}
+            onValueChange={(language) =>
+              saveSettings(db, { answerLanguage: language as AnswerLanguage })
+            }
+          >
+            <SelectTrigger aria-label="Atsakymų kalba" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(ANSWER_LANGUAGES).map(([language, label]) => (
+                <SelectItem key={language} value={language}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsBlock>
+        <ModelSettings />
+      </SettingsColumn>
       <PolicySettings />
       <AutomationSettings />
     </SettingsGrid>

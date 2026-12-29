@@ -80,7 +80,7 @@ export const BoardPage = () => {
       onDragCancel={() => setDraggedId(null)}
     >
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!h-full">
-        <div className="flex h-full w-max gap-3 p-3 pb-5">
+        <div className="flex h-full w-max gap-4 p-4 pb-6">
           {IDEA_STATUSES.map((status) => (
             <BoardColumn
               key={status}

@@ -61,20 +61,22 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
           </Link>
         </CardTitle>
         {excerpt && (
-          <p className="-mx-1 line-clamp-3 px-1 text-sm break-words text-muted-foreground">
+          <p className="-mx-1 line-clamp-2 px-1 text-sm break-words text-muted-foreground">
             {excerpt}
           </p>
         )}
         <div className="flex flex-wrap gap-1.5 empty:hidden">
-          <span className="self-center text-xs text-muted-foreground tabular-nums">
-            DI · {summary.cost}
-          </span>
           <IdeaJobBadge jobs={unfinishedJobs} />
           <CountBadge icon={CircleAlertIcon} count={stoppedJobs} label="Sustojo DI darbai" />
           <CountBadge icon={CircleHelpIcon} count={openQuestions} label="Atviri klausimai" />
           <CountBadge icon={TriangleAlertIcon} count={openConflicts} label="Prieštaravimai" />
           {needsVerification(idea.status) && (
             <CountBadge icon={ListChecksIcon} count={waitingItems} label="Laukia patikros" />
+          )}
+          {summary.hasCost && (
+            <span className="self-center text-xs text-muted-foreground tabular-nums">
+              DI · {summary.cost}
+            </span>
           )}
         </div>
       </div>
@@ -99,7 +101,7 @@ export const IdeaCard = ({ idea, summary, onMove, onDelete }: IdeaCardProps) => 
         ref={drag.setNodeRef}
         {...drag.listeners}
         className={cn(
-          "relative gap-0 py-0 shadow-xs transition-shadow select-none hover:shadow-md",
+          "relative gap-0 py-0 shadow-none transition-shadow select-none hover:shadow-md",
           drag.isDragging && "opacity-40",
           drop.isOver && !drag.isDragging && "ring-2 ring-primary",
         )}

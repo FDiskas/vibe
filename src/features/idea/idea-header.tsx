@@ -75,8 +75,8 @@ export const IdeaHeader = ({ onMove, ...exportProps }: IdeaHeaderProps) => {
   const [isEditing, setIsEditing] = useState(false);
   const next = NEXT_STATUS[idea.status];
   return (
-    <DialogHeader className="gap-3 border-b p-4 text-left sm:px-6">
-      <div className="flex items-start gap-1 pr-10">
+    <DialogHeader className="gap-2 border-b p-4 text-left sm:px-6 md:flex-row md:items-start md:justify-between md:gap-4 md:pr-14">
+      <div className="flex min-w-0 flex-1 items-start gap-1 max-md:pr-10">
         <DialogTitle
           className={isEditing ? "sr-only" : "min-w-0 py-2 text-lg leading-snug break-words"}
         >
@@ -97,7 +97,13 @@ export const IdeaHeader = ({ onMove, ...exportProps }: IdeaHeaderProps) => {
       <DialogDescription className="sr-only">
         Idėjos būsena: {IDEA_STATUS_LABELS[idea.status]}
       </DialogDescription>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {EXPORTABLE.has(idea.status) && <ExportDialog {...exportProps} />}
+        {next && (
+          <Button variant="outline" onClick={() => onMove(next)}>
+            <ArrowRightIcon />Į „{IDEA_STATUS_LABELS[next]}“
+          </Button>
+        )}
         <Select value={idea.status} onValueChange={(status) => onMove(status as IdeaStatus)}>
           <SelectTrigger aria-label="Būsena">
             <SelectValue />
@@ -114,12 +120,6 @@ export const IdeaHeader = ({ onMove, ...exportProps }: IdeaHeaderProps) => {
             })}
           </SelectContent>
         </Select>
-        {EXPORTABLE.has(idea.status) && <ExportDialog {...exportProps} />}
-        {next && (
-          <Button variant="outline" onClick={() => onMove(next)}>
-            <ArrowRightIcon />Į „{IDEA_STATUS_LABELS[next]}“
-          </Button>
-        )}
       </div>
     </DialogHeader>
   );

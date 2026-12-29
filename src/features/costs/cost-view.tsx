@@ -42,7 +42,6 @@ export function Reasons({ job }: { job: JobLog }) {
 export function CallCosts({ job }: { job: JobLog }) {
   return (
     <>
-      <Reasons job={job} />
       {callsOf(job).map(({ usage, model, provider, tier, cost, version, ms, at, hit }, i) => (
         <div
           key={at + i}
@@ -88,11 +87,9 @@ export const IdeaCosts = ({ jobs, questions }: IdeaCostsProps) => {
   const total = costOfJobs(jobs);
   const decisions = countDecisions(questions);
   return (
-    <details className="mx-4 border-b text-sm tabular-nums sm:mx-6">
-      <summary className="cursor-pointer py-3 font-medium">
-        DI išlaidos · {formatCost(total)}
-      </summary>
-      <dl className="grid gap-1 pb-4 text-xs">
+    <div className="grid gap-4 tabular-nums">
+      <p className="text-2xl font-semibold">{formatCost(total)}</p>
+      <dl className="grid gap-2 text-sm">
         {[...Map.groupBy(jobs, (job) => job.jobKind)].map(([kind, items]) => (
           <CostRow key={kind} name={JOB_KIND_LABELS[kind].name} cost={totalOf(items)} />
         ))}
@@ -103,6 +100,6 @@ export const IdeaCosts = ({ jobs, questions }: IdeaCostsProps) => {
           />
         </div>
       </dl>
-    </details>
+    </div>
   );
 };

@@ -4,7 +4,14 @@ import type { Page } from "playwright";
 import { createImage } from "./create-image";
 import { PLANTED_CONFLICT, QUESTION_TITLES } from "./fake-ai";
 import { check, createCamera, newDevice, outDir } from "./harness";
-import { button, configureProvider, section, typeInEditor, watchDialog } from "./page-actions";
+import {
+  button,
+  chooseTier,
+  configureProvider,
+  section,
+  typeInEditor,
+  watchDialog,
+} from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const SECRET_KEY = "sk-e2e-SECRET-1234567890abcdef";
@@ -16,6 +23,7 @@ let stack: Stack;
 const configureAi = async (page: Page): Promise<void> => {
   const { url, ai } = stack;
   await configureProvider(page, { url, aiUrl: ai.url, model: "fake-model", key: SECRET_KEY });
+  await page.locator("summary", { hasText: "Modelio galimybės" }).click();
   await page.getByRole("switch", { name: "Vaizdų supratimas" }).click();
   await button(page, "Tikrinti ryšį").click();
   await page.getByText("Ryšys veikia").waitFor();
@@ -58,14 +66,12 @@ const openAnalysis = async (page: Page): Promise<void> => {
 };
 
 const discuss = async (page: Page): Promise<void> => {
-  await section(page, "Fono darbų logai");
   await section(page, "Vidinis DI kontekstas");
-  const imageButton = button(page, /Generuoti · Vaizdo/);
-  await page
-    .getByLabel("Generuoti · Vaizdo aprašymas · pakopa vienam kartui")
-    .selectOption("cheap");
-  await imageButton.click();
+  await chooseTier(page, "Generuoti · Vaizdo aprašymas", "Pigus");
+  await button(page, /Generuoti · Vaizdo/).click();
+  await section(page, "Fono darbų logai");
   await page.getByRole("dialog").getByText("Baigta", { exact: true }).first().waitFor();
+  await section(page, "Aprašymas ir aptarimas");
   await button(page, "Aptarti idėją").click();
   await page
     .getByText(/praėjo/)
@@ -165,7 +171,7 @@ const answerQuestions = async (page: Page): Promise<void> => {
   check("an idea without questions offers only to generate them", (await update.count()) === 0);
   await button(page, "Generuoti klausimus").click();
   await page.getByText(QUESTION_TITLES[0]!).first().waitFor();
-  await update.waitFor();
+  await update.first().waitFor();
   check(
     "an idea with questions offers only to update them",
     (await page.getByRole("button", { name: "Generuoti klausimus" }).count()) === 0,
@@ -212,6 +218,7 @@ const answerQuestions = async (page: Page): Promise<void> => {
   await section(page, "Klausimai");
   await button(page, "Priimti").click();
   await page.locator('[data-question-status="resolved"]').nth(1).waitFor();
+  await section(page, "Prieštaravimai");
   await button(page, "Tikrinti prieštaravimus").click();
   await page.getByText("Atvirų prieštaravimų nėra").waitFor();
   await page.getByRole("combobox", { name: "Būsena" }).click();

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Disclosure } from "@/components/disclosure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEvolu } from "@/db/evolu";
@@ -53,7 +54,9 @@ const RatesEditor = ({ providerId, model, date }: RatesEditorProps) => {
           </label>
         ))}
       </div>
-      <Button variant="outline">Išsaugoti tarifus</Button>
+      <Button variant="outline" className="justify-self-start">
+        Išsaugoti tarifus
+      </Button>
     </form>
   );
 };
@@ -86,9 +89,12 @@ export const RatesSettings = ({ providerId, models }: RatesSettingsProps) => {
           </Button>
         </div>
       )}
-      <details open={isOpen} onToggle={({ currentTarget }) => setIsOpen(currentTarget.open)}>
-        <summary className="cursor-pointer text-sm">Tarifai · € už milijoną žetonų</summary>
-        <p className="my-2 text-xs text-muted-foreground">
+      <Disclosure
+        title="Tarifai · € už milijoną žetonų"
+        open={isOpen}
+        onToggle={({ currentTarget }) => setIsOpen(currentTarget.open)}
+      >
+        <p className="mb-3 text-xs text-muted-foreground">
           1 USD = 0,90 €. Įrašyti tarifai taikomi tik naujiems darbams. Pirmas įvertis remiasi 1 500
           įvesties ir iki 600 išvesties žetonų. Vėliau naudojamas paskutinių 20 užklausų vidurkis.
         </p>
@@ -102,7 +108,7 @@ export const RatesSettings = ({ providerId, models }: RatesSettingsProps) => {
             />
           ))}
         </div>
-      </details>
+      </Disclosure>
     </div>
   );
 };

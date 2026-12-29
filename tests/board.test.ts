@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { summarizeCards } from "@/features/board/card-summary";
-import { findActiveJob } from "@/features/jobs/job-view";
+import { firstSection } from "@/features/idea/idea-sections";
+import { findActiveJob, jobSignalOf } from "@/features/jobs/job-view";
+import { DISMISSED_NOTE } from "@/features/jobs/job-note";
 import { JOB_STUCK_AFTER_MS } from "@/shared/limits";
 import { asId, buildJob } from "./builders";
 
@@ -46,5 +48,45 @@ describe("findActiveJob", () => {
   });
   test("is null without jobs", () => {
     expect(findActiveJob([], START)).toBeNull();
+  });
+});
+
+describe("jobSignalOf", () => {
+  const failed = buildJob({ id: asId("old"), status: "failed", queuedAt: "2026-01-01T09:00:00Z" });
+  const running = buildJob({ id: asId("new") });
+
+  test("is null without jobs and after a finished job", () => {
+    expect(jobSignalOf([], START)).toBeNull();
+    expect(jobSignalOf([buildJob({ status: "done" })], START)).toBeNull();
+  });
+  test("tells about a job that needs the user", () => {
+    expect(jobSignalOf([failed], START)).toBe("problem");
+  });
+  test("a newer attempt replaces the problem", () => {
+    expect(jobSignalOf([failed, running], START)).toBe("active");
+    expect(jobSignalOf([failed, { ...running, status: "done" }], START)).toBeNull();
+  });
+  test("ignores a problem that the user closed", () => {
+    expect(jobSignalOf([{ ...failed, note: DISMISSED_NOTE }], START)).toBeNull();
+  });
+});
+
+describe("firstSection", () => {
+  test("follows the status", () => {
+    expect(firstSection("idea", false)).toBe("overview");
+    expect(firstSection("done", false)).toBe("verification");
+  });
+  test("an open conflict comes first in every status", () => {
+    expect(firstSection("ready", true)).toBe("conflicts");
+  });
+});
+
+const hasCost = (job: ReturnType<typeof buildJob>): boolean =>
+  summarizeCards({ ...NO_ROWS, jobs: [job] })("idea-1").hasCost;
+
+describe("cost on a card", () => {
+  test("shows only when something was paid or its price is unknown", () => {
+    expect(hasCost(buildJob({ status: "queued" }))).toBe(false);
+    expect(hasCost(buildJob({ status: "done", callsJson: null }))).toBe(true);
   });
 });

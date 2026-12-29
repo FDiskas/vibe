@@ -1,4 +1,5 @@
 import { BanIcon, CheckIcon, ChevronDownIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
 import { MarkdownView } from "@/components/markdown/markdown-view";
@@ -57,21 +58,30 @@ export const SuggestedDecision = ({ question }: { readonly question: Question })
   );
 };
 
-export const ManualDecision = ({ question }: { readonly question: Question }) => {
+interface ManualDecisionProps {
+  readonly question: Question;
+  /** Other actions of the question, in the same row. */
+  readonly children: ReactNode;
+}
+
+export const ManualDecision = ({ question, children }: ManualDecisionProps) => {
   const db = useEvolu();
   const current = question.decisionMarkdown ?? "";
   const draft = useDraft(`decision.${question.id}`, current);
   const text = draft.text.trim();
   const unchanged = text === current ? "Pakeitimų nėra" : null;
   return (
-    <Collapsible defaultOpen={draft.isSaved}>
-      <CollapsibleTrigger asChild>
-        <Button variant="ghost" className="group -ml-3 text-muted-foreground">
-          <ChevronDownIcon className="transition-transform group-data-[state=open]:rotate-180" />
-          {current ? "Keisti sprendimą" : "Sprendimas ranka"}
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="grid gap-2">
+    <Collapsible defaultOpen={draft.isSaved} className="border-t pt-2">
+      <div className="-ml-3 flex flex-wrap items-center gap-x-1">
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" className="group text-muted-foreground">
+            <ChevronDownIcon className="transition-transform group-data-[state=open]:rotate-180" />
+            {current ? "Keisti sprendimą" : "Sprendimas ranka"}
+          </Button>
+        </CollapsibleTrigger>
+        {children}
+      </div>
+      <CollapsibleContent className="grid gap-2 pt-2">
         <TitledEditor label="Sprendimas" value={draft.text} onChange={draft.setText} />
         <div className="flex flex-wrap items-center justify-end gap-2">
           <DraftNote draft={draft} />

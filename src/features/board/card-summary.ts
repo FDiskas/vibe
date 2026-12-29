@@ -1,10 +1,12 @@
-import { totalOf } from "@/features/costs/ledger";
+import { costOfJobs, formatCost } from "@/features/costs/ledger";
 import type { Attachment, Conflict, JobLog, Question, VerificationItem } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { countStoppedAutomaticJobs, isJobUnfinished } from "@/features/jobs/job-view";
 
 export interface CardSummary {
   readonly cost: string;
+  /** False while nothing was paid, so the card needs no price. */
+  readonly hasCost: boolean;
   readonly openQuestions: number;
   readonly openConflicts: number;
   readonly waitingItems: number;
@@ -46,8 +48,10 @@ export const summarizeCards = ({
     const image = attachments.find(
       (attachment) => attachment.ideaId === ideaId && attachment.ownerKind === "description",
     );
+    const cost = costOfJobs(all.get(ideaId as IdeaId) ?? []);
     return {
-      cost: totalOf(all.get(ideaId as IdeaId) ?? []),
+      cost: formatCost(cost),
+      hasCost: cost.known > 0 || cost.unknown > 0,
       openQuestions: openQuestions.get(ideaId) ?? 0,
       openConflicts: openConflicts.get(ideaId) ?? 0,
       waitingItems: waitingItems.get(ideaId) ?? 0,

@@ -15,6 +15,25 @@ export const sortQuestions = <Q extends Pick<Question, "status" | "position">>(
   ];
 };
 
+/** What the user opened or closed by hand, and whether that question was still open then. */
+export interface QuestionChoice {
+  readonly id: Question["id"] | null;
+  readonly wasOpen: boolean;
+}
+
+/** One question shows its content at a time. After an answer the next open question takes over. */
+export const expandedQuestionId = (
+  sorted: ReadonlyArray<Pick<Question, "id" | "status">>,
+  choice: QuestionChoice | null,
+): Question["id"] | null => {
+  const firstOpen = sorted.find(({ status }) => status === "open")?.id ?? null;
+  if (!choice) return firstOpen;
+  if (choice.id === null) return null;
+  const chosen = sorted.find(({ id }) => id === choice.id);
+  const isAnswered = choice.wasOpen && chosen?.status !== "open";
+  return chosen && !isAnswered ? chosen.id : firstOpen;
+};
+
 export type NextStep = "answer-open-question" | "generate-question" | "none";
 
 /** One question at a time: a new one is prepared only when nothing is left to answer. */

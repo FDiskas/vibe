@@ -1,6 +1,7 @@
 import { CheckIcon, ExternalLinkIcon, KeyRoundIcon, LogInIcon, Trash2Icon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ActionButton } from "@/components/action-button";
+import { Disclosure } from "@/components/disclosure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -177,11 +178,17 @@ const ApiKeyWay = ({ provider, credential }: KeyPanelProps) => {
 /** Each way in has its own title, instruction and button, so a button does what it says. */
 export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
   const { label, signIn } = PROVIDERS[provider];
-  return (
+  const waysIn = (
     <div className="grid min-w-0 gap-4">
-      {credential && <StoredKey provider={provider} credential={credential} />}
       {signIn === "openrouter" && <SignInWay label={label} isConnected={credential !== null} />}
       <ApiKeyWay provider={provider} credential={credential} />
+    </div>
+  );
+  if (!credential) return waysIn;
+  return (
+    <div className="grid min-w-0 gap-1">
+      <StoredKey provider={provider} credential={credential} />
+      <Disclosure title="Keisti prieigą">{waysIn}</Disclosure>
     </div>
   );
 };

@@ -3,4 +3,5 @@
 - [ai-rejected-options](ai-rejected-options.md) — provider terms on subscriptions, AI on the server, ai-react. tags: claude, chatgpt, google, siwc, terms
 - [manual-ai-checks](manual-ai-checks.md) — the final consistency check starts only by hand; export warnings never block. tags: consistency, conflicts, export
 - [binding-cost-label](binding-cost-label.md) — a button's tier, model and price are binding; escalation asks; local automation. tags: cost, free, budget, trigger
+- [calm-layout](calm-layout.md) — one section at a time in the idea window, rare settings closed, one split AI button. tags: ui, layout, clutter, disclosure
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay

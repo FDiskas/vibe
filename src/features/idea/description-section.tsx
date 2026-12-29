@@ -2,6 +2,7 @@ import { CheckIcon, FileTextIcon, ImagePlusIcon, PencilIcon, XIcon } from "lucid
 import { useRef, useState } from "react";
 import { DraftNote } from "@/components/draft-note";
 import { EmptyState } from "@/components/empty-state";
+import { IconButton } from "@/components/icon-button";
 import { MarkdownEditor } from "@/components/markdown/markdown-editor";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { AttachmentGallery } from "@/features/attachments/attachment-gallery";
 import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { updateDescription } from "@/features/board/idea-store";
 import { useDraft } from "@/lib/use-draft";
+import { SectionBlock } from "./section-block";
 
 interface DescriptionSectionProps {
   readonly idea: Idea;
@@ -34,8 +36,35 @@ export const DescriptionSection = ({ idea, attachments }: DescriptionSectionProp
     setIsEditing(false);
   };
 
+  const actions = !isEditing && (
+    <>
+      <Button variant="ghost" onClick={() => setIsEditing(true)}>
+        <PencilIcon />
+        Redaguoti
+      </Button>
+      <IconButton
+        label="Pridėti vaizdą"
+        icon={<ImagePlusIcon />}
+        onClick={() => fileInput.current?.click()}
+      />
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        aria-hidden
+        tabIndex={-1}
+        onChange={(event) => {
+          attach([...(event.target.files ?? [])]);
+          event.target.value = "";
+        }}
+      />
+    </>
+  );
+
   return (
-    <div className="grid min-w-0 gap-3">
+    <SectionBlock title="Aprašymas" actions={actions}>
       {isEditing ? (
         <>
           <MarkdownEditor
@@ -61,41 +90,12 @@ export const DescriptionSection = ({ idea, attachments }: DescriptionSectionProp
             </Button>
           </div>
         </>
+      ) : idea.descriptionMarkdown ? (
+        <MarkdownView markdown={idea.descriptionMarkdown} />
       ) : (
-        <>
-          {idea.descriptionMarkdown ? (
-            <MarkdownView markdown={idea.descriptionMarkdown} />
-          ) : (
-            <EmptyState icon={FileTextIcon} title="Aprašymo dar nėra" />
-          )}
-        </>
+        <EmptyState icon={FileTextIcon} title="Aprašymo dar nėra" />
       )}
       <AttachmentGallery attachments={attachments} attachedToId={idea.id} />
-      {!isEditing && (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setIsEditing(true)}>
-            <PencilIcon />
-            Redaguoti
-          </Button>
-          <Button variant="outline" onClick={() => fileInput.current?.click()}>
-            <ImagePlusIcon />
-            Pridėti vaizdą
-          </Button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            aria-hidden
-            tabIndex={-1}
-            onChange={(event) => {
-              attach([...(event.target.files ?? [])]);
-              event.target.value = "";
-            }}
-          />
-        </div>
-      )}
-    </div>
+    </SectionBlock>
   );
 };

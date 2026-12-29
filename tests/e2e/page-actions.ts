@@ -3,9 +3,33 @@ import type { Page } from "playwright";
 export const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name }).first();
 
+const sectionNav = (page: Page) => page.getByRole("navigation", { name: "Idėjos skiltys" });
+
+/** Opens one section of the idea. A wide screen lists them all, and a phone has one button. */
 export const section = async (page: Page, name: string): Promise<void> => {
-  const trigger = page.locator("h3 button", { hasText: name }).first();
+  const nav = sectionNav(page);
+  await nav.waitFor();
+  const isPhone = (await nav.getByRole("button").count()) === 1;
+  if (isPhone) await nav.getByRole("button").click();
+  const entry = isPhone
+    ? page.getByRole("menuitemradio", { name })
+    : nav.getByRole("button", { name });
+  await entry.first().click();
+};
+
+export const sectionNames = (page: Page): Promise<string[]> =>
+  sectionNav(page).getByRole("button").locator("span > span:first-child").allInnerTexts();
+
+/** Opens a settings block that starts closed. */
+export const openBlock = async (page: Page, name: string): Promise<void> => {
+  const trigger = page.locator("h2 button", { hasText: name });
   if ((await trigger.getAttribute("aria-expanded")) === "false") await trigger.click();
+};
+
+/** Picks another tier for the next job of a button. */
+export const chooseTier = async (page: Page, label: string, tier: string): Promise<void> => {
+  await page.getByRole("button", { name: `${label} · pakopa vienam kartui` }).click();
+  await page.getByRole("menuitemradio", { name: tier }).last().click();
 };
 
 export const typeInEditor = async (page: Page, label: string, text: string): Promise<void> => {
@@ -49,10 +73,14 @@ export const addQuestionByHand = async (page: Page, title: string): Promise<void
   await page.getByLabel("Klausimas", { exact: true }).fill(title);
   await page.getByRole("button", { name: "Pridėti", exact: true }).click();
   await page.locator("[data-question-status]").filter({ hasText: title }).waitFor();
+  // The next click must not land while the window still fades out.
+  await page.getByRole("dialog", { name: "Naujas klausimas" }).waitFor({ state: "detached" });
 };
 
 export const decideByHand = async (page: Page, title: string, decision: string): Promise<void> => {
   const question = page.locator('[data-question-status="open"]').filter({ hasText: title });
+  const row = question.getByRole("button", { name: title });
+  if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
   await question.getByRole("button", { name: "Sprendimas ranka" }).click();
   await question.getByRole("textbox", { name: "Sprendimas", exact: true }).click();
   await page.keyboard.insertText(decision);

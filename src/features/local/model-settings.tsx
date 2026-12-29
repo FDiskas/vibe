@@ -33,11 +33,34 @@ function Download({ id, allowed }: { id: string; allowed: boolean }) {
   if (!allowed && !size) return null;
   return (
     <div className="grid min-w-0 gap-2 border-t pt-3">
-      <div className="flex flex-wrap justify-between gap-1 text-sm">
-        <strong>{model.name}</strong>
-        <span>{size ? formatBytes(size) : "apie " + model.mb + " MB"}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div className="grid min-w-0">
+          <span className="font-medium">{model.name}</span>
+          <span className="text-muted-foreground tabular-nums">
+            {size ? formatBytes(size) : "apie " + model.mb + " MB"}
+          </span>
+        </div>
+        {active ? (
+          <Button variant="outline" onClick={() => active.abort()}>
+            Atšaukti
+          </Button>
+        ) : size ? (
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              await removeModel(id);
+              setSize(0);
+            }}
+          >
+            Pašalinti iš įrenginio
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={install}>
+            Sutinku atsisiųsti
+          </Button>
+        )}
       </div>
-      {active ? (
+      {active && (
         <>
           <progress
             className="w-full accent-primary"
@@ -47,24 +70,7 @@ function Download({ id, allowed }: { id: string; allowed: boolean }) {
           <p role="status" className="text-xs">
             Atsisiųsta {formatBytes(loaded)}
           </p>
-          <Button variant="outline" onClick={() => active.abort()}>
-            Atšaukti
-          </Button>
         </>
-      ) : size ? (
-        <Button
-          variant="outline"
-          onClick={async () => {
-            await removeModel(id);
-            setSize(0);
-          }}
-        >
-          Pašalinti iš įrenginio
-        </Button>
-      ) : (
-        <Button variant="outline" onClick={install}>
-          Sutinku atsisiųsti
-        </Button>
       )}
       {error && (
         <p role="alert" className="text-sm break-all text-destructive">

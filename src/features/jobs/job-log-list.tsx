@@ -1,4 +1,6 @@
-import { CallCosts } from "@/features/costs/cost-view";
+import { Disclosure } from "@/components/disclosure";
+import { CallCosts, Reasons } from "@/features/costs/cost-view";
+import { callsOf, totalOf } from "@/features/costs/ledger";
 import { ScrollTextIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -67,7 +69,7 @@ const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number 
       </div>
       <p className="text-xs text-muted-foreground tabular-nums">
         {formatDateTime(job.queuedAt)} · bandymas {job.attempt}
-        {isAutomatic(job) && " · automatinis"}
+        {isAutomatic(job) && " · automatinis"} · {totalOf([job])}
       </p>
       <dl className="grid grid-cols-3 gap-2">
         <Metric label="Įvestis" value={formatChars(job.contextChars)} />
@@ -75,7 +77,14 @@ const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number 
         <Metric label="Atsako laikas" value={describeResponseTime(job, view, now)} />
       </dl>
       {result && <p>{result}</p>}
-      <CallCosts job={job} />
+      <Reasons job={job} />
+      {callsOf(job).length > 0 && (
+        <Disclosure title="Modeliai, žetonai ir tarifai">
+          <div className="grid gap-2">
+            <CallCosts job={job} />
+          </div>
+        </Disclosure>
+      )}
       {error && <OriginalError error={error} />}
       {isJobActive(view) && (
         <div className="-ml-3">

@@ -1,6 +1,6 @@
 import { encode } from "gpt-tokenizer/encoding/o200k_base";
 import { chromium } from "playwright";
-import { button, createIdeaNamed, section } from "./page-actions.ts";
+import { button, chooseTier, createIdeaNamed, decideByHand, section } from "./page-actions.ts";
 const scenarios = [
   ["Kas gali rezervuoti laiką?", "Rezervuoja tik registruoti nariai."],
   ["Kiek laiko galioja rezervacija?", "Rezervacija galioja 30 minučių."],
@@ -138,32 +138,35 @@ async function run(before) {
       await section(page, "Vidinis DI kontekstas");
       const summary = button(page, /Generuoti · Vidinė santrauka/);
       await summary.filter({ hasText: "Auto: Pigus gpt-5.4-mini" }).waitFor();
-      const tier = page.getByLabel("Generuoti · Vidinė santrauka · pakopa vienam kartui");
-      if (await tier.locator('option[value="local"]').isEnabled())
+      await button(page, "Generuoti · Vidinė santrauka · pakopa vienam kartui").click();
+      if (await page.getByRole("menuitemradio", { name: "Lokalus" }).last().isEnabled())
         throw Error("local enabled without GPU");
-      await tier.selectOption("main");
+      await page.keyboard.press("Escape");
+      await chooseTier(page, "Generuoti · Vidinė santrauka", "Pagrindinis");
       await summary.filter({ hasText: "Pagrindinis gpt-5.4-mini" }).waitFor();
       if (rows.length) throw Error("unrequested work");
+      await section(page, "Aprašymas ir aptarimas");
     }
     await button(page, "Aptarti idėją").click();
     await page.getByText("Reikia tikslinti").waitFor();
     await button(page, /Į „Klausimai/).click();
     if (!before) await button(page, "Generuoti klausimus").click();
     for (const [title, decision] of scenarios) {
-      const q = page.locator('[data-question-status="open"]').filter({ hasText: title }).first();
-      await q.waitFor();
-      await q.getByRole("button", { name: "Sprendimas ranka" }).click();
-      await q.getByRole("textbox", { name: "Sprendimas", exact: true }).click();
-      await page.keyboard.insertText(decision);
-      await q.getByRole("button", { name: "Įrašyti sprendimą" }).click();
-      await q.waitFor({ state: "detached" });
+      await page
+        .locator('[data-question-status="open"]')
+        .filter({ hasText: title })
+        .first()
+        .waitFor();
+      await decideByHand(page, title, decision);
     }
     if (before)
       await page
         .getByRole("combobox", { name: "Būsena" })
         .filter({ hasText: "Paruošta" })
         .waitFor();
-    await section(page, "Prieštaravimai");
+    // The baseline build is older than the section list.
+    if (before) await page.locator("h3 button", { hasText: "Prieštaravimai" }).click();
+    else await section(page, "Prieštaravimai");
     await button(page, "Tikrinti prieštaravimus").click();
     await page.getByText("Atvirų prieštaravimų nėra").waitFor();
     if (!before) {
@@ -180,11 +183,13 @@ async function run(before) {
         .getByRole("dialog")
         .last()
         .getByRole("button", { name: /Tikrinti prieštaravimus/ })
+        .first()
         .click();
       await page
         .getByRole("dialog")
         .last()
         .getByRole("button", { name: /Tikrinti prieštaravimus/ })
+        .first()
         .waitFor({ state: "detached" });
     }
     const preview = await page.getByTestId("export-preview").innerText();
@@ -201,16 +206,14 @@ async function run(before) {
         rows
           .reduce((s, x) => s + (0.675 * x.input + 4.05 * x.output) / 1e6, 0)
           .toLocaleString("lt-LT", { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + " €";
-      await page
-        .getByRole("dialog")
-        .getByText("DI išlaidos · " + total)
-        .waitFor();
+      await section(page, "DI išlaidos");
+      await page.locator("[data-section=costs] p").getByText(total, { exact: true }).waitFor();
       await section(page, "Fono darbų logai");
       const entries = page
         .locator("li strong")
         .filter({ hasText: "Pagrindinis · custom / gpt-5.4-mini" });
-      await entries.nth(rows.length - 1).waitFor();
-      const prices = (await entries.allInnerTexts()).map((s) => s.split(" · ")[2]).toSorted();
+      await entries.nth(rows.length - 1).waitFor({ state: "attached" });
+      const prices = (await entries.allTextContents()).map((s) => s.split(" · ")[2]).toSorted();
       const expected = rows
         .map(
           (x) =>

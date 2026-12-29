@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   acceptedMarkChanges,
+  expandedQuestionId,
   findAcceptedComment,
   nextQuestionStep,
   shouldMoveToReady,
@@ -21,6 +22,39 @@ test("unanswered questions come first, then the newest answers", () => {
     buildQuestion({ title: "atviras", position: "a2", status: "open" }),
   ]);
   expect(sorted.map(({ title }) => title)).toEqual(["atviras", "naujas", "senas"]);
+});
+
+describe("expandedQuestionId", () => {
+  const first = buildQuestion({ id: asId("first"), status: "open" });
+  const second = buildQuestion({ id: asId("second"), status: "open" });
+  const answered = buildQuestion({ id: asId("answered"), status: "resolved" });
+  const all = [first, second, answered];
+
+  test("starts with the first open question", () => {
+    expect(expandedQuestionId(all, null)).toBe(first.id);
+  });
+  test("is null when nothing is open", () => {
+    expect(expandedQuestionId([answered], null)).toBeNull();
+    expect(expandedQuestionId([], null)).toBeNull();
+  });
+  test("keeps the choice of the user, also when all are closed", () => {
+    expect(expandedQuestionId(all, { id: second.id, wasOpen: true })).toBe(second.id);
+    expect(expandedQuestionId(all, { id: answered.id, wasOpen: false })).toBe(answered.id);
+    expect(expandedQuestionId(all, { id: null, wasOpen: true })).toBeNull();
+  });
+  test("moves on to the next open question after an answer", () => {
+    const decided = { ...first, status: "resolved" as const };
+    expect(expandedQuestionId([second, decided], { id: first.id, wasOpen: true })).toBe(second.id);
+  });
+  test("a reopened question stays expanded", () => {
+    const reopened = { ...answered, status: "open" as const };
+    expect(expandedQuestionId([first, reopened], { id: answered.id, wasOpen: false })).toBe(
+      answered.id,
+    );
+  });
+  test("ignores a choice that no longer exists", () => {
+    expect(expandedQuestionId([second], { id: first.id, wasOpen: true })).toBe(second.id);
+  });
 });
 
 describe("nextQuestionStep", () => {

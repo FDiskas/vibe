@@ -2,7 +2,7 @@ import type { Page } from "playwright";
 import type { DebugEntry } from "@/features/debug-log/entry";
 import type { Backup } from "@/features/backup/backup";
 import { check, createCamera, newDevice, DESKTOP } from "./harness";
-import { button, createIdeaNamed } from "./page-actions";
+import { button, createIdeaNamed, openBlock } from "./page-actions";
 import { runWithStack } from "./stack";
 
 const capture = await createCamera();
@@ -39,6 +39,7 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
   await page.getByRole("button", { name: "Įrašyti" }).last().click();
   await button(page, "Modelis").click();
   await button(page, "fake-model").click();
+  await openBlock(page, "Automatinis modelių parinkimas");
   await page.locator("#cheap-model").fill("second-model");
   await page.locator("#cheap-model").blur();
   await page.locator("summary", { hasText: "Tarifai" }).click();

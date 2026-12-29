@@ -169,7 +169,7 @@ const ExportContent = (props: ExportDialogProps) => {
           Atsisiųsti kartu su vaizdais ({images.length}) kaip .zip
         </Label>
       )}
-      <DialogFooter className="flex-wrap">
+      <DialogFooter className="flex-wrap sm:items-center">
         {setup ? (
           <Generate
             kind="export-regeneration"

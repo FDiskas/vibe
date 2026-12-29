@@ -8,8 +8,8 @@ import {
 } from "@/features/automation/triggers";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { saveSettings, useSettings } from "@/features/settings/setting-store";
-import { JOB_KINDS, type JobKind } from "@/shared/statuses";
-import { defaults, localKindBlocker } from "./policy";
+import { INTERNAL_KINDS, JOB_KINDS, type JobKind } from "@/shared/statuses";
+import { defaults, internal, localKindBlocker } from "./policy";
 import { TIERS, tiers, type Tier } from "./route";
 
 const COLUMNS =
@@ -94,10 +94,20 @@ const PolicyRow = ({ kind }: { readonly kind: JobKind }) => {
   );
 };
 
-/** Which tier each job uses and what starts it. */
-export const PolicyTable = () => (
-  <div className="@container text-xs">
-    <div className={`${COLUMNS} py-2 text-center font-medium`}>
+interface JobGroup {
+  readonly title: string;
+  readonly kinds: ReadonlyArray<JobKind>;
+}
+
+const JOB_GROUPS: ReadonlyArray<JobGroup> = [
+  { title: "Darbas su idėja", kinds: JOB_KINDS.filter((kind) => !internal(kind)) },
+  { title: "Vidinis DI kontekstas", kinds: INTERNAL_KINDS },
+];
+
+const PolicyGroup = ({ title, kinds }: JobGroup) => (
+  <section className="@container min-w-0">
+    <h3 className="text-sm font-medium">{title}</h3>
+    <div className={`${COLUMNS} py-2 text-center text-muted-foreground`}>
       <span className="hidden text-left @md:block">Darbas</span>
       {TIERS.map((tier) => (
         <span key={tier}>{tiers[tier]}</span>
@@ -105,9 +115,18 @@ export const PolicyTable = () => (
       <span>Paleidimas</span>
     </div>
     <div className="divide-y border-t">
-      {JOB_KINDS.map((kind) => (
+      {kinds.map((kind) => (
         <PolicyRow key={kind} kind={kind} />
       ))}
     </div>
+  </section>
+);
+
+/** Which tier each job uses and what starts it. */
+export const PolicyTable = () => (
+  <div className="grid gap-x-10 gap-y-6 text-xs lg:grid-cols-2 lg:items-start">
+    {JOB_GROUPS.map((group) => (
+      <PolicyGroup key={group.title} {...group} />
+    ))}
   </div>
 );

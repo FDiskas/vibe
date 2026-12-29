@@ -1,12 +1,11 @@
 import { ChevronDownIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ActionButton } from "@/components/action-button";
-import { InfoTip } from "@/components/info-tip";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { useEvolu } from "@/db/evolu";
 import { euro } from "@/features/costs/ledger";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
+import { CollapsibleBlock } from "@/features/settings/settings-block";
 import { confirmPaid } from "@/features/routing/confirm-paid";
 import { tiers, type Tier } from "@/features/routing/route";
 import { confirm } from "@/lib/confirm";
@@ -161,25 +160,14 @@ function Entries() {
 }
 
 export function DebugLog() {
-  const [open, setOpen] = useState(false);
   const { appOwner } = useEvolu();
   return (
-    <Card className="min-w-0 gap-2 px-4 py-2 lg:col-span-2">
-      <div className="flex items-center">
-        <h2 className="min-w-0 flex-1">
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-            className="group flex min-h-11 w-full cursor-pointer items-center gap-2 text-base font-semibold"
-          >
-            <ChevronDownIcon className="size-4 -rotate-90 group-aria-expanded:rotate-0" />
-            AI debug log
-          </button>
-        </h2>
-        <InfoTip text="10 paskutinių DI užklausų šioje naršyklėje. Jos nesinchronizuojamos ir nepatenka į kopijas. Įraše gali būti privačių duomenų. Prieš siunčiant pakartojimą į API, matysite modelį ir kainą. Idėja nesikeičia." />
-      </div>
-      {open && <Entries key={appOwner.id} />}
-    </Card>
+    <CollapsibleBlock
+      title="AI debug log"
+      summary="Paskutinės DI užklausos ir atsakymai"
+      info="10 paskutinių DI užklausų šioje naršyklėje. Jos nesinchronizuojamos ir nepatenka į kopijas. Įraše gali būti privačių duomenų. Prieš siunčiant pakartojimą į API, matysite modelį ir kainą. Idėja nesikeičia."
+    >
+      <Entries key={appOwner.id} />
+    </CollapsibleBlock>
   );
 }

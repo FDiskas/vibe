@@ -6,9 +6,11 @@ import { check, createCamera, newDevice } from "./harness";
 import {
   addQuestionByHand,
   button,
+  chooseTier,
   configureProvider,
   createIdeaNamed,
   decideByHand,
+  openBlock,
   section,
 } from "./page-actions";
 import { readDebugEntries } from "./debug-entries";
@@ -31,6 +33,7 @@ const setUp = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await page.goto(url);
   await button(page, "Pradėti be DI").click();
   await configureProvider(page, { url, aiUrl: ai.url, model: "fake-model" });
+  await openBlock(page, "Automatinis modelių parinkimas");
   await page.locator("#cheap-model").fill("second-model");
   await page.locator("#cheap-model").blur();
   await page.getByText(/Kainų lentelėje nėra: fake-model, second-model/).waitFor();
@@ -72,6 +75,7 @@ const checkNothingPaid = async (page: Page, stack: Stack, name: string): Promise
     (await log.filter({ hasText: "custom /" }).count()) === 0 &&
       (await log.filter({ hasText: "Lokalus · local /" }).count()) > 0,
   );
+  await section(page, "Aprašymas ir aptarimas");
 };
 
 const checkProblem = async (page: Page, stack: Stack, { name, problem }: Attempt) => {
@@ -92,7 +96,7 @@ const checkProblem = async (page: Page, stack: Stack, { name, problem }: Attempt
 
 const failWithOverride = async (page: Page, stack: Stack, local: FakeLocal): Promise<void> => {
   local.answer = failLocally;
-  await page.getByLabel("Aptarti idėją · pakopa vienam kartui").selectOption("local");
+  await chooseTier(page, "Aptarti idėją", "Lokalus");
   const start = button(page, "Aptarti idėją");
   const label = (await start.innerText()).replaceAll("\n", " ");
   check(
@@ -160,8 +164,8 @@ const failWithAuto = async (page: Page, stack: Stack, local: FakeLocal): Promise
 };
 
 const readTotals = async (page: Page, url: string) => {
-  const detail = await page.locator("summary", { hasText: "DI išlaidos" }).innerText();
-  await page.locator("summary", { hasText: "DI išlaidos" }).click();
+  await section(page, "DI išlaidos");
+  const detail = await page.locator("[data-section=costs] p.text-2xl").innerText();
   const perDecision = await page.locator("dl > div", { hasText: "Vienam priimtam" }).innerText();
   await page.keyboard.press("Escape");
   const card = await page.getByText(/^DI · /).innerText();
@@ -169,7 +173,7 @@ const readTotals = async (page: Page, url: string) => {
   const block = page.locator("[data-slot=card]", { hasText: "Visų idėjų DI išlaidos" });
   const stats = await block.locator("p.text-2xl").innerText();
   return {
-    detail: detail.replace("DI išlaidos · ", "").trim(),
+    detail: detail.trim(),
     card: card.replace("DI · ", "").trim(),
     stats: stats.trim(),
     perDecision: perDecision.replaceAll("\n", " "),
@@ -179,7 +183,8 @@ const readTotals = async (page: Page, url: string) => {
 
 /** The cheap model has no price, so its call must stay visible as an unknown part. */
 const compareTotals = async (page: Page, { url }: Stack): Promise<void> => {
-  await page.getByLabel("Aptarti idėją · pakopa vienam kartui").selectOption("cheap");
+  await section(page, "Aprašymas ir aptarimas");
+  await chooseTier(page, "Aptarti idėją", "Pigus");
   const start = button(page, "Aptarti idėją");
   check("a model without a price says so", (await start.innerText()).includes("kaina nežinoma"));
   await start.click();
@@ -214,7 +219,7 @@ const useFreeModel = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await page.goto(url);
   const before = await page.getByText(/^DI · /).innerText();
   await page.getByRole("link", { name: TITLE }).click();
-  await page.getByLabel("Aptarti idėją · pakopa vienam kartui").selectOption("main");
+  await chooseTier(page, "Aptarti idėją", "Pagrindinis");
   const label = await button(page, "Aptarti idėją").innerText();
   check("a :free model is estimated as 0 €", label.includes(`${FREE_MODEL} · 0 €`), label);
   const sent = ai.requests.length;

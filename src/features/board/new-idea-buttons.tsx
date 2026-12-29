@@ -20,7 +20,7 @@ export const NewIdeaPlaceholder = () => (
     trigger={
       <Button
         variant="ghost"
-        className="h-24 w-full rounded-xl border-2 border-dashed border-border text-muted-foreground"
+        className="h-14 w-full rounded-xl border border-dashed border-border text-muted-foreground"
       >
         <PlusIcon />
         {LABEL}

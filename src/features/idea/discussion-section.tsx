@@ -12,6 +12,7 @@ import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
 import { ProposalPanel } from "@/features/proposals/proposal-panel";
 import { pendingProposal } from "@/features/proposals/proposal-store";
+import { SectionBlock } from "./section-block";
 
 interface DiscussionSectionProps {
   readonly idea: Idea;
@@ -54,7 +55,7 @@ export const DiscussionSection = ({
   };
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <SectionBlock title="Aptarimas">
       {comments.length === 0 && !latest.isVisible && (
         <EmptyState icon={MessagesSquareIcon} title="Paklauskite Amber, ar idėja verta dėmesio" />
       )}
@@ -95,6 +96,6 @@ export const DiscussionSection = ({
         lockReason={isBusy ? "Palaukite atsakymo" : null}
         onSend={send}
       />
-    </div>
+    </SectionBlock>
   );
 };

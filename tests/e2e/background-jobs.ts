@@ -101,6 +101,7 @@ const readLog = async (page: Page, stack: Stack): Promise<void> => {
   );
   await entries.nth(0).scrollIntoViewIfNeeded();
   await capture(page, "job-log");
+  await section(page, "Aprašymas ir aptarimas");
 };
 
 const waitOffline = async (context: BrowserContext, page: Page, stack: Stack): Promise<void> => {

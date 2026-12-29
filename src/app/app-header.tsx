@@ -7,7 +7,7 @@ import { boardPath, settingsPath, type Route } from "./router";
 import { SyncIndicator } from "./sync-indicator";
 
 export const AppHeader = ({ page }: Pick<Route, "page">) => (
-  <header className="flex min-h-14 items-center gap-1 border-b px-3 pt-[env(safe-area-inset-top)]">
+  <header className="flex min-h-14 items-center gap-1 border-b px-4 pt-[env(safe-area-inset-top)]">
     {page === "settings" ? (
       <Button variant="ghost" asChild>
         <Link href={boardPath}>

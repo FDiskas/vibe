@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/disclosure";
 import { useAllRows } from "@/db/queries";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { SettingsBlock } from "@/features/settings/settings-block";
@@ -63,12 +64,11 @@ export const SpendStats = () => {
   const months = Map.groupBy(entries, ({ at }) => at.slice(0, MONTH_LENGTH));
   const { mean, count } = estimateAccuracy(jobs);
   return (
-    <SettingsBlock title="Visų idėjų DI išlaidos">
+    <SettingsBlock
+      title="Visų idėjų DI išlaidos"
+      info="Skaičiuojama iš darbų žurnalo. Nežinoma kaina yra darbo, kurio modelio nėra kainų lentelėje arba kurio tiekėjas neatsiuntė naudojimo duomenų."
+    >
       <p className="text-2xl font-semibold tabular-nums">{formatCost(total)}</p>
-      <p className="text-xs text-muted-foreground">
-        Skaičiuojama iš darbų žurnalo. Nežinoma kaina yra darbo, kurio modelio nėra kainų lentelėje
-        arba kurio tiekėjas neatsiuntė naudojimo duomenų.
-      </p>
       <p className="text-sm tabular-nums">
         {labelCostPerDecision(total, decisions)} · {formatCostPerDecision(total, decisions)}
       </p>
@@ -76,13 +76,19 @@ export const SpendStats = () => {
       {budget > 0 && (
         <BudgetUse spent={sumCosts(months.get(currentMonth) ?? []).known} budget={budget} />
       )}
-      <Split name="Pagal darbą" groups={Map.groupBy(entries, ({ kind }) => kind)} />
-      <Split name="Pagal tiekėją" groups={Map.groupBy(entries, ({ provider }) => provider)} />
-      <Split name="Pagal mėnesį (UTC)" groups={months} />
-      <p className="text-sm">
+      <p className="text-sm text-muted-foreground">
         Vidutinė absoliuti prognozės paklaida ·{" "}
         {mean === null ? "dar nėra duomenų" : `${euro(mean)} (${count})`}
       </p>
+      {entries.length > 0 && (
+        <Disclosure title="Išlaidos pagal darbą, tiekėją ir mėnesį">
+          <div className="grid gap-4">
+            <Split name="Pagal darbą" groups={Map.groupBy(entries, ({ kind }) => kind)} />
+            <Split name="Pagal tiekėją" groups={Map.groupBy(entries, ({ provider }) => provider)} />
+            <Split name="Pagal mėnesį (UTC)" groups={months} />
+          </div>
+        </Disclosure>
+      )}
     </SettingsBlock>
   );
 };

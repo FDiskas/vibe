@@ -6,6 +6,7 @@ import {
   AlignRightIcon,
   BoldIcon,
   CodeIcon,
+  EllipsisIcon,
   Heading2Icon,
   Heading3Icon,
   ItalicIcon,
@@ -19,6 +20,7 @@ import {
   Undo2Icon,
   type LucideIcon,
 } from "lucide-react";
+import { useState } from "react";
 import { IconButton } from "@/components/icon-button";
 
 interface ToolbarItem {
@@ -46,6 +48,9 @@ const toggleTable = (editor: Editor): void => {
   if (isInTable(editor)) editor.chain().focus().deleteTable().run();
   else editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
 };
+
+/** Enough for most notes. The rest opens with one button, so a small editor stays small. */
+const BASIC_LABELS = new Set(["Pusjuodis", "Kursyvas", "Sąrašas"]);
 
 const TOOLBAR_ITEMS: ReadonlyArray<ToolbarItem> = [
   {
@@ -140,6 +145,7 @@ interface EditorToolbarProps {
 }
 
 export const EditorToolbar = ({ editor, onAttach }: EditorToolbarProps) => {
+  const [isExpanded, setIsExpanded] = useState(false);
   const states = useEditorState({
     editor,
     selector: ({ editor: current }) =>
@@ -157,18 +163,29 @@ export const EditorToolbar = ({ editor, onAttach }: EditorToolbarProps) => {
       {onAttach && (
         <IconButton label="Pridėti vaizdą" icon={<PaperclipIcon />} onClick={onAttach} />
       )}
-      {TOOLBAR_ITEMS.map(({ label, icon: Icon, isActive, run }, index) => (
-        <IconButton
-          key={label}
-          label={label}
-          icon={<Icon />}
-          variant={states[index]?.isActive ? "secondary" : "ghost"}
-          aria-pressed={isActive ? states[index]?.isActive : undefined}
-          disabled={states[index]?.isDisabled}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => run(editor)}
-        />
-      ))}
+      {TOOLBAR_ITEMS.map(
+        ({ label, icon: Icon, isActive, run }, index) =>
+          (isExpanded || BASIC_LABELS.has(label)) && (
+            <IconButton
+              key={label}
+              label={label}
+              icon={<Icon />}
+              variant={states[index]?.isActive ? "secondary" : "ghost"}
+              aria-pressed={isActive ? states[index]?.isActive : undefined}
+              disabled={states[index]?.isDisabled}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => run(editor)}
+            />
+          ),
+      )}
+      <IconButton
+        label={isExpanded ? "Mažiau formatavimo" : "Daugiau formatavimo"}
+        icon={<EllipsisIcon />}
+        className="text-muted-foreground"
+        aria-expanded={isExpanded}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setIsExpanded(!isExpanded)}
+      />
     </div>
   );
 };

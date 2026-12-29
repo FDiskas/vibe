@@ -6,7 +6,7 @@ import { useEvolu } from "@/db/evolu";
 import { BudgetInput } from "@/features/costs/budget-input";
 import { readBattery } from "@/features/jobs/job-conditions";
 import { isPhone } from "@/features/local/models";
-import { SettingsBlock } from "@/features/settings/settings-block";
+import { CollapsibleBlock } from "@/features/settings/settings-block";
 import { saveSettings, useSettings } from "@/features/settings/setting-store";
 
 /** A phone that hides its charge never runs automatic jobs, and the user must know why. */
@@ -23,11 +23,15 @@ export const AutomationSettings = () => {
   const { paidAutomation, budget, batteryThreshold } = useSettings();
   const hidesCharge = useHidesCharge();
   return (
-    <SettingsBlock title="Automatiniai darbai">
-      <p className="text-sm text-muted-foreground">
-        Lokalūs darbai pasileidžia patys, kai modelis atsisiųstas ir ši kortelė matoma. Vienu metu
-        veikia vienas lokalus darbas. Nepavykęs darbas sustoja ir klausia jūsų.
-      </p>
+    <CollapsibleBlock
+      title="Automatiniai darbai"
+      summary={
+        paidAutomation
+          ? "Patys pasileidžia lokalūs ir mokami darbai"
+          : "Patys pasileidžia tik nemokami lokalūs darbai"
+      }
+      info="Lokalūs darbai pasileidžia patys, kai modelis atsisiųstas ir ši kortelė matoma. Vienu metu veikia vienas lokalus darbas. Nepavykęs darbas sustoja ir klausia jūsų."
+    >
       <label htmlFor="battery-threshold" className="grid gap-1 text-sm">
         Telefone be įkroviklio: mažiausias baterijos lygis (%)
         <Input
@@ -66,6 +70,6 @@ export const AutomationSettings = () => {
           </p>
         </>
       )}
-    </SettingsBlock>
+    </CollapsibleBlock>
   );
 };

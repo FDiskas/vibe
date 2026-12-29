@@ -1,5 +1,4 @@
 import {
-  ChartColumnIcon,
   CloudAlertIcon,
   CloudCheckIcon,
   CloudOffIcon,
@@ -21,7 +20,10 @@ const SYNC_ICONS: Record<SyncType, LucideIcon> = {
   Error: CloudAlertIcon,
 };
 
-/** Shows the sync state and leads to the statistics, where the details are. */
+/** The states that need no words: all is well, or will be in a moment. */
+const QUIET_STATES = new Set<SyncType>(["Synced", "Syncing"]);
+
+/** Leads to the statistics. It uses words only while something differs from the usual state. */
 export const SyncIndicator = () => {
   const sync = useSyncType();
   const Icon = SYNC_ICONS[sync];
@@ -32,8 +34,9 @@ export const SyncIndicator = () => {
         <Button variant="ghost" className="text-muted-foreground" asChild>
           <Link href={settingsPath("stats")} aria-label={label} data-sync={sync}>
             <Icon />
-            <span className="hidden sm:inline">{SYNC_LABELS[sync]}</span>
-            <ChartColumnIcon />
+            {!QUIET_STATES.has(sync) && (
+              <span className="hidden sm:inline">{SYNC_LABELS[sync]}</span>
+            )}
           </Link>
         </Button>
       </TooltipTrigger>

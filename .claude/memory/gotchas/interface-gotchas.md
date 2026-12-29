@@ -11,6 +11,7 @@ updated: 2026-12-29
 - Sonner sets its own font family, so the toaster needs `font-sans!`.
 - A Radix modal turns off pointer events on `body` and closes on a press outside. The toaster needs `pointer-events-auto`, and `DialogContent` ignores presses inside it.
 - `--notice-space` in `globals.css` makes dialogs shorter while a notice shows.
+- A notice shows at the bottom centre, above every open list. The status menu is at the right end of the idea header, so its list stays clear of the notice on a low screen.
 - The Radix select position `item-aligned` puts items above the visible area near the top of the screen. `select.tsx` uses `popper`.
 
 ### Why

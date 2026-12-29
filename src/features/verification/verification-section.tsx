@@ -46,27 +46,29 @@ export const VerificationSection = ({
   return (
     <div className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        {idea.implementationUrl ? (
-          <CopyButton
-            variant="outline"
-            text={buildTestingPrompt({ idea, questions, glossary }, idea.implementationUrl)}
-            label="Kopijuoti testavimo užklausą"
-          />
-        ) : (
-          <ActionButton
-            variant="outline"
-            disabledReason="Pirma įrašykite nuorodą skiltyje „Įgyvendinimas“"
-          >
-            <CopyIcon />
-            Kopijuoti testavimo užklausą
-          </ActionButton>
-        )}
-        <InfoTip text="Duokite užklausą testuojančiam DI agentui. Jis patikrins produktą pagal sprendimus ir grąžins JSON, kurį čia importuosite. Nuorodą įrašykite skiltyje „Įgyvendinimas“." />
-        <ImportDialog ideaId={idea.id} items={items} />
         <Button variant="outline" onClick={() => setIsAdding(true)}>
           <PlusIcon />
           Pridėti punktą
         </Button>
+        <ImportDialog ideaId={idea.id} items={items} />
+        <div className="flex flex-wrap items-center gap-2">
+          {idea.implementationUrl ? (
+            <CopyButton
+              variant="outline"
+              text={buildTestingPrompt({ idea, questions, glossary }, idea.implementationUrl)}
+              label="Kopijuoti testavimo užklausą"
+            />
+          ) : (
+            <ActionButton
+              variant="outline"
+              disabledReason="Pirma įrašykite nuorodą skiltyje „Įgyvendinimas“"
+            >
+              <CopyIcon />
+              Kopijuoti testavimo užklausą
+            </ActionButton>
+          )}
+          <InfoTip text="Duokite užklausą testuojančiam DI agentui. Jis patikrins produktą pagal sprendimus ir grąžins JSON, kurį čia importuosite. Nuorodą įrašykite skiltyje „Įgyvendinimas“." />
+        </div>
       </div>
       {isAdding && (
         <ItemForm

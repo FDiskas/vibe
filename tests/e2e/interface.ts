@@ -185,6 +185,13 @@ const lookAtDialog = async (page: Page): Promise<void> => {
   const manual = await page.getByRole("button", { name: "Klausimas ranka" }).count();
   check("15 one button adds a question", manual === 1, manual);
   await checkPressAreas(page, "idea");
+  await page.setViewportSize(PHONE);
+  await section(page, "Žodynas");
+  await button(page, "Pridėti terminą").waitFor();
+  check("a phone opens every section from one button", true);
+  await capture(page, "idea-phone-section");
+  await page.setViewportSize(DESKTOP);
+  await section(page, "Klausimai");
   await capture(page, "idea-open");
   await button(page, "Eksportuoti").click();
   await page.getByText("Tikslus aprašymas dar nepatvirtintas").waitFor();

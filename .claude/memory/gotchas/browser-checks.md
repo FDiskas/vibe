@@ -16,6 +16,9 @@ Test accounts that reach a real relay stay there. The e2e stack starts its own r
 ### How to apply
 - In a manual check, always set `EVOLU_RELAY_URL` to a test relay.
 - `tests/e2e/fake-local.ts` replaces WebGPU and the inference worker. It does not test a real local model.
+- Text in a closed `<details>` is absent from `innerText`. Open it first (`openBlock`), or read `textContent`.
+- Wait until a dialog is detached before the next click. A click during its exit animation is lost.
+- `getByRole` with a name matches part of the name. An AI button and its tier menu share a label, so use `button()` from `page-actions.ts`.
 - An open modal dialog hides the page from `getByRole`. If a visible link is "not found", look for the welcome dialog first.
 - The 400 or 401 of a forced AI failure and a refused relay connection are expected console errors.
 - Run `bun run e2e` after a change in stores, sync, pairing or the service worker. Unit tests do not run Evolu in a browser.

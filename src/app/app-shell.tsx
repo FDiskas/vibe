@@ -20,11 +20,11 @@ const SKELETON_COLUMNS = 5;
 
 export const BoardSkeleton = () => (
   <div role="status" aria-label="Įkeliama" className="flex h-dvh flex-col overflow-hidden">
-    <div className="flex h-14 items-center justify-between border-b px-3">
+    <div className="flex h-14 items-center justify-between border-b px-4">
       <Skeleton className="h-6 w-32" />
       <Skeleton className="size-11" />
     </div>
-    <div className="flex flex-1 gap-3 p-3">
+    <div className="flex flex-1 gap-4 p-4">
       {Array.from({ length: SKELETON_COLUMNS }, (_, index) => (
         <Skeleton key={index} className="h-full w-72 shrink-0" />
       ))}

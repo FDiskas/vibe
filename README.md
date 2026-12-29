@@ -76,13 +76,13 @@ An OpenAI-compatible service must allow requests from other websites (CORS). For
 
 A paid job starts only with a button, unless you allow paid automation. Use **Generuoti klausimus** for the first set of up to ten questions, and **Atnaujinti klausimus** for one more question later. Check consistency explicitly before marking an idea ready and before exporting.
 
-**Nustatymai → DI** lets you change the default tier per job and set a cheaper model for the same provider. For a custom endpoint the cheap tier uses the selected model until you specify a different one. The adjacent selector applies once. The label of a button is binding: the job uses that tier and that model, and it asks once. When a job fails, or the answer is invalid or has a confidence score below 0.6, the job stops and shows the error. A retry on the same device and an escalation to an API are separate buttons, and an escalation first asks you to confirm the tier, the model and the estimated cost. Only a model whose id ends in `:free` repeats a bad answer once by itself, because it costs nothing.
+**Nustatymai → DI → Automatinis modelių parinkimas** (closed at first) lets you change the default tier per job and set a cheaper model for the same provider. For a custom endpoint the cheap tier uses the selected model until you specify a different one. The arrow next to an AI button picks another tier for one run. The label of a button is binding: the job uses that tier and that model, and it asks once. When a job fails, or the answer is invalid or has a confidence score below 0.6, the job stops and shows the error. A retry on the same device and an escalation to an API are separate buttons, and an escalation first asks you to confirm the tier, the model and the estimated cost. Only a model whose id ends in `:free` repeats a bad answer once by itself, because it costs nothing.
 
 **Vidinis DI kontekstas** creates English hints on this device. Focused prompts can include those hints, up to four related decisions and a checklist of covered topics. The precise description and final consistency review keep all decisions. Images are reduced to 1024 px for their reusable description.
 
 ### Automatic jobs
 
-The table in **Nustatymai → DI** has a trigger for each job: **Rankinis** (button only), **Automatinis** (starts on its event) or **Išjungtas** (not offered).
+The same table has a trigger for each job: **Rankinis** (button only), **Automatinis** (starts on its event) or **Išjungtas** (not offered).
 
 | Event | Automatic jobs |
 | --- | --- |
@@ -103,7 +103,7 @@ Inference runs in a cancellable dedicated worker. Model files stay in the browse
 
 ### Cost accounting
 
-The idea card, detail view and Stats sum call amounts saved in the job log. Nullable fields preserve existing rows. A total shows the known sum and, next to it, the number of unknown prices. A price is unknown when the model is not in the price table or the provider sent no usage. Local calls, result cache hits, `:free` models and requests that the provider refused cost zero. Web search is off for `:free` models, because OpenRouter charges for it separately. Each estimate uses up to 20 recent priced calls for that job kind, tier and model, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. Stats reports mean absolute error in euros and warns at 80% of a positive monthly budget, using UTC months.
+The idea card, the **DI išlaidos** section of an idea and Stats sum call amounts saved in the job log. Nullable fields preserve existing rows. A total shows the known sum and, next to it, the number of unknown prices. A price is unknown when the model is not in the price table or the provider sent no usage. Local calls, result cache hits, `:free` models and requests that the provider refused cost zero. Web search is off for `:free` models, because OpenRouter charges for it separately. Each estimate uses up to 20 recent priced calls for that job kind, tier and model, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. Stats reports mean absolute error in euros and warns at 80% of a positive monthly budget, using UTC months.
 
 [prices.ts](src/features/costs/prices.ts) records effective dates and USD rates per million tokens from [OpenAI](https://developers.openai.com/api/docs/pricing), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [Google](https://aistudio.google.com/docs/pricing). It uses a fixed accounting conversion of €0.90 per USD. OpenRouter's reported USD charge takes precedence when available. Set custom input, cached input and output rates in euros under **Tarifai**. Each new call stores its price version and computed amount. Future changes leave historical totals intact. Provider invoices may differ due to exchange rates, search fees, taxes or discounts.
 

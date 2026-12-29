@@ -128,11 +128,23 @@ export const latestJob = (
 const PROBLEM_STATES = new Set<JobView["state"]>(["failed", "stuck", "interrupted"]);
 export const isJobProblem = ({ state }: JobView): boolean => PROBLEM_STATES.has(state);
 
-/** The newest automatic job of each kind and target, unless nothing about it is open. */
-const newestAutomaticJobs = (jobs: ReadonlyArray<JobLog>): JobLog[] =>
+/** The newest job of each kind and target, unless nothing about it is open. */
+const newestOpenJobs = (jobs: ReadonlyArray<JobLog>): JobLog[] =>
   [...Map.groupBy(jobs, ({ jobKind, targetId }) => `${jobKind}:${targetId ?? ""}`).values()]
     .flatMap((same) => same.toSorted((a, b) => a.queuedAt.localeCompare(b.queuedAt)).at(-1) ?? [])
-    .filter((job) => isAutomatic(job) && !isJobSettled(job));
+    .filter((job) => !isJobSettled(job));
+
+const newestAutomaticJobs = (jobs: ReadonlyArray<JobLog>): JobLog[] =>
+  newestOpenJobs(jobs).filter(isAutomatic);
+
+export type JobSignalState = "active" | "problem" | null;
+
+/** What a closed place must tell about its jobs: AI works there, or a job there needs the user. */
+export const jobSignalOf = (jobs: ReadonlyArray<JobLog>, now: number): JobSignalState => {
+  const views = newestOpenJobs(jobs).map((job) => toJobView(job, now));
+  if (views.some(isJobActive)) return "active";
+  return views.some(isJobProblem) ? "problem" : null;
+};
 
 /** The automatic jobs that run, or that stopped and wait for a decision. */
 export const openAutomaticJobs = (jobs: ReadonlyArray<JobLog>, now: number): JobLog[] =>

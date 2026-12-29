@@ -1,5 +1,4 @@
 import { ArchiveRestoreIcon, Trash2Icon } from "lucide-react";
-import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { useEvolu, useEvoluApp } from "@/db/evolu";
 import { useDeletedIdeas } from "@/db/queries";
@@ -11,14 +10,16 @@ import { PairingPanel } from "@/features/pairing/pairing-panel";
 import { confirm } from "@/lib/confirm";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { deleteAllLocalData } from "./delete-all";
-import { SettingsBlock, SettingsGrid } from "./settings-block";
+import { SettingsBlock, SettingsColumn, SettingsGrid } from "./settings-block";
 
 const DELETE_WORD = "IŠTRINTI";
 
 const TrashList = () => {
   const db = useEvolu();
   const ideas = useDeletedIdeas();
-  if (ideas.length === 0) return <EmptyState icon={Trash2Icon} title="Šiukšlinė tuščia" />;
+  if (ideas.length === 0) {
+    return <p className="text-sm text-muted-foreground">Šiukšlinė tuščia</p>;
+  }
   return (
     <ul className="divide-y">
       {ideas.map(({ id, title }) => (
@@ -73,36 +74,40 @@ const DeleteAllButton = () => {
 
 export const DataTab = () => (
   <SettingsGrid>
-    <SettingsBlock
-      title="Prijungti telefoną ar kitą naršyklę"
-      info="QR kode yra tik vienkartinis raktas. Serveris dvi minutes laiko užšifruotus duomenis, kurių pats perskaityti negali."
-    >
-      <PairingPanel />
-    </SettingsBlock>
-    <SettingsBlock
-      title="Atkūrimo frazė"
-      info="Tai vienintelis būdas atgauti duomenis, kai neturite kito prijungto įrenginio. Laikykite ją slaptažodžių tvarkyklėje."
-    >
-      <MnemonicPanel />
-    </SettingsBlock>
-    <SettingsBlock
-      title="Atverti turimą paskyrą"
-      info="Šio įrenginio dabartinė paskyra neišnyks – ji liks sąraše."
-    >
-      <JoinForm />
-      <AccountList />
-    </SettingsBlock>
-    <SettingsBlock
-      title="Atsarginė kopija"
-      info="Kopijoje yra visos idėjos ir priedai. DI raktų joje nėra. Ji nešifruota, tad saugokite failą."
-    >
-      <BackupPanel />
-    </SettingsBlock>
-    <SettingsBlock title="Šiukšlinė">
-      <TrashList />
-    </SettingsBlock>
-    <SettingsBlock title="Šio įrenginio duomenys">
-      <DeleteAllButton />
-    </SettingsBlock>
+    <SettingsColumn>
+      <SettingsBlock
+        title="Prijungti telefoną ar kitą naršyklę"
+        info="QR kode yra tik vienkartinis raktas. Serveris dvi minutes laiko užšifruotus duomenis, kurių pats perskaityti negali."
+      >
+        <PairingPanel />
+      </SettingsBlock>
+      <SettingsBlock
+        title="Atkūrimo frazė"
+        info="Tai vienintelis būdas atgauti duomenis, kai neturite kito prijungto įrenginio. Laikykite ją slaptažodžių tvarkyklėje."
+      >
+        <MnemonicPanel />
+      </SettingsBlock>
+      <SettingsBlock
+        title="Atverti turimą paskyrą"
+        info="Šio įrenginio dabartinė paskyra neišnyks – ji liks sąraše."
+      >
+        <JoinForm />
+        <AccountList />
+      </SettingsBlock>
+    </SettingsColumn>
+    <SettingsColumn>
+      <SettingsBlock
+        title="Atsarginė kopija"
+        info="Kopijoje yra visos idėjos ir priedai. DI raktų joje nėra. Ji nešifruota, tad saugokite failą."
+      >
+        <BackupPanel />
+      </SettingsBlock>
+      <SettingsBlock title="Šiukšlinė">
+        <TrashList />
+      </SettingsBlock>
+      <SettingsBlock title="Šio įrenginio duomenys">
+        <DeleteAllButton />
+      </SettingsBlock>
+    </SettingsColumn>
   </SettingsGrid>
 );

@@ -152,6 +152,7 @@ const openKeyPage = async (context: BrowserContext, page: Page): Promise<void> =
   await context.route("https://aistudio.google.com/**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<h1>Keys</h1>" }),
   );
+  await page.locator("summary", { hasText: "Keisti prieigą" }).click();
   const [popup] = await Promise.all([
     context.waitForEvent("page"),
     button(page, "Atidaryti Google Gemini raktų puslapį").click(),

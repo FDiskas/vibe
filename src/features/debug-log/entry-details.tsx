@@ -2,6 +2,7 @@ import { RotateCcwIcon } from "lucide-react";
 import { useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { CopyButton, CopyIconButton } from "@/components/copy-button";
+import { Disclosure } from "@/components/disclosure";
 import { euro } from "@/features/costs/ledger";
 import { TIERS, tiers, type Tier } from "@/features/routing/route";
 import { formatBytes } from "@/lib/format";
@@ -55,10 +56,9 @@ function Answer({ entry, label }: { entry: DebugEntry; label: string }) {
       {entry.error && <p className="whitespace-pre-wrap text-destructive">{entry.error}</p>}
       <Block label={label} text={response || rawResponse} />
       {response && rawResponse && rawResponse !== response && (
-        <details>
-          <summary className="cursor-pointer py-3 text-xs">Visas tiekėjo atsakymas</summary>
+        <Disclosure title="Visas tiekėjo atsakymas">
           <Block label="HTTP atsakymas" text={rawResponse} />
-        </details>
+        </Disclosure>
       )}
     </div>
   );

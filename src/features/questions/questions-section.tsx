@@ -1,4 +1,5 @@
 import { CircleHelpIcon } from "lucide-react";
+import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { useIdeaQuestionComments } from "@/db/queries";
 import type { Attachment, Idea, JobLog, Question } from "@/db/rows";
@@ -7,7 +8,7 @@ import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
 import { ManualQuestionDialog } from "./manual-question-dialog";
 import { QuestionCard } from "./question-card";
-import { sortQuestions } from "./question-flow";
+import { expandedQuestionId, sortQuestions, type QuestionChoice } from "./question-flow";
 
 /** One action at a time: the first set of questions, and later one more question. */
 const FIRST_QUESTIONS = { kind: "question-batch", label: "Generuoti klausimus" } as const;
@@ -26,23 +27,37 @@ export const QuestionsSection = ({ idea, questions, jobs, attachments }: Questio
   const batch = useJob(jobs, "question-batch");
   const generation = useJob(jobs, "question-generation");
   const action = questions.length === 0 ? FIRST_QUESTIONS : MORE_QUESTIONS;
+  const [choice, setChoice] = useState<QuestionChoice | null>(null);
+  const sorted = sortQuestions(questions);
+  const expandedId = expandedQuestionId(sorted, choice);
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="grid min-w-0 gap-4">
       <JobStatus jobs={jobs} kind="question-batch" />
       <JobStatus jobs={jobs} kind="question-generation" />
       {questions.length === 0 && !generation.isVisible && (
         <EmptyState icon={CircleHelpIcon} title="Klausimų dar nėra" />
       )}
-      {sortQuestions(questions).map((question) => (
-        <QuestionCard
-          key={question.id}
-          question={question}
-          comments={commentsByQuestion.get(question.id) ?? []}
-          jobs={jobs}
-          attachments={attachments}
-        />
-      ))}
-      <div className="flex flex-wrap gap-2">
+      {sorted.length > 0 && (
+        <div className="divide-y rounded-lg border">
+          {sorted.map((question) => (
+            <QuestionCard
+              key={question.id}
+              question={question}
+              comments={commentsByQuestion.get(question.id) ?? []}
+              jobs={jobs}
+              attachments={attachments}
+              isExpanded={question.id === expandedId}
+              onExpandedChange={(isExpanded) =>
+                setChoice({
+                  id: isExpanded ? question.id : null,
+                  wasOpen: question.status === "open",
+                })
+              }
+            />
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
         <Generate
           key={action.kind}
           {...action}
