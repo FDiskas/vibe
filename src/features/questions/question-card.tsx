@@ -1,0 +1,152 @@
+import {
+  BanIcon,
+  ChevronDownIcon,
+  CircleHelpIcon,
+  CircleCheckBigIcon,
+  EyeIcon,
+  RotateCcwIcon,
+} from "lucide-react";
+import { useState } from "react";
+import { MarkdownView } from "@/components/markdown/markdown-view";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useEvolu } from "@/db/evolu";
+import { useQuestionComments } from "@/db/queries";
+import type { Attachment, JobLog, Question } from "@/db/rows";
+import { useRequestJob } from "@/features/ai/use-request-job";
+import { useAttachFiles } from "@/features/attachments/use-attachments";
+import { CommentComposer } from "@/features/comments/comment-composer";
+import { CommentThread } from "@/features/comments/comment-thread";
+import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { ManualDecision, SuggestedDecision, useCancelQuestion } from "./decision-panel";
+import { reopenQuestion, setNeedsReview } from "./question-store";
+
+const STATUS_ICONS = {
+  open: CircleHelpIcon,
+  resolved: CircleCheckBigIcon,
+  cancelled: BanIcon,
+};
+const STATUS_LABELS = {
+  open: "Laukia atsakymo",
+  resolved: "Atsakyta",
+  cancelled: "Atšauktas",
+};
+
+interface QuestionCardProps {
+  readonly question: Question;
+  readonly jobs: ReadonlyArray<JobLog>;
+  readonly attachments: ReadonlyArray<Attachment>;
+}
+
+const QuestionDiscussion = ({ question, jobs, attachments }: QuestionCardProps) => {
+  const db = useEvolu();
+  const comments = useQuestionComments(question.id);
+  const requestJob = useRequestJob();
+  const attachFiles = useAttachFiles();
+  const reply = useJob(jobs, "question-reply", question.id);
+  const { id: questionId, ideaId } = question;
+
+  const send = (bodyMarkdown: string, files: ReadonlyArray<File>): void => {
+    const { id } = db.insert("comment", {
+      questionId,
+      author: "user",
+      bodyMarkdown,
+    });
+    void attachFiles(files, { ideaId, ownerKind: "comment", attachedToId: id });
+    void requestJob({ kind: "question-reply", ideaId, targetId: questionId });
+  };
+
+  return (
+    <>
+      <CommentThread comments={comments} attachments={attachments} />
+      <JobStatus jobs={jobs} kind="question-reply" targetId={questionId} />
+      {question.status === "open" && (
+        <>
+          <SuggestedDecision question={question} />
+          <CommentComposer
+            draftName={`question-comment.${questionId}`}
+            label="Atsakykite arba klauskite"
+            lockReason={reply.isActive ? "Palaukite atsakymo" : null}
+            onSend={send}
+          />
+        </>
+      )}
+    </>
+  );
+};
+
+const QuestionActions = ({ question }: Pick<QuestionCardProps, "question">) => {
+  const db = useEvolu();
+  const cancel = useCancelQuestion(question);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {question.needsReview ? (
+        <Button variant="outline" onClick={() => setNeedsReview(db, question.id, false)}>
+          <EyeIcon />
+          Peržiūrėjau
+        </Button>
+      ) : null}
+      {question.status === "open" ? (
+        <Button variant="ghost" onClick={cancel}>
+          <BanIcon />
+          Atšaukti klausimą
+        </Button>
+      ) : (
+        <Button variant="ghost" onClick={() => reopenQuestion(db, question)}>
+          <RotateCcwIcon />
+          Atverti iš naujo
+        </Button>
+      )}
+    </div>
+  );
+};
+
+export const QuestionCard = ({ question, jobs, attachments }: QuestionCardProps) => {
+  const [isOpen, setIsOpen] = useState(question.status === "open");
+  const [lastStatus, setLastStatus] = useState(question.status);
+  if (lastStatus !== question.status) {
+    setLastStatus(question.status);
+    setIsOpen(question.status === "open");
+  }
+  const StatusIcon = STATUS_ICONS[question.status];
+  return (
+    <Collapsible open={isOpen} onOpenChange={setIsOpen} asChild>
+      <Card className="gap-0 py-0" data-question-status={question.status}>
+        <CardHeader className="block p-0">
+          <CollapsibleTrigger asChild>
+            <Button
+              variant="ghost"
+              className="group h-auto min-h-12 w-full justify-start px-4 py-2 text-left whitespace-normal"
+            >
+              <StatusIcon
+                aria-label={STATUS_LABELS[question.status]}
+                className={
+                  question.status === "resolved" ? "text-primary" : "text-muted-foreground"
+                }
+              />
+              <span className="min-w-0 flex-1 break-words">{question.title}</span>
+              {question.needsReview ? <Badge variant="outline">Peržiūrėti</Badge> : null}
+              <ChevronDownIcon className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+            </Button>
+          </CollapsibleTrigger>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent className="grid min-w-0 gap-4 px-4 pb-4">
+            {question.bodyMarkdown && <MarkdownView markdown={question.bodyMarkdown} />}
+            {question.status === "resolved" && question.decisionMarkdown && (
+              <div className="grid gap-1 rounded-md bg-primary/10 p-3">
+                <p className="text-xs font-medium text-muted-foreground">Sprendimas</p>
+                <MarkdownView markdown={question.decisionMarkdown} />
+              </div>
+            )}
+            <QuestionDiscussion question={question} jobs={jobs} attachments={attachments} />
+            {question.status !== "cancelled" && <ManualDecision question={question} />}
+            <QuestionActions question={question} />
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
+  );
+};

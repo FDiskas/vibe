@@ -1,0 +1,153 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.511 0.096 186.39);
+  --primary-foreground: oklch(0.99 0.01 186);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.48 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --warning: oklch(0.96 0.05 85);
+  --warning-foreground: oklch(0.42 0.1 65);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.6 0.11 184);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.777 0.12 181.9);
+  --primary-foreground: oklch(0.2 0.03 186);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --warning: oklch(0.3 0.05 75);
+  --warning-foreground: oklch(0.88 0.1 85);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.7 0.11 182);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Markdown looks the same in the editor and in read-only text. */
+@utility markdown {
+  @apply text-sm leading-relaxed break-words;
+
+  & > * + * {
+    @apply mt-3;
+  }
+  & h1,
+  & h2 {
+    @apply mt-5 text-base font-semibold first:mt-0;
+  }
+  & h3,
+  & h4 {
+    @apply mt-4 font-semibold first:mt-0;
+  }
+  & ul {
+    @apply list-disc space-y-1 pl-5;
+  }
+  & ol {
+    @apply list-decimal space-y-1 pl-5;
+  }
+  & blockquote {
+    @apply border-l-2 border-primary/40 pl-3 text-muted-foreground;
+  }
+  & a {
+    @apply text-primary underline underline-offset-4;
+  }
+  & code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
+  }
+  & pre {
+    @apply overflow-x-auto rounded-md bg-muted p-3;
+  }
+  & pre code {
+    @apply bg-transparent p-0;
+  }
+  & table {
+    @apply block w-full overflow-x-auto border-collapse;
+  }
+  & th,
+  & td {
+    @apply min-w-16 border px-3 py-1.5 align-top;
+  }
+  & th {
+    @apply bg-muted font-medium;
+  }
+  & hr {
+    @apply border-border;
+  }
+  & [align="center"] {
+    @apply text-center;
+  }
+  & [align="right"] {
+    @apply text-right;
+  }
+}
+
+/* Tiptap marks an empty editor with this class. */
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  @apply pointer-events-none float-left h-0 text-muted-foreground;
+}
+.tiptap .selectedCell {
+  @apply bg-accent;
+}

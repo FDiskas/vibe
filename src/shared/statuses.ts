@@ -1,0 +1,70 @@
+export const IDEA_STATUSES = [
+  "idea",
+  "questions",
+  "ready",
+  "analyzing",
+  "implementing",
+  "done",
+  "cancelled",
+] as const;
+export type IdeaStatus = (typeof IDEA_STATUSES)[number];
+
+export const IDEA_STATUS_LABELS: Record<IdeaStatus, string> = {
+  idea: "Idėja",
+  questions: "Klausimai",
+  ready: "Paruošta",
+  analyzing: "Analizuojama",
+  implementing: "Įgyvendinama",
+  done: "Baigta",
+  cancelled: "Atšaukta",
+};
+
+export const isIdeaStatus = (value: unknown): value is IdeaStatus =>
+  IDEA_STATUSES.some((status) => status === value);
+
+export const QUESTION_STATUSES = ["open", "resolved", "cancelled"] as const;
+export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
+
+export const DECISION_SOURCES = ["ai-suggested", "manual"] as const;
+export type DecisionSource = (typeof DECISION_SOURCES)[number];
+
+export const AUTHORS = ["user", "ai"] as const;
+export type Author = (typeof AUTHORS)[number];
+
+export const GLOSSARY_SOURCES = ["manual", "ai"] as const;
+export type GlossarySource = (typeof GLOSSARY_SOURCES)[number];
+
+export const CONFLICT_STATUSES = ["open", "dismissed", "turned-into-question"] as const;
+export type ConflictStatus = (typeof CONFLICT_STATUSES)[number];
+
+export const VERIFICATION_STATUSES = ["waiting", "done", "rejected"] as const;
+export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
+
+export const ATTACHMENT_OWNER_KINDS = [
+  "description",
+  "verification",
+  "comment",
+  "thumbnail",
+] as const;
+export type AttachmentOwnerKind = (typeof ATTACHMENT_OWNER_KINDS)[number];
+
+export const PROPOSAL_KINDS = ["description", "precise", "export"] as const;
+export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
+
+export const PROPOSAL_STATUSES = ["pending", "accepted", "rejected"] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+
+export const JOB_STATUSES = ["queued", "running", "done", "failed", "stuck"] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+export const JOB_KINDS = [
+  "idea-discussion",
+  "idea-reply",
+  "question-generation",
+  "question-reply",
+  "consistency",
+  "precise-description",
+  "export-regeneration",
+  "analysis",
+] as const;
+export type JobKind = (typeof JOB_KINDS)[number];

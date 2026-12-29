@@ -1,0 +1,133 @@
+import { createIdFromString } from "@evolu/common";
+import { useMemo } from "react";
+import { z } from "zod";
+import { capabilitiesSchema, type AiCredential } from "@/shared/ai-contract";
+import {
+  defaultCapabilities,
+  isClientProvider,
+  PROVIDER_IDS,
+  type ModelCapabilities,
+  type ProviderId,
+} from "@/shared/providers";
+import type { Db } from "@/db/evolu";
+import { loadAllRows, useAllRows } from "@/db/queries";
+import type { Credential, Setting } from "@/db/rows";
+import { toFlag } from "@/db/values";
+
+export const THEMES = ["system", "light", "dark"] as const;
+export type Theme = (typeof THEMES)[number];
+
+export const ANSWER_LANGUAGES = { lt: "Lietuvių", en: "Anglų" } as const;
+export type AnswerLanguage = keyof typeof ANSWER_LANGUAGES;
+
+/** Every synced setting with the value used until the user picks one. */
+const settingSchemas = {
+  theme: z.enum(THEMES).catch("system"),
+  answerLanguage: z.enum(["lt", "en"]).catch("lt"),
+  providerId: z.enum(PROVIDER_IDS).nullable().catch(null),
+  modelId: z.string().catch(""),
+  modelCapabilities: capabilitiesSchema.nullable().catch(null),
+};
+
+export type Settings = {
+  readonly [K in keyof typeof settingSchemas]: z.infer<(typeof settingSchemas)[K]>;
+};
+
+const parseJson = (text: string | undefined): unknown => {
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+export const readSettings = (rows: ReadonlyArray<Pick<Setting, "key" | "value">>): Settings => {
+  const values = new Map(rows.map(({ key, value }) => [key, value]));
+  return Object.fromEntries(
+    Object.entries(settingSchemas).map(([key, schema]) => [
+      key,
+      schema.parse(parseJson(values.get(key)) ?? null),
+    ]),
+  ) as Settings;
+};
+
+/** The same key gives the same id on every device, so synced settings cannot duplicate. */
+export const saveSettings = (db: Db, changes: Partial<Settings>): void => {
+  for (const [key, value] of Object.entries(changes)) {
+    db.upsert("setting", {
+      id: createIdFromString<"Setting">(`setting:${key}`),
+      key,
+      value: JSON.stringify(value),
+    });
+  }
+};
+
+export const useSettings = (): Settings => {
+  const rows = useAllRows("setting");
+  return useMemo(() => readSettings(rows), [rows]);
+};
+
+export const useCredentials = (): Credential[] => useAllRows("credential");
+
+export interface CredentialInput {
+  readonly provider: ProviderId;
+  readonly secret: string;
+  readonly baseUrl: string | null;
+  readonly authKind: "api-key" | "oauth";
+}
+
+export const saveCredential = (db: Db, input: CredentialInput): void => {
+  db.upsert("credential", {
+    id: createIdFromString<"Credential">(`credential:${input.provider}`),
+    ...input,
+    isDeleted: toFlag(false),
+  });
+};
+
+export const deleteCredential = (db: Db, { id }: Pick<Credential, "id">): void => {
+  db.update("credential", { id, secret: "", isDeleted: toFlag(true) });
+};
+
+export interface AiSetup {
+  readonly credential: AiCredential;
+  readonly model: string;
+  readonly capabilities: ModelCapabilities;
+  readonly language: AnswerLanguage;
+}
+
+/** Returns null when AI cannot run yet, for example without a key. */
+export const resolveAiSetup = (
+  settings: Settings,
+  credentials: ReadonlyArray<Credential>,
+): AiSetup | null => {
+  const { providerId: provider, modelId: model, modelCapabilities, answerLanguage } = settings;
+  if (provider === null) return null;
+  const stored = credentials.find((credential) => credential.provider === provider);
+  const isClient = isClientProvider(provider);
+  if (!isClient && (!stored || !model)) return null;
+  return {
+    credential: {
+      provider,
+      secret: stored?.secret ?? "",
+      baseUrl: stored?.baseUrl ?? null,
+    },
+    model,
+    capabilities: modelCapabilities ?? defaultCapabilities(provider, model),
+    language: answerLanguage,
+  };
+};
+
+export const useAiSetup = (): AiSetup | null => {
+  const settings = useSettings();
+  const credentials = useCredentials();
+  return useMemo(() => resolveAiSetup(settings, credentials), [settings, credentials]);
+};
+
+export const loadAiSetup = async (db: Db): Promise<AiSetup | null> => {
+  const [settings, credentials] = await Promise.all([
+    loadAllRows(db, "setting"),
+    loadAllRows(db, "credential"),
+  ]);
+  return resolveAiSetup(readSettings(settings), credentials);
+};

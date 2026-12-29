@@ -1,0 +1,13 @@
+**/node_modules
+.git
+.claude
+.vscode
+.idea
+dist
+tests
+coverage
+.env
+.env.*
+*.md
+Dockerfile
+docker-compose*.yml

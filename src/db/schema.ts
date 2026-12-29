@@ -1,0 +1,202 @@
+import { FiniteNumber, id, nullOr, SqliteBoolean, String as Text } from "@evolu/common";
+import { z } from "zod";
+import {
+  ATTACHMENT_OWNER_KINDS,
+  AUTHORS,
+  CONFLICT_STATUSES,
+  DECISION_SOURCES,
+  GLOSSARY_SOURCES,
+  IDEA_STATUSES,
+  JOB_KINDS,
+  JOB_STATUSES,
+  PROPOSAL_KINDS,
+  PROPOSAL_STATUSES,
+  QUESTION_STATUSES,
+  VERIFICATION_STATUSES,
+} from "@/shared/statuses";
+import { PROVIDER_IDS } from "@/shared/providers";
+
+export const IdeaId = id("Idea");
+export type IdeaId = typeof IdeaId.Output;
+export const QuestionId = id("Question");
+export type QuestionId = typeof QuestionId.Output;
+export const CommentId = id("Comment");
+export type CommentId = typeof CommentId.Output;
+export const IdeaCommentId = id("IdeaComment");
+export type IdeaCommentId = typeof IdeaCommentId.Output;
+export const GlossaryTermId = id("GlossaryTerm");
+export type GlossaryTermId = typeof GlossaryTermId.Output;
+export const ConflictId = id("Conflict");
+export type ConflictId = typeof ConflictId.Output;
+export const VerificationItemId = id("VerificationItem");
+export type VerificationItemId = typeof VerificationItemId.Output;
+export const AttachmentId = id("Attachment");
+export type AttachmentId = typeof AttachmentId.Output;
+export const AttachmentChunkId = id("AttachmentChunk");
+export type AttachmentChunkId = typeof AttachmentChunkId.Output;
+export const JobLogId = id("JobLog");
+export type JobLogId = typeof JobLogId.Output;
+export const SettingId = id("Setting");
+export type SettingId = typeof SettingId.Output;
+export const CredentialId = id("Credential");
+export type CredentialId = typeof CredentialId.Output;
+export const ProposalId = id("Proposal");
+export type ProposalId = typeof ProposalId.Output;
+export const AnalysisReportId = id("AnalysisReport");
+export type AnalysisReportId = typeof AnalysisReportId.Output;
+
+const NullableText = nullOr(Text);
+const NullableNumber = nullOr(FiniteNumber);
+const NullableBoolean = nullOr(SqliteBoolean);
+
+/** Evolu sets `createdAt` itself, so an imported backup keeps the original time here. */
+const restorable = { importedCreatedAt: NullableText };
+
+export const Schema = {
+  idea: {
+    id: IdeaId,
+    title: Text,
+    descriptionMarkdown: Text,
+    status: z.enum(IDEA_STATUSES),
+    position: Text,
+    implementationUrl: NullableText,
+    implementationNotes: NullableText,
+    acceptedPromptMarkdown: NullableText,
+    acceptedPromptStale: NullableBoolean,
+    ...restorable,
+  },
+  question: {
+    id: QuestionId,
+    ideaId: IdeaId,
+    title: Text,
+    bodyMarkdown: Text,
+    status: z.enum(QUESTION_STATUSES),
+    decisionMarkdown: NullableText,
+    decisionSource: z.enum(DECISION_SOURCES).nullable(),
+    suggestedDecisionMarkdown: NullableText,
+    suggestedCancelReason: NullableText,
+    needsReview: NullableBoolean,
+    position: Text,
+    resolvedAt: NullableText,
+    ...restorable,
+  },
+  comment: {
+    id: CommentId,
+    questionId: QuestionId,
+    author: z.enum(AUTHORS),
+    bodyMarkdown: Text,
+    isAcceptedDecision: NullableBoolean,
+    ...restorable,
+  },
+  ideaComment: {
+    id: IdeaCommentId,
+    ideaId: IdeaId,
+    author: z.enum(AUTHORS),
+    bodyMarkdown: Text,
+    ...restorable,
+  },
+  glossaryTerm: {
+    id: GlossaryTermId,
+    ideaId: IdeaId,
+    term: Text,
+    definitionMarkdown: Text,
+    source: z.enum(GLOSSARY_SOURCES),
+    ...restorable,
+  },
+  conflict: {
+    id: ConflictId,
+    ideaId: IdeaId,
+    statementA: Text,
+    statementB: Text,
+    sourceA: Text,
+    sourceB: Text,
+    status: z.enum(CONFLICT_STATUSES),
+    ...restorable,
+  },
+  verificationItem: {
+    id: VerificationItemId,
+    ideaId: IdeaId,
+    title: Text,
+    detailMarkdown: Text,
+    fixPromptMarkdown: Text,
+    status: z.enum(VERIFICATION_STATUSES),
+    position: Text,
+    ...restorable,
+  },
+  proposal: {
+    id: ProposalId,
+    ideaId: IdeaId,
+    kind: z.enum(PROPOSAL_KINDS),
+    bodyMarkdown: Text,
+    status: z.enum(PROPOSAL_STATUSES),
+    /** Fingerprint of the decisions that a precise description was built from. */
+    decisionsKey: NullableText,
+    ...restorable,
+  },
+  analysisReport: {
+    id: AnalysisReportId,
+    ideaId: IdeaId,
+    reportMarkdown: Text,
+    blockersMarkdown: NullableText,
+    webSearchEnabled: SqliteBoolean,
+    ...restorable,
+  },
+  attachment: {
+    id: AttachmentId,
+    ideaId: IdeaId,
+    ownerKind: z.enum(ATTACHMENT_OWNER_KINDS),
+    /** The id of the idea, verification item, comment or attachment that this file belongs to. */
+    attachedToId: Text,
+    fileName: Text,
+    mimeType: Text,
+    byteSize: FiniteNumber,
+    sha256: Text,
+    width: NullableNumber,
+    height: NullableNumber,
+    thumbnailAttachmentId: nullOr(AttachmentId),
+    ...restorable,
+  },
+  attachmentChunk: {
+    id: AttachmentChunkId,
+    /** Derived from the sha256, so identical files share one set of chunks. */
+    attachmentId: AttachmentId,
+    index: FiniteNumber,
+    dataBase64: Text,
+    ...restorable,
+  },
+  jobLog: {
+    id: JobLogId,
+    ideaId: nullOr(IdeaId),
+    targetId: NullableText,
+    deviceId: Text,
+    jobKind: z.enum(JOB_KINDS),
+    attempt: FiniteNumber,
+    status: z.enum(JOB_STATUSES),
+    queuedAt: Text,
+    startedAt: NullableText,
+    finishedAt: NullableText,
+    durationMs: NullableNumber,
+    contextChars: NullableNumber,
+    errorName: NullableText,
+    errorMessage: NullableText,
+    note: NullableText,
+    ...restorable,
+  },
+  setting: {
+    id: SettingId,
+    key: Text,
+    value: Text,
+    ...restorable,
+  },
+  /** Synced end-to-end encrypted. Must never reach a backup, an export or a log. */
+  credential: {
+    id: CredentialId,
+    provider: z.enum(PROVIDER_IDS),
+    secret: Text,
+    baseUrl: NullableText,
+    authKind: z.enum(["api-key", "oauth"]),
+  },
+};
+
+export type AppSchema = typeof Schema;
+export type TableName = keyof AppSchema;

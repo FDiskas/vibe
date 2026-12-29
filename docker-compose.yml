@@ -1,0 +1,33 @@
+# Local or single-server start: docker compose up --build
+services:
+  app:
+    build: .
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      EVOLU_RELAY_URL: ${EVOLU_RELAY_URL:-ws://localhost:4000}
+      APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:-}
+      ALLOW_PRIVATE_AI_ENDPOINTS: ${ALLOW_PRIVATE_AI_ENDPOINTS:-false}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+    volumes:
+      - ai-client-home:/home/bun
+    logging:
+      driver: local
+    restart: unless-stopped
+
+  evolu-relay:
+    # The image has its own health check on /health.
+    image: docker.io/evoluhq/relay:4.3.7
+    ports:
+      - "${RELAY_PORT:-4000}:4000"
+    environment:
+      EVOLU_RELAY_MAX_OWNER_BYTES: ${EVOLU_RELAY_MAX_OWNER_BYTES:-1GiB}
+    volumes:
+      - evolu-relay-data:/app/data
+    logging:
+      driver: local
+    restart: unless-stopped
+
+volumes:
+  ai-client-home:
+  evolu-relay-data:

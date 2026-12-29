@@ -1,0 +1,2 @@
+- [decisions/](decisions/INDEX.md) — choices that override the spec, and rejected options. tags: bun, cn, secrets, dokploy, ai, subscription
+- [gotchas/](gotchas/INDEX.md) — traps in Evolu and in browser checks. tags: evolu, sync, backup, playwright, env, relay

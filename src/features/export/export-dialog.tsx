@@ -1,0 +1,202 @@
+import { zipSync } from "fflate";
+import { DownloadIcon, FileOutputIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { CopyButton } from "@/components/copy-button";
+import { MarkdownView } from "@/components/markdown/markdown-view";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { useEvolu, type Db } from "@/db/evolu";
+import type { Attachment, Conflict, GlossaryTerm, Idea, JobLog, Question } from "@/db/rows";
+import { isIdeaImage, loadAttachmentBlob } from "@/features/attachments/attachment-store";
+import { isConsistencyFresh } from "@/features/consistency/consistency-freshness";
+import { enqueueJob } from "@/features/jobs/job-runner";
+import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { useAiSetup } from "@/features/settings/setting-store";
+import { downloadBlob } from "@/lib/download";
+import { toFileName } from "@/lib/text";
+import {
+  appendWarnings,
+  buildExport,
+  describeWarning,
+  findExportWarnings,
+  uniqueFileNames,
+} from "./build-export";
+import { discardAcceptedPrompt } from "./regeneration-job";
+
+const zipExport = async (
+  db: Db,
+  markdown: string,
+  images: ReadonlyArray<Attachment>,
+): Promise<Blob> => {
+  const names = uniqueFileNames(images.map(({ fileName }) => fileName));
+  const files: Record<string, Uint8Array> = {
+    "aprasymas.md": new TextEncoder().encode(markdown),
+  };
+  for (const [index, image] of images.entries()) {
+    const blob = await loadAttachmentBlob(db, image);
+    if (!blob) throw new Error(`„${image.fileName}“ dar atsiunčiamas iš kito įrenginio.`);
+    files[`vaizdai/${names[index]}`] = new Uint8Array(await blob.arrayBuffer());
+  }
+  // The async version starts a worker from a blob address, which the security policy blocks.
+  return new Blob([new Uint8Array(zipSync(files))], {
+    type: "application/zip",
+  });
+};
+
+export interface ExportDialogProps {
+  readonly idea: Idea;
+  readonly questions: ReadonlyArray<Question>;
+  readonly glossary: ReadonlyArray<GlossaryTerm>;
+  readonly conflicts: ReadonlyArray<Conflict>;
+  readonly attachments: ReadonlyArray<Attachment>;
+  readonly jobs: ReadonlyArray<JobLog>;
+}
+
+const ExportContent = ({ idea, glossary, conflicts, attachments, jobs }: ExportDialogProps) => {
+  const db = useEvolu();
+  const setup = useAiSetup();
+  const [includesWarnings, setIncludesWarnings] = useState(false);
+  const [includesImages, setIncludesImages] = useState(false);
+  const regeneration = useJob(jobs, "export-regeneration");
+  const images = attachments.filter(isIdeaImage);
+  const clean = buildExport({ idea, glossary, images });
+  const warnings = findExportWarnings({ idea }, clean, conflicts);
+  const markdown = includesWarnings ? appendWarnings(clean, warnings) : clean;
+
+  const download = async (): Promise<void> => {
+    if (!includesImages) {
+      downloadBlob(new Blob([markdown], { type: "text/markdown" }), toFileName(idea.title, "md"));
+      return;
+    }
+    try {
+      downloadBlob(await zipExport(db, markdown, images), toFileName(idea.title, "zip"));
+    } catch (error) {
+      toast.error("Nepavyko supakuoti vaizdų", {
+        description: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+
+  const regenerate = (): void => {
+    if (setup) {
+      void enqueueJob(db, {
+        kind: "export-regeneration",
+        ideaId: idea.id,
+        targetId: null,
+      });
+      return;
+    }
+    discardAcceptedPrompt(db, idea.id);
+    toast("Eksportas atnaujintas", {
+      description: "Prieštaravimai nepatikrinti, nes DI dar nenustatytas.",
+    });
+  };
+
+  return (
+    <>
+      <JobStatus jobs={jobs} kind="export-regeneration" />
+      {warnings.length > 0 && (
+        <Alert className="bg-warning text-warning-foreground">
+          <TriangleAlertIcon />
+          <AlertTitle>Verta peržiūrėti ({warnings.length})</AlertTitle>
+          <AlertDescription className="text-warning-foreground">
+            <ul className="list-disc pl-4">
+              {warnings.map(describeWarning).map((text) => (
+                <li key={text} className="break-words">
+                  {text}
+                </li>
+              ))}
+            </ul>
+            <Label className="min-h-11 cursor-pointer">
+              <Checkbox
+                checked={includesWarnings}
+                onCheckedChange={(checked) => setIncludesWarnings(checked === true)}
+              />
+              Įtraukti įspėjimus į failą
+            </Label>
+          </AlertDescription>
+        </Alert>
+      )}
+      <div
+        className="max-h-[45vh] min-w-0 overflow-y-auto rounded-md border p-4"
+        data-testid="export-preview"
+      >
+        <MarkdownView markdown={markdown} />
+      </div>
+      {images.length > 0 && (
+        <Label className="min-h-11 cursor-pointer">
+          <Checkbox
+            checked={includesImages}
+            onCheckedChange={(checked) => setIncludesImages(checked === true)}
+          />
+          Atsisiųsti kartu su vaizdais ({images.length}) kaip .zip
+        </Label>
+      )}
+      <DialogFooter className="flex-wrap">
+        <Button
+          variant="ghost"
+          className="sm:mr-auto"
+          disabled={regeneration.isActive}
+          onClick={regenerate}
+        >
+          <RefreshCwIcon />
+          Sugeneruoti iš naujo
+        </Button>
+        <Button variant="outline" onClick={download}>
+          <DownloadIcon />
+          Atsisiųsti {includesImages ? ".zip" : ".md"}
+        </Button>
+        <CopyButton text={markdown} label="Kopijuoti" />
+      </DialogFooter>
+    </>
+  );
+};
+
+export const ExportDialog = (props: ExportDialogProps) => {
+  const { idea, questions, glossary, jobs } = props;
+  const db = useEvolu();
+  const [isOpen, setIsOpen] = useState(false);
+
+  const open = (): void => {
+    setIsOpen(true);
+    if (!isConsistencyFresh({ idea, questions, glossary }, jobs)) {
+      void enqueueJob(db, {
+        kind: "consistency",
+        ideaId: idea.id,
+        targetId: null,
+      });
+    }
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(next) => (next ? open() : setIsOpen(false))}>
+      <DialogTrigger asChild>
+        <Button variant="outline">
+          <FileOutputIcon />
+          Eksportuoti
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Eksportas</DialogTitle>
+          <DialogDescription>
+            Savarankiškas aprašymas, kurį galite duoti DI agentui.
+          </DialogDescription>
+        </DialogHeader>
+        <ExportContent {...props} />
+      </DialogContent>
+    </Dialog>
+  );
+};

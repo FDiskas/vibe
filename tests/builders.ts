@@ -1,0 +1,117 @@
+import type {
+  Conflict,
+  GlossaryTerm,
+  Idea,
+  JobLog,
+  Proposal,
+  Question,
+  VerificationItem,
+} from "@/db/rows";
+
+const CREATED_AT = "2026-01-01T10:00:00.000Z";
+
+/** Ids are branded strings, so tests cast plain text once, here. */
+export const asId = <Id>(value: string): Id => value as unknown as Id;
+
+const base = {
+  createdAt: CREATED_AT,
+  updatedAt: null,
+  importedCreatedAt: null,
+};
+
+export const buildIdea = (changes: Partial<Idea> = {}): Idea => ({
+  ...base,
+  id: asId("idea-1"),
+  title: "Bėgimo treneris",
+  descriptionMarkdown: "Programėlė sudaro bėgimo planą.",
+  status: "ready",
+  position: "a0",
+  implementationUrl: null,
+  implementationNotes: null,
+  acceptedPromptMarkdown: null,
+  acceptedPromptStale: 0,
+  ...changes,
+});
+
+export const buildQuestion = (changes: Partial<Question> = {}): Question => ({
+  ...base,
+  id: asId("question-1"),
+  ideaId: asId("idea-1"),
+  title: "Kas naudosis programėle?",
+  bodyMarkdown: "Rinkitės vieną grupę.",
+  status: "resolved",
+  decisionMarkdown: "Programėlė skirta pradedantiesiems.",
+  decisionSource: "manual",
+  suggestedDecisionMarkdown: null,
+  suggestedCancelReason: null,
+  needsReview: 0,
+  position: "a0",
+  resolvedAt: CREATED_AT,
+  ...changes,
+});
+
+export const buildTerm = (changes: Partial<GlossaryTerm> = {}): GlossaryTerm => ({
+  ...base,
+  id: asId("term-1"),
+  ideaId: asId("idea-1"),
+  term: "Planas",
+  definitionMarkdown: "Savaitės treniruočių sąrašas.",
+  source: "ai",
+  ...changes,
+});
+
+export const buildConflict = (changes: Partial<Conflict> = {}): Conflict => ({
+  ...base,
+  id: asId("conflict-1"),
+  ideaId: asId("idea-1"),
+  statementA: "Programėlė nemokama",
+  statementB: "Programėlė kainuoja 5 €",
+  sourceA: "description",
+  sourceB: "question:question-1",
+  status: "open",
+  ...changes,
+});
+
+export const buildItem = (changes: Partial<VerificationItem> = {}): VerificationItem => ({
+  ...base,
+  id: asId("item-1"),
+  ideaId: asId("idea-1"),
+  title: "Mygtukas neveikia",
+  detailMarkdown: "Paspaudus nieko nevyksta.",
+  fixPromptMarkdown: "Sutvarkyk mygtuką „Pradėti“.",
+  status: "waiting",
+  position: "a0",
+  ...changes,
+});
+
+export const buildProposal = (changes: Partial<Proposal> = {}): Proposal => ({
+  ...base,
+  id: asId("proposal-1"),
+  ideaId: asId("idea-1"),
+  kind: "description",
+  bodyMarkdown: "Naujas aprašymas",
+  status: "pending",
+  decisionsKey: null,
+  ...changes,
+});
+
+export const buildJob = (changes: Partial<JobLog> = {}): JobLog =>
+  ({
+    ...base,
+    id: asId("job-1"),
+    ideaId: asId("idea-1"),
+    targetId: null,
+    deviceId: "device-1",
+    jobKind: "consistency",
+    attempt: 1,
+    status: "running",
+    queuedAt: CREATED_AT,
+    startedAt: CREATED_AT,
+    finishedAt: null,
+    durationMs: null,
+    contextChars: null,
+    errorName: null,
+    errorMessage: null,
+    note: null,
+    ...changes,
+  }) as JobLog;

@@ -1,0 +1,2 @@
+- [evolu-gotchas](evolu-gotchas.md) — reserved ownerId, system columns in updates, database export holds secrets. tags: evolu, undo, dbchange
+- [browser-checks](browser-checks.md) — e2e setup, installed Chrome, .env picks the relay, dialogs hide the page. tags: playwright, e2e, relay

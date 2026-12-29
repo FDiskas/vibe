@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y", "unicorn", "oxc"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "typescript/no-explicit-any": "error",
+    // An editor that opens after a click must take the focus.
+    "jsx-a11y/no-autofocus": "off",
+    // Alerts, status lines and the QR code are not plain output or img elements.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "eslint/no-underscore-dangle": ["warn", { "allow": ["__BUILD_ID__", "__PRECACHE__"] }],
+    "max-lines": ["error", { "max": 400, "skipBlankLines": true, "skipComments": true }]
+  },
+  "overrides": [
+    { "files": ["src/components/ui/**"], "rules": { "max-lines": "off" } }
+  ],
+  "ignorePatterns": ["dist", "node_modules"]
+}

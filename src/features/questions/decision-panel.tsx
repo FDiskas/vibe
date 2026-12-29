@@ -1,0 +1,93 @@
+import { BanIcon, CheckIcon, ChevronDownIcon } from "lucide-react";
+import { DraftNote } from "@/components/draft-note";
+import { MarkdownEditor } from "@/components/markdown/markdown-editor";
+import { MarkdownView } from "@/components/markdown/markdown-view";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useEvolu } from "@/db/evolu";
+import type { Question } from "@/db/rows";
+import { toastWithUndo } from "@/lib/undo";
+import { useDraft } from "@/lib/use-draft";
+import { cancelQuestion, decideQuestion, reopenQuestion } from "./question-store";
+
+export const useCancelQuestion = (question: Question): (() => void) => {
+  const db = useEvolu();
+  return () => {
+    void cancelQuestion(db, question);
+    toastWithUndo("Klausimas atšauktas", () => void reopenQuestion(db, question));
+  };
+};
+
+export const SuggestedDecision = ({ question }: { readonly question: Question }) => {
+  const db = useEvolu();
+  const cancel = useCancelQuestion(question);
+  const { suggestedCancelReason, suggestedDecisionMarkdown } = question;
+
+  if (suggestedCancelReason) {
+    return (
+      <div className="grid gap-2 rounded-md border border-dashed p-3">
+        <p className="text-xs font-medium text-muted-foreground">Amber siūlo atšaukti klausimą</p>
+        <MarkdownView markdown={suggestedCancelReason} />
+        <Button className="justify-self-start" onClick={cancel}>
+          <BanIcon />
+          Atšaukti klausimą
+        </Button>
+      </div>
+    );
+  }
+  if (!suggestedDecisionMarkdown) return null;
+  return (
+    <div className="grid gap-2 rounded-md border border-dashed border-primary/50 p-3">
+      <p className="text-xs font-medium text-muted-foreground">Siūlomas sprendimas</p>
+      <MarkdownView markdown={suggestedDecisionMarkdown} />
+      <Button
+        className="justify-self-start"
+        onClick={() =>
+          decideQuestion(db, question, {
+            markdown: suggestedDecisionMarkdown,
+            source: "ai-suggested",
+          })
+        }
+      >
+        <CheckIcon />
+        Priimti
+      </Button>
+    </div>
+  );
+};
+
+export const ManualDecision = ({ question }: { readonly question: Question }) => {
+  const db = useEvolu();
+  const current = question.decisionMarkdown ?? "";
+  const draft = useDraft(`decision.${question.id}`, current);
+  const text = draft.text.trim();
+  return (
+    <Collapsible defaultOpen={draft.isSaved}>
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" className="group -ml-3 text-muted-foreground">
+          <ChevronDownIcon className="transition-transform group-data-[state=open]:rotate-180" />
+          {current ? "Keisti sprendimą" : "Sprendimas ranka"}
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="grid gap-2">
+        <MarkdownEditor label="Sprendimas" value={draft.text} onChange={draft.setText} />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <DraftNote draft={draft} />
+          <Button
+            disabled={text === "" || text === current}
+            onClick={() => {
+              void decideQuestion(db, question, {
+                markdown: text,
+                source: "manual",
+              });
+              draft.clear();
+            }}
+          >
+            <CheckIcon />
+            Įrašyti sprendimą
+          </Button>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+};

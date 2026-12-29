@@ -1,0 +1,174 @@
+/** An OpenAI-compatible provider with scripted answers, so the flow test needs no key and no credits. */
+
+export const PLANTED_CONFLICT = {
+  statementA: "Rezervuoti galima be paskyros",
+  labelA: "D",
+  statementB: "Rezervuoja tik registruoti nariai",
+  labelB: "Q1",
+};
+export const QUESTION_TITLES = ["Kas gali rezervuoti laiką?", "Kiek laiko galioja rezervacija?"];
+export const PRECISE_DESCRIPTION =
+  "## Rezervacija\n\nRezervuoja tik registruoti nariai. Rezervacija galioja 30 minučių.\n\n| Būsena | Reikšmė |\n| --- | --- |\n| Laisva | Galima rezervuoti |";
+
+export interface FakeAi {
+  readonly url: string;
+  /** User messages by task name, to prove what each request contains. */
+  readonly requests: Array<{
+    readonly task: string;
+    readonly user: string;
+    readonly imageCount: number;
+  }>;
+  failNext(message: string): void;
+  delayMs: number;
+  plantConflict: boolean;
+  stop(): Promise<void>;
+}
+
+interface ChatBody {
+  readonly stream?: boolean;
+  readonly messages: ReadonlyArray<{
+    readonly role: string;
+    readonly content: string | ReadonlyArray<{ readonly type: string; readonly text?: string }>;
+  }>;
+}
+
+const TASK_MARKERS: Record<string, string> = {
+  idea_discussion: "proposedDescription",
+  next_question: 'suggestedDecision":{"type":"string","description":"The recommended',
+  question_reply: "cancelReason",
+  consistency_check: "affectedLabels",
+  precise_description: "The full new description",
+  feasibility_analysis: "missingFromDescription",
+};
+
+const textOf = (content: ChatBody["messages"][number]["content"]): string =>
+  typeof content === "string" ? content : content.map(({ text }) => text ?? "").join("\n");
+
+const HTTP_BAD_REQUEST = 400;
+
+const toEvent = (delta: object, finish: string | null): string =>
+  `data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+
+const toStream = (text: string): Response =>
+  new Response(
+    `${toEvent({ role: "assistant", content: text }, null)}${toEvent({}, "stop")}data: [DONE]\n\n`,
+    {
+      headers: { "content-type": "text/event-stream" },
+    },
+  );
+
+export const startFakeAi = (port: number): FakeAi => {
+  let failure: string | null = null;
+  let askedQuestions = 0;
+
+  const answer = (task: string): unknown => {
+    switch (task) {
+      case "idea_discussion":
+        return {
+          reply: "Idėja verta dėmesio. Panašių produktų netikrinau.",
+          proposedDescription: null,
+        };
+      case "next_question": {
+        const title = QUESTION_TITLES[askedQuestions++];
+        return {
+          question: title
+            ? {
+                title,
+                body: "- Tik nariai\n- Visi\n\nRekomenduoju narius.",
+                suggestedDecision: `${title} Tik nariai, 30 minučių.`,
+              }
+            : null,
+          glossary: title ? [{ term: "Narys", definition: "Registruotas naudotojas" }] : [],
+        };
+      }
+      case "question_reply":
+        return {
+          reply: "Supratau.",
+          suggestedDecision: "Rezervuoja tik registruoti nariai.",
+          cancelReason: null,
+        };
+      case "consistency_check":
+        return {
+          conflicts: fake.plantConflict ? [PLANTED_CONFLICT] : [],
+          affectedLabels: [],
+        };
+      case "precise_description":
+        return { description: PRECISE_DESCRIPTION };
+      case "feasibility_analysis":
+        return {
+          report: "Įgyvendinti galima.",
+          blockers: [],
+          missingFromDescription: [],
+          correctedDescription: null,
+        };
+      default:
+        return "OK";
+    }
+  };
+
+  const complete = async (request: Request): Promise<Response> => {
+    const body = (await request.json()) as ChatBody;
+    const system = body.messages
+      .filter(({ role }) => role !== "user")
+      .map(({ content }) => textOf(content))
+      .join("\n");
+    const users = body.messages.filter(({ role }) => role === "user");
+    const task =
+      Object.entries(TASK_MARKERS).find(([, marker]) => system.includes(marker))?.[0] ?? "plain";
+    fake.requests.push({
+      task,
+      user: users.map(({ content }) => textOf(content)).join("\n"),
+      imageCount: users
+        .flatMap(({ content }) => (typeof content === "string" ? [] : content))
+        .filter(({ type }) => type === "image_url").length,
+    });
+    await Bun.sleep(fake.delayMs);
+    if (failure) {
+      const message = failure;
+      failure = null;
+      return Response.json(
+        { error: { message, type: "invalid_request_error" } },
+        { status: HTTP_BAD_REQUEST },
+      );
+    }
+    const result = answer(task);
+    const text = typeof result === "string" ? result : JSON.stringify(result);
+    if (body.stream) return toStream(text);
+    return Response.json({
+      id: "1",
+      object: "chat.completion",
+      created: 1,
+      model: "fake",
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content: text },
+          finish_reason: "stop",
+        },
+      ],
+    });
+  };
+
+  const server = Bun.serve({
+    port,
+    routes: {
+      "/v1/models": () =>
+        Response.json({
+          object: "list",
+          data: [{ id: "fake-model", object: "model" }],
+        }),
+      "/v1/chat/completions": complete,
+    },
+  });
+  const fake: FakeAi = {
+    url: `http://localhost:${server.port}/v1`,
+    requests: [],
+    delayMs: 300,
+    plantConflict: false,
+    failNext: (message) => {
+      failure = message;
+    },
+    stop: () => server.stop(true),
+  };
+  return fake;
+};
