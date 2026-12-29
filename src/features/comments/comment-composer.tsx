@@ -1,5 +1,6 @@
 import { SendIcon, XIcon } from "lucide-react";
 import { useState } from "react";
+import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
 import { MarkdownEditor } from "@/components/markdown/markdown-editor";
 import { Button } from "@/components/ui/button";
@@ -53,11 +54,14 @@ export const CommentComposer = ({ draftName, label, lockReason, onSend }: Commen
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <DraftNote draft={draft} />
-        {lockReason && <span className="text-xs text-muted-foreground">{lockReason}</span>}
-        <Button type="button" disabled={isEmpty || lockReason !== null} onClick={send}>
+        <ActionButton
+          type="button"
+          disabledReason={lockReason ?? (isEmpty ? "Įrašykite tekstą" : null)}
+          onClick={send}
+        >
           <SendIcon />
           Siųsti
-        </Button>
+        </ActionButton>
       </div>
     </div>
   );

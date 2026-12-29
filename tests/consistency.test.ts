@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { planConflicts } from "@/features/consistency/conflict-plan";
 import { buildConsistencyContext, parseSource } from "@/features/consistency/consistency-context";
-import { asId, buildConflict, buildIdea, buildQuestion, buildTerm } from "./builders";
+import {
+  changedDecisionIds,
+  consistencyStateOf,
+} from "@/features/consistency/consistency-freshness";
+import { asId, buildConflict, buildIdea, buildJob, buildQuestion, buildTerm } from "./builders";
 
 describe("buildConsistencyContext", () => {
   const { text, sources } = buildConsistencyContext({
@@ -82,5 +86,34 @@ describe("planConflicts", () => {
 
   test("closes an open conflict that no longer exists", () => {
     expect(planConflicts([buildConflict()], []).solvedIds).toEqual([asId("conflict-1")]);
+  });
+});
+
+describe("the last check", () => {
+  const BEFORE = "2026-01-02T10:00:00.000Z";
+  const CHECKED = "2026-01-03T10:00:00.000Z";
+  const AFTER = "2026-01-04T10:00:00.000Z";
+  const content = { idea: buildIdea(), questions: [buildQuestion()], glossary: [buildTerm()] };
+  const job = buildJob({ jobKind: "consistency", status: "done", startedAt: asId(CHECKED) });
+
+  test("is missing until a check finishes", () => {
+    expect(consistencyStateOf(content, [])).toBe("unchecked");
+    expect(consistencyStateOf(content, [{ ...job, status: "failed" }])).toBe("unchecked");
+  });
+
+  test("covers the idea until something changes", () => {
+    const changed = { ...content, glossary: [buildTerm({ updatedAt: asId(AFTER) })] };
+    expect(consistencyStateOf(content, [job])).toBe("fresh");
+    expect(consistencyStateOf(changed, [job])).toBe("outdated");
+  });
+
+  test("finds only the decisions made after it", () => {
+    const questions = [
+      buildQuestion({ id: asId("old"), resolvedAt: asId(BEFORE) }),
+      buildQuestion({ id: asId("new"), resolvedAt: asId(AFTER) }),
+      buildQuestion({ id: asId("open"), status: "open", resolvedAt: null }),
+    ];
+    expect(changedDecisionIds(questions, [job])).toEqual(["new"]);
+    expect(changedDecisionIds(questions, [])).toEqual([]);
   });
 });

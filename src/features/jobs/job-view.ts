@@ -1,4 +1,5 @@
 import type { JobLog } from "@/db/rows";
+import type { ErrorDescription } from "@/lib/api";
 import { JOB_SLOW_AFTER_MS, JOB_STUCK_AFTER_MS } from "@/shared/limits";
 import type { JobKind } from "@/shared/statuses";
 
@@ -75,6 +76,13 @@ export const toJobView = (job: JobLog, now: number): JobView => {
     ? { state: "stuck", elapsedMs }
     : { state: "running", startedAt, isSlow: elapsedMs >= JOB_SLOW_AFTER_MS };
 };
+
+/** The error that the log kept, already without secrets. */
+export const jobErrorOf = ({
+  errorName,
+  errorMessage,
+}: Pick<JobLog, "errorName" | "errorMessage">): ErrorDescription | null =>
+  errorMessage ? { name: errorName ?? "Error", message: errorMessage } : null;
 
 export interface ActiveJob {
   readonly kind: JobKind;

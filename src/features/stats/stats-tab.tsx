@@ -1,13 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  EyeIcon,
+  EyeOffIcon,
   HardDriveIcon,
   PaperclipIcon,
   SparklesIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { usePublicConfig } from "@/app/public-config";
+import { CopyIconButton } from "@/components/copy-button";
 import { EmptyState } from "@/components/empty-state";
 import { IconButton } from "@/components/icon-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -25,7 +28,7 @@ import { useEvolu } from "@/db/evolu";
 import { useAllRows } from "@/db/queries";
 import { useRemoveAttachment } from "@/features/attachments/use-attachments";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
-import { SettingsBlock } from "@/features/settings/settings-block";
+import { SettingsBlock, SettingsGrid } from "@/features/settings/settings-block";
 import {
   formatBytes,
   formatDateTime,
@@ -37,6 +40,8 @@ import {
   bytesPerIdea,
   jobStatsByKind,
   largestFiles,
+  maskAccountId,
+  otherBytes,
   sumUniqueBytes,
   toQuotaUsage,
 } from "./storage-stats";
@@ -84,8 +89,16 @@ const StorageBlock = () => {
               {formatBytes(data.usage.usedBytes)} iš {formatBytes(data.usage.quotaBytes)} (
               {formatPercent(data.usage.ratio)})
             </Fact>
-            <Fact label="Duomenų bazė">{formatBytes(data.databaseBytes)}</Fact>
+            <Fact label="Iš to duomenų bazė">{formatBytes(data.databaseBytes)}</Fact>
+            <Fact label="Iš to programos failai ir kita">
+              {formatBytes(otherBytes(data.usage.usedBytes, data.databaseBytes))}
+            </Fact>
           </dl>
+          <p className="text-sm text-muted-foreground">
+            „Panaudota“ – viskas, ką programa laiko šioje naršyklėje: duomenų bazė ir programos
+            failai, kad ji veiktų be interneto. Duomenų bazėje yra tik jūsų įrašai, priedai ir jų
+            pakeitimų istorija. Naršyklė dydžius pateikia apytikriai.
+          </p>
           {data.usage.isNearLimit && (
             <Alert className="bg-warning text-warning-foreground">
               <TriangleAlertIcon />
@@ -113,6 +126,22 @@ const StorageBlock = () => {
   );
 };
 
+/** The full id shows only when the user asks for it. */
+const AccountId = ({ id }: { readonly id: string }) => {
+  const [isVisible, setIsVisible] = useState(false);
+  return (
+    <span className="flex items-center">
+      <code className="min-w-0 font-mono">{isVisible ? id : maskAccountId(id)}</code>
+      <IconButton
+        label={isVisible ? "Slėpti paskyros ID" : "Rodyti visą paskyros ID"}
+        icon={isVisible ? <EyeOffIcon /> : <EyeIcon />}
+        onClick={() => setIsVisible(!isVisible)}
+      />
+      <CopyIconButton text={id} label="Kopijuoti paskyros ID" />
+    </span>
+  );
+};
+
 const SyncBlock = () => {
   const { appOwner } = useEvolu();
   const { relayUrl } = usePublicConfig();
@@ -126,7 +155,9 @@ const SyncBlock = () => {
         <Fact label="Paskutinį kartą">
           {lastSyncedAt ? formatDateTime(lastSyncedAt) : "Dar nebuvo"}
         </Fact>
-        <Fact label="Paskyros ID">{appOwner.id}</Fact>
+        <Fact label="Paskyros ID">
+          <AccountId key={appOwner.id} id={appOwner.id} />
+        </Fact>
       </dl>
     </SettingsBlock>
   );
@@ -211,7 +242,7 @@ const AttachmentsBlock = () => {
 const AiUsageBlock = () => {
   const stats = jobStatsByKind(useAllRows("jobLog"));
   return (
-    <SettingsBlock title="DI darbai">
+    <SettingsBlock title="DI darbai" className="lg:col-span-2">
       {stats.length === 0 ? (
         <EmptyState icon={SparklesIcon} title="DI darbų dar nebuvo" />
       ) : (
@@ -245,11 +276,11 @@ const AiUsageBlock = () => {
 };
 
 export const StatsTab = () => (
-  <div className="grid min-w-0 gap-4">
+  <SettingsGrid>
     <StorageBlock />
     <SyncBlock />
     <CountsBlock />
     <AttachmentsBlock />
     <AiUsageBlock />
-  </div>
+  </SettingsGrid>
 );

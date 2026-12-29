@@ -1,5 +1,6 @@
 import { ArrowRightIcon, CheckIcon, PencilIcon, XIcon } from "lucide-react";
 import { useState } from "react";
+import { ActionButton } from "@/components/action-button";
 import { IconButton } from "@/components/icon-button";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -31,13 +32,14 @@ const EXPORTABLE = new Set<IdeaStatus>(["ready", "analyzing", "implementing", "d
 const TitleEditor = ({ idea, onClose }: { readonly idea: Idea; readonly onClose: () => void }) => {
   const db = useEvolu();
   const draft = useDraft(`title.${idea.id}`, idea.title);
+  const isEmpty = draft.text.trim() === "";
   const close = (): void => {
     draft.clear();
     onClose();
   };
   return (
     <form
-      className="flex gap-1"
+      className="flex flex-wrap items-center gap-1"
       onSubmit={(event) => {
         event.preventDefault();
         updateIdea(db, idea.id, { title: draft.text.trim() });
@@ -47,17 +49,18 @@ const TitleEditor = ({ idea, onClose }: { readonly idea: Idea; readonly onClose:
       <Input
         autoFocus
         aria-label="Pavadinimas"
+        className="min-w-40 flex-1"
         value={draft.text}
         onChange={(event) => draft.setText(event.target.value)}
       />
-      <Button
+      <ActionButton
         type="submit"
         size="icon"
         aria-label="Įrašyti pavadinimą"
-        disabled={!draft.text.trim()}
+        disabledReason={isEmpty ? "Įrašykite pavadinimą" : null}
       >
         <CheckIcon />
-      </Button>
+      </ActionButton>
       <IconButton label="Atšaukti" icon={<XIcon />} onClick={close} />
     </form>
   );

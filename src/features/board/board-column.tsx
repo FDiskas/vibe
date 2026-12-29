@@ -1,6 +1,7 @@
 import { useDroppable } from "@dnd-kit/core";
 import type { ReactNode } from "react";
 import { cn } from "cn";
+import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { IDEA_STATUS_LABELS, type IdeaStatus } from "@/shared/statuses";
@@ -40,6 +41,7 @@ export const BoardColumn = ({ status, count, action, children }: BoardColumnProp
         {action}
       </header>
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block">
+        {count === 0 && <EmptyState icon={Icon} title="Idėjų čia nėra" />}
         <ul className="grid gap-2 p-2 pt-0">{children}</ul>
       </ScrollArea>
     </section>

@@ -8,11 +8,13 @@ const opensElsewhere = (event: MouseEvent): boolean =>
 export const Link = ({
   href,
   children,
+  onClick,
   ...props
 }: ComponentProps<"a"> & { readonly href: string }) => (
   <a
     href={href}
     onClick={(event) => {
+      onClick?.(event);
       if (opensElsewhere(event)) return;
       event.preventDefault();
       navigate(href);

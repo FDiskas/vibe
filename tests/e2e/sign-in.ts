@@ -38,7 +38,11 @@ const KEY_PROVIDERS: ReadonlyArray<KeyProvider> = [
 ];
 
 const ANSWER = [
-  { choices: [{ index: 0, delta: { role: "assistant", content: "OK" }, finish_reason: null }] },
+  {
+    choices: [
+      { index: 0, delta: { role: "assistant", content: '{"answer":"OK"}' }, finish_reason: null },
+    ],
+  },
   { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
 ]
   .map((chunk) => ({
@@ -89,12 +93,16 @@ const fakeOpenRouter = async (context: BrowserContext): Promise<void> => {
 
 const signInWithOpenRouter = async (context: BrowserContext, page: Page): Promise<void> => {
   await page.locator("#provider").click();
+  await page.getByRole("option", { name: "OpenRouter" }).click();
+  await page.getByRole("heading", { name: "API raktas" }).waitFor();
+  check("choosing OpenRouter offers both ways in", context.pages().length === 1);
+  await capture(page, "sign-in-two-ways");
   const [popup] = await Promise.all([
     context.waitForEvent("page"),
-    page.getByRole("option", { name: "OpenRouter" }).click(),
+    button(page, "Prisijungti per OpenRouter").click(),
   ]);
   await popup.getByRole("link", { name: "Authorize" }).waitFor();
-  check("choosing OpenRouter opens its page in a window", popup.url().includes("/auth?"));
+  check("the sign-in button opens the OpenRouter page in a window", popup.url().includes("/auth?"));
   const closed = popup.waitForEvent("close");
   await popup.getByRole("link", { name: "Authorize" }).click();
   await closed;
@@ -121,7 +129,11 @@ const enterOwnKey = async (page: Page, provider: KeyProvider): Promise<void> => 
   });
   await page.locator("#provider").click();
   await page.getByRole("option", { name, exact: true }).click();
-  await button(page, `Prisijungti per ${name}`).waitFor();
+  await button(page, `Atidaryti ${name} raktų puslapį`).waitFor();
+  check(
+    `${name}: no button promises a sign-in`,
+    (await page.getByRole("button", { name: /Prisijungti/ }).count()) === 0,
+  );
   await page.getByLabel("API raktas").fill(key);
   await page.getByRole("button", { name: "Įrašyti" }).last().click();
   await button(page, "Tikrinti ryšį").click();
@@ -131,7 +143,7 @@ const enterOwnKey = async (page: Page, provider: KeyProvider): Promise<void> => 
   check(`${name}: the browser sends the key to ${host}`, header?.includes(key) ?? false);
   check(
     `${name}: the app shows the provider's own reason`,
-    reason.includes("Fake refusal"),
+    reason.includes("Fake refusal") && reason.includes("nepriėmė rakto"),
     reason,
   );
 };
@@ -142,7 +154,7 @@ const openKeyPage = async (context: BrowserContext, page: Page): Promise<void> =
   );
   const [popup] = await Promise.all([
     context.waitForEvent("page"),
-    button(page, "Prisijungti per Google Gemini").click(),
+    button(page, "Atidaryti Google Gemini raktų puslapį").click(),
   ]);
   await popup.getByRole("heading", { name: "Keys" }).waitFor();
   check("a provider without OAuth opens its key page in a window", true);

@@ -23,10 +23,8 @@ export const QuestionsSection = ({ idea, questions, jobs, attachments }: Questio
   const generation = useJob(jobs, "question-generation");
   return (
     <div className="grid min-w-0 gap-3">
-      <JobStatus jobs={jobs} kind="question-generation">
-        <ManualQuestionDialog ideaId={idea.id} />
-      </JobStatus>
-      {questions.length === 0 && !generation.isActive && (
+      <JobStatus jobs={jobs} kind="question-generation" />
+      {questions.length === 0 && !generation.isVisible && (
         <EmptyState icon={CircleHelpIcon} title="Klausimų dar nėra" />
       )}
       {sortQuestions(questions).map((question) => (

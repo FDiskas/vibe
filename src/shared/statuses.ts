@@ -19,6 +19,9 @@ export const IDEA_STATUS_LABELS: Record<IdeaStatus, string> = {
   cancelled: "Atšaukta",
 };
 
+/** Nobody builds a cancelled idea, so its open verification items need no attention. */
+export const needsVerification = (status: IdeaStatus): boolean => status !== "cancelled";
+
 export const isIdeaStatus = (value: unknown): value is IdeaStatus =>
   IDEA_STATUSES.some((status) => status === value);
 

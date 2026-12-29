@@ -61,9 +61,13 @@ Each user connects their own account in **Nustatymai → DI**. The browser sends
 
 | Provider | Sign-in | Cost |
 | --- | --- | --- |
-| OpenRouter (Claude, GPT, Gemini and others) | Allow access in the window that opens. The key arrives by itself | OpenRouter credits |
-| Anthropic, OpenAI, Google Gemini | Create a key in the window that opens and paste it | Per use, at the provider |
+| OpenRouter (Claude, GPT, Gemini and others) | **Prisijungti per OpenRouter**: allow access in the window that opens, and the key arrives by itself. Or paste an API key | OpenRouter credits |
+| Anthropic, OpenAI, Google Gemini | Open the key page of the provider, create a key and paste it | Per use, at the provider |
 | OpenAI-compatible | Address and optional key | Depends on the service |
+
+The model list shows only models that can do the work of the app: text, structured answers and images. Any other model works by its typed ID. An OpenAI-compatible service does not tell what its models can do, so there the list leaves out only models for images and sound.
+
+**Tikrinti ryšį** asks for a structured answer, as the AI jobs do. A failed test and a failed job show the original error of the provider and what to do about it.
 
 An OpenAI-compatible service must allow requests from other websites (CORS). For Ollama on your own computer, set `OLLAMA_ORIGINS` to the address of this app. The address must start with `https://`, `http://localhost` or `http://127.0.0.1`.
 
@@ -120,8 +124,11 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 - **Stopping a job** changes its `jobLog` row, so it works from any tab or device. "Sustabdyti DI darbus" in the header stops all jobs.
 - **`bun dev` has no service worker.** There, requests run in the page, and a reload interrupts them.
 - **`@tanstack/ai` runs without `@tanstack/ai-react`.** The React hooks keep a chat in the memory of a component. Here an answer must be saved, synced and visible on another device, so Evolu already holds that state.
-- **The consistency check** receives the description, the questions with decisions and the glossary, never the discussions.
+- **The consistency check** starts only when the user asks: with "Tikrinti prieštaravimus" or "Sugeneruoti iš naujo". The app tells when the idea changed after the last check. The check receives the description, the questions with decisions and the glossary, never the discussions.
 - **The export** is built from data by code, not written by AI. "Sugeneruoti iš naujo" builds it again and runs the consistency check. An accepted correction from the analysis replaces only the description part, and it is dropped when the description or a decision changes.
+- **Export warnings** tell about an unconfirmed description, open questions, and conflicts that are open or not checked. They never block a copy or a download, and they go to the file only when the user ticks the box.
+- **A new notice replaces the last one of its type**, and an open dialog makes room for it. All notices go through `src/lib/notify.ts`.
+- **The font is Noto Sans**, served by the app. Segoe UI draws the hook of "Į" so thin that the letter looks cut.
 - **A finding that is imported again** after it was marked done goes back to waiting. A rejected finding stays rejected.
 - **Deleted ideas** go to the trash and can be restored.
 - **Cards move** by drag, or by their menu with the keyboard.

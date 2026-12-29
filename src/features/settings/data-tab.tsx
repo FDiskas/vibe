@@ -1,5 +1,4 @@
 import { ArchiveRestoreIcon, Trash2Icon } from "lucide-react";
-import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { useEvolu, useEvoluApp } from "@/db/evolu";
@@ -10,8 +9,9 @@ import { AccountList, MnemonicPanel } from "@/features/pairing/account-panel";
 import { JoinForm } from "@/features/pairing/join-form";
 import { PairingPanel } from "@/features/pairing/pairing-panel";
 import { confirm } from "@/lib/confirm";
+import { notifyError, notifySuccess } from "@/lib/notify";
 import { deleteAllLocalData } from "./delete-all";
-import { SettingsBlock } from "./settings-block";
+import { SettingsBlock, SettingsGrid } from "./settings-block";
 
 const DELETE_WORD = "IŠTRINTI";
 
@@ -28,7 +28,7 @@ const TrashList = () => {
             variant="ghost"
             onClick={() => {
               setIdeaDeleted(db, id, false);
-              toast.success("Idėja grąžinta į lentą");
+              notifySuccess("Idėja grąžinta į lentą");
             }}
           >
             <ArchiveRestoreIcon />
@@ -55,7 +55,7 @@ const DeleteAllButton = () => {
     try {
       await deleteAllLocalData(app);
     } catch (error) {
-      toast.error(
+      notifyError(
         "Ištrinti nepavyko. Uždarykite kitas šios programos korteles ir bandykite dar kartą.",
         {
           description: error instanceof Error ? error.message : String(error),
@@ -72,7 +72,7 @@ const DeleteAllButton = () => {
 };
 
 export const DataTab = () => (
-  <div className="grid min-w-0 gap-4">
+  <SettingsGrid>
     <SettingsBlock
       title="Prijungti telefoną ar kitą naršyklę"
       info="QR kode yra tik vienkartinis raktas. Serveris dvi minutes laiko užšifruotus duomenis, kurių pats perskaityti negali."
@@ -104,5 +104,5 @@ export const DataTab = () => (
     <SettingsBlock title="Šio įrenginio duomenys">
       <DeleteAllButton />
     </SettingsBlock>
-  </div>
+  </SettingsGrid>
 );

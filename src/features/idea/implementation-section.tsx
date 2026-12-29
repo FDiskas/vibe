@@ -1,12 +1,14 @@
 import { CheckIcon, ExternalLinkIcon } from "lucide-react";
+import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
-import { MarkdownEditor } from "@/components/markdown/markdown-editor";
+import { TitledEditor } from "@/components/markdown/titled-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEvolu } from "@/db/evolu";
 import type { Idea } from "@/db/rows";
 import { updateIdea } from "@/features/board/idea-store";
+import { notifySuccess } from "@/lib/notify";
 import { useDraft } from "@/lib/use-draft";
 
 const toWebUrl = (text: string): string | null => {
@@ -21,6 +23,8 @@ export const ImplementationSection = ({ idea }: { readonly idea: Idea }) => {
   const typedUrl = url.text.trim();
   const validUrl = typedUrl ? toWebUrl(typedUrl) : null;
   const isInvalid = typedUrl !== "" && validUrl === null;
+  const isChanged = url.isSaved || notes.isSaved;
+  const unchanged = isChanged ? null : "Pakeitimų nėra";
   const clear = (): void => {
     url.clear();
     notes.clear();
@@ -36,6 +40,7 @@ export const ImplementationSection = ({ idea }: { readonly idea: Idea }) => {
           implementationNotes: notes.text || null,
         });
         clear();
+        notifySuccess("Išsaugota");
       }}
     >
       <div className="grid gap-2">
@@ -50,7 +55,7 @@ export const ImplementationSection = ({ idea }: { readonly idea: Idea }) => {
             aria-invalid={isInvalid}
             onChange={(event) => url.setText(event.target.value)}
           />
-          {idea.implementationUrl && (
+          {idea.implementationUrl && !url.isSaved && (
             <Button variant="outline" asChild>
               <a href={idea.implementationUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLinkIcon />
@@ -61,18 +66,13 @@ export const ImplementationSection = ({ idea }: { readonly idea: Idea }) => {
         </div>
         {isInvalid && <p className="text-sm text-destructive">Įrašykite visą puslapio adresą.</p>}
       </div>
-      <MarkdownEditor
-        label="Pastabos"
-        placeholder="Pastabos"
-        value={notes.text}
-        onChange={notes.setText}
-      />
+      <TitledEditor label="Pastabos" value={notes.text} onChange={notes.setText} />
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <DraftNote draft={{ ...url, isSaved: url.isSaved || notes.isSaved, clear }} />
-        <Button type="submit" disabled={isInvalid || (!url.isSaved && !notes.isSaved)}>
+        <DraftNote draft={{ ...url, isSaved: isChanged, clear }} />
+        <ActionButton type="submit" disabledReason={isInvalid ? "Pataisykite nuorodą" : unchanged}>
           <CheckIcon />
           Įrašyti
-        </Button>
+        </ActionButton>
       </div>
     </form>
   );

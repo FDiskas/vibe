@@ -74,12 +74,22 @@ const auditLayout = (page: Page) =>
     return { overflow: scrollWidth - clientWidth, small: [...new Set(small)] };
   }, MIN_TOUCH_TARGET);
 
+/** A busy computer opens a dialog slowly, and a control that still grows measures too small. */
+const waitForAnimations = (page: Page): Promise<void> =>
+  page.evaluate(async () => {
+    const ending = document
+      .getAnimations()
+      .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(ending.map(({ finished }) => finished));
+  });
+
 export const outDir = path.resolve(process.env.E2E_OUT ?? "coverage/e2e");
 
 export const createCamera = async () => {
   await mkdir(outDir, { recursive: true });
   const snap = async (page: Page, name: string): Promise<void> => {
     await page.waitForTimeout(OPEN_ANIMATION_MS);
+    await waitForAnimations(page);
     await page.screenshot({ path: path.join(outDir, `${name}.png`) });
     const { overflow, small } = await auditLayout(page);
     if (overflow > 0) check(`layout ${name}: no sideways scroll`, false, `${overflow}px`);

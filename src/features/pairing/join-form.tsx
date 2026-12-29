@@ -1,12 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import { Loader2Icon, LogInIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { boardPath, navigate } from "@/app/router";
-import { Button } from "@/components/ui/button";
+import { ActionButton } from "@/components/action-button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useEvoluApp } from "@/db/evolu";
+import { notifySuccess } from "@/lib/notify";
 import { describeJoinError, joinAccount } from "./join-account";
 
 export const JoinForm = () => {
@@ -17,10 +17,12 @@ export const JoinForm = () => {
     networkMode: "always",
     onSuccess: () => {
       setText("");
-      toast.success("Paskyra atverta. Duomenys atsiras juos atsiuntus.");
+      notifySuccess("Paskyra atverta. Duomenys atsiras juos atsiuntus.");
       navigate(boardPath);
     },
   });
+  const missingText = text.trim() === "" ? "Įrašykite frazę arba nuorodą" : null;
+  const disabledReason = join.isPending ? "Atveriama paskyra" : missingText;
   return (
     <form
       className="grid gap-2"
@@ -44,15 +46,15 @@ export const JoinForm = () => {
           {describeJoinError(join.error)}
         </p>
       )}
-      <Button
+      <ActionButton
         type="submit"
         variant="outline"
         className="justify-self-start"
-        disabled={text.trim() === "" || join.isPending}
+        disabledReason={disabledReason}
       >
         {join.isPending ? <Loader2Icon className="motion-safe:animate-spin" /> : <LogInIcon />}
         Atverti paskyrą
-      </Button>
+      </ActionButton>
     </form>
   );
 };

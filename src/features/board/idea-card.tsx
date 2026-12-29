@@ -9,7 +9,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import type { Idea } from "@/db/rows";
 import { AttachmentImage } from "@/features/attachments/attachment-gallery";
 import { toPlainText } from "@/lib/text";
-import type { IdeaStatus } from "@/shared/statuses";
+import { needsVerification, type IdeaStatus } from "@/shared/statuses";
 import type { CardSummary } from "./card-summary";
 import { IdeaJobBadge } from "./idea-job-badge";
 import { IdeaMenu } from "./idea-menu";
@@ -24,10 +24,9 @@ const CountBadge = ({
   label: string;
 }) =>
   count > 0 && (
-    <Badge variant="secondary" title={label}>
+    <Badge variant="secondary">
       <Icon aria-hidden />
-      <span className="sr-only">{label}:</span>
-      {count}
+      {label}: {count}
     </Badge>
   );
 
@@ -61,7 +60,9 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
           <IdeaJobBadge jobs={unfinishedJobs} />
           <CountBadge icon={CircleHelpIcon} count={openQuestions} label="Atviri klausimai" />
           <CountBadge icon={TriangleAlertIcon} count={openConflicts} label="Prieštaravimai" />
-          <CountBadge icon={ListChecksIcon} count={waitingItems} label="Laukia patikros" />
+          {needsVerification(idea.status) && (
+            <CountBadge icon={ListChecksIcon} count={waitingItems} label="Laukia patikros" />
+          )}
         </div>
       </div>
     </>

@@ -1,6 +1,7 @@
 import { CheckIcon, XIcon } from "lucide-react";
+import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
-import { MarkdownEditor } from "@/components/markdown/markdown-editor";
+import { TitledEditor } from "@/components/markdown/titled-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,12 +52,7 @@ export const ItemForm = ({ draftName, initial, onSave, onClose }: ItemFormProps)
           onChange={(event) => title.setText(event.target.value)}
         />
       </div>
-      <MarkdownEditor
-        label="Detalės"
-        placeholder="Detalės"
-        value={detail.text}
-        onChange={detail.setText}
-      />
+      <TitledEditor label="Detalės" value={detail.text} onChange={detail.setText} />
       <div className="grid gap-2">
         <Label htmlFor={`fix-${draftName}`}>Pataisymo užklausa</Label>
         <Textarea
@@ -78,10 +74,13 @@ export const ItemForm = ({ draftName, initial, onSave, onClose }: ItemFormProps)
           <XIcon />
           Atšaukti
         </Button>
-        <Button type="submit" disabled={title.text.trim() === ""}>
+        <ActionButton
+          type="submit"
+          disabledReason={title.text.trim() === "" ? "Įrašykite problemą" : null}
+        >
           <CheckIcon />
           Įrašyti
-        </Button>
+        </ActionButton>
       </div>
     </form>
   );

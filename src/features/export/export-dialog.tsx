@@ -1,7 +1,12 @@
 import { zipSync } from "fflate";
-import { DownloadIcon, FileOutputIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  DownloadIcon,
+  FileOutputIcon,
+  RefreshCwIcon,
+  ShieldCheckIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { CopyButton } from "@/components/copy-button";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -18,14 +23,25 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useEvolu, type Db } from "@/db/evolu";
-import type { Attachment, Conflict, GlossaryTerm, Idea, JobLog, Question } from "@/db/rows";
+import type {
+  Attachment,
+  Conflict,
+  GlossaryTerm,
+  Idea,
+  JobLog,
+  Proposal,
+  Question,
+} from "@/db/rows";
+import { useRequestJob } from "@/features/ai/use-request-job";
 import { isIdeaImage, loadAttachmentBlob } from "@/features/attachments/attachment-store";
-import { isConsistencyFresh } from "@/features/consistency/consistency-freshness";
+import { consistencyStateOf } from "@/features/consistency/consistency-freshness";
 import { enqueueJob } from "@/features/jobs/job-runner";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
+import { isPreciseConfirmed } from "@/features/proposals/proposal-store";
 import { useAiSetup } from "@/features/settings/setting-store";
 import { downloadBlob } from "@/lib/download";
 import { toFileName } from "@/lib/text";
+import { notifyError, notifyInfo } from "@/lib/notify";
 import {
   appendWarnings,
   buildExport,
@@ -61,18 +77,30 @@ export interface ExportDialogProps {
   readonly glossary: ReadonlyArray<GlossaryTerm>;
   readonly conflicts: ReadonlyArray<Conflict>;
   readonly attachments: ReadonlyArray<Attachment>;
+  readonly proposals: ReadonlyArray<Proposal>;
   readonly jobs: ReadonlyArray<JobLog>;
 }
 
-const ExportContent = ({ idea, glossary, conflicts, attachments, jobs }: ExportDialogProps) => {
+const ExportContent = (props: ExportDialogProps) => {
+  const { idea, questions, glossary, conflicts, attachments, proposals, jobs } = props;
   const db = useEvolu();
+  const requestJob = useRequestJob();
   const setup = useAiSetup();
   const [includesWarnings, setIncludesWarnings] = useState(false);
   const [includesImages, setIncludesImages] = useState(false);
   const regeneration = useJob(jobs, "export-regeneration");
   const images = attachments.filter(isIdeaImage);
   const clean = buildExport({ idea, glossary, images });
-  const warnings = findExportWarnings({ idea }, clean, conflicts);
+  const consistency = consistencyStateOf({ idea, questions, glossary }, jobs);
+  const check = useJob(jobs, "consistency");
+  const warnings = findExportWarnings({
+    idea,
+    markdown: clean,
+    conflicts,
+    openQuestions: questions.filter(({ status }) => status === "open").length,
+    isPreciseConfirmed: isPreciseConfirmed(proposals, questions),
+    consistency,
+  });
   const markdown = includesWarnings ? appendWarnings(clean, warnings) : clean;
 
   const download = async (): Promise<void> => {
@@ -83,7 +111,7 @@ const ExportContent = ({ idea, glossary, conflicts, attachments, jobs }: ExportD
     try {
       downloadBlob(await zipExport(db, markdown, images), toFileName(idea.title, "zip"));
     } catch (error) {
-      toast.error("Nepavyko supakuoti vaizdų", {
+      notifyError("Nepavyko supakuoti vaizdų", {
         description: error instanceof Error ? error.message : String(error),
       });
     }
@@ -99,7 +127,7 @@ const ExportContent = ({ idea, glossary, conflicts, attachments, jobs }: ExportD
       return;
     }
     discardAcceptedPrompt(db, idea.id);
-    toast("Eksportas atnaujintas", {
+    notifyInfo("Eksportas atnaujintas", {
       description: "Prieštaravimai nepatikrinti, nes DI dar nenustatytas.",
     });
   };
@@ -107,6 +135,7 @@ const ExportContent = ({ idea, glossary, conflicts, attachments, jobs }: ExportD
   return (
     <>
       <JobStatus jobs={jobs} kind="export-regeneration" />
+      <JobStatus jobs={jobs} kind="consistency" />
       {warnings.length > 0 && (
         <Alert className="bg-warning text-warning-foreground">
           <TriangleAlertIcon />
@@ -121,11 +150,23 @@ const ExportContent = ({ idea, glossary, conflicts, attachments, jobs }: ExportD
             </ul>
             <Label className="min-h-11 cursor-pointer">
               <Checkbox
+                className="border-current"
                 checked={includesWarnings}
                 onCheckedChange={(checked) => setIncludesWarnings(checked === true)}
               />
               Įtraukti įspėjimus į failą
             </Label>
+            {consistency !== "fresh" && (
+              <Button
+                variant="outline"
+                className="text-foreground"
+                disabled={check.isActive}
+                onClick={() => requestJob({ kind: "consistency", ideaId: idea.id, targetId: null })}
+              >
+                <ShieldCheckIcon />
+                Tikrinti prieštaravimus
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       )}
@@ -165,30 +206,17 @@ const ExportContent = ({ idea, glossary, conflicts, attachments, jobs }: ExportD
 };
 
 export const ExportDialog = (props: ExportDialogProps) => {
-  const { idea, questions, glossary, jobs } = props;
-  const db = useEvolu();
   const [isOpen, setIsOpen] = useState(false);
 
-  const open = (): void => {
-    setIsOpen(true);
-    if (!isConsistencyFresh({ idea, questions, glossary }, jobs)) {
-      void enqueueJob(db, {
-        kind: "consistency",
-        ideaId: idea.id,
-        targetId: null,
-      });
-    }
-  };
-
   return (
-    <Dialog open={isOpen} onOpenChange={(next) => (next ? open() : setIsOpen(false))}>
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
         <Button variant="outline">
           <FileOutputIcon />
           Eksportuoti
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Eksportas</DialogTitle>
           <DialogDescription>

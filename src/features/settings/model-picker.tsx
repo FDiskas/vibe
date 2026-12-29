@@ -9,6 +9,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AiCredential } from "@/features/ai/ai-request";
 import { listProviderModels } from "@/features/ai/ask-provider";
+import { suitableModels } from "@/features/ai/providers/suitable-models";
 import { describeError } from "@/lib/api";
 import { defaultCapabilities, type ModelCapabilities } from "@/shared/providers";
 
@@ -34,12 +35,12 @@ export const ModelPicker = ({ credential, model, onPick }: ModelPickerProps) => 
   const typed = search.trim();
   const matches = useMemo(() => {
     const words = typed.toLowerCase().split(/\s+/);
-    return (data ?? [])
+    return suitableModels(credential.provider, data ?? [])
       .filter(({ id, label }) =>
         words.every((word) => `${id} ${label}`.toLowerCase().includes(word)),
       )
       .slice(0, VISIBLE_MODELS);
-  }, [data, typed]);
+  }, [credential.provider, data, typed]);
   const isKnown = matches.some(({ id }) => id === typed);
 
   const pick = (id: string, capabilities: ModelCapabilities): void => {
@@ -69,6 +70,11 @@ export const ModelPicker = ({ credential, model, onPick }: ModelPickerProps) => 
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
+          <p className="px-1 pt-2 text-xs text-muted-foreground">
+            {credential.provider === "custom"
+              ? "Paslauga nepraneša modelių galimybių. Vaizdų kūrimo ir garso modeliai nerodomi."
+              : "Rodomi modeliai, kurie supranta tekstą ir vaizdus bei grąžina struktūruotus atsakymus."}
+          </p>
           <ScrollArea className="mt-2 h-64">
             <div className="grid">
               {typed && !isKnown && (
@@ -95,7 +101,12 @@ export const ModelPicker = ({ credential, model, onPick }: ModelPickerProps) => 
                   onClick={() => pick(id, capabilities)}
                 >
                   <CheckIcon className={id === model ? "" : "invisible"} />
-                  <span className="min-w-0 break-words">{label}</span>
+                  <span className="grid min-w-0 break-words">
+                    {label}
+                    {label !== id && (
+                      <span className="text-xs break-all text-muted-foreground">{id}</span>
+                    )}
+                  </span>
                 </Button>
               ))}
             </div>

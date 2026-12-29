@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { notifySuccess } from "./notify";
 import { createPromptStore } from "./prompt-store";
 
 export const manualCopyPrompt = createPromptStore<string, void>();
@@ -11,6 +11,6 @@ export const copyText = async (text: string): Promise<boolean> => {
     await manualCopyPrompt.ask(text);
     return false;
   }
-  toast.success("Nukopijuota");
+  notifySuccess("Nukopijuota");
   return true;
 };

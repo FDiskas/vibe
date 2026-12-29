@@ -1,10 +1,10 @@
 import { CircleStopIcon } from "lucide-react";
 import { useEffect } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
 import { useAllRows } from "@/db/queries";
 import { useNow } from "@/lib/use-now";
+import { notifyInfo } from "@/lib/notify";
 import { cancelJobs, superviseJobs } from "./job-runner";
 import { isJobActive, isJobUnfinished, toJobView } from "./job-view";
 
@@ -26,7 +26,7 @@ export const StopAllJobsButton = () => {
 
   const stopAll = (): void => {
     cancelJobs(db, active);
-    toast("DI darbai sustabdyti", {
+    notifyInfo("DI darbai sustabdyti", {
       description: "Kiekvieną galite paleisti iš naujo idėjos lange.",
     });
   };

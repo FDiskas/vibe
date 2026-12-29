@@ -4,22 +4,24 @@ import {
   Loader2Icon,
   RotateCcwIcon,
   CircleStopIcon,
+  SettingsIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { navigate, settingsPath } from "@/app/router";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
 import type { JobLog } from "@/db/rows";
+import { AiErrorReport } from "@/features/ai/ai-error-report";
+import { adviseOnAiError } from "@/features/ai/explain-ai-error";
 import { useRequestJob } from "@/features/ai/use-request-job";
 import { formatElapsed } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import type { JobKind } from "@/shared/statuses";
-import { ErrorDetails } from "./error-details";
-import { explainJobError } from "./explain-error";
 import { cancelJobs } from "./job-runner";
 import {
   isJobActive,
   isJobUnfinished,
+  jobErrorOf,
   JOB_KIND_LABELS,
   latestJob,
   toJobView,
@@ -35,12 +37,20 @@ export const useJob = (
   readonly job: JobLog | null;
   readonly view: JobView | null;
   readonly isActive: boolean;
+  /** True while JobStatus shows progress or a problem, so an empty state must not. */
+  readonly isVisible: boolean;
   readonly now: number;
 } => {
   const job = latestJob(jobs, kind, targetId);
   const now = useNow(job !== null && isJobUnfinished(job));
   const view = job && toJobView(job, now);
-  return { job, view, isActive: view !== null && isJobActive(view), now };
+  return {
+    job,
+    view,
+    isActive: view !== null && isJobActive(view),
+    isVisible: view !== null && view.state !== "done",
+    now,
+  };
 };
 
 /** Stops one job. Its answer is dropped, and the user can start it again. */
@@ -78,7 +88,7 @@ const ActiveJob = ({ job, view, now }: { job: JobLog; view: JobView; now: number
   );
 };
 
-const describeProblem = (job: JobLog, view: JobView): { title: string; text: string } => {
+const describeProblem = (job: JobLog, view: JobView): { title: string; text: string | null } => {
   const { name } = JOB_KIND_LABELS[job.jobKind];
   switch (view.state) {
     case "stuck":
@@ -94,7 +104,7 @@ const describeProblem = (job: JobLog, view: JobView): { title: string; text: str
     case "cancelled":
       return { title: `${name}: sustabdyta`, text: "Darbas sustabdytas, todėl atsakymo nėra." };
     default:
-      return { title: `${name}: nepavyko`, text: explainJobError(job) };
+      return { title: `${name}: nepavyko`, text: null };
   }
 };
 
@@ -102,25 +112,24 @@ interface JobStatusProps {
   readonly jobs: ReadonlyArray<JobLog>;
   readonly kind: JobKind;
   readonly targetId?: string | null;
-  /** More ways out of a problem, next to the retry button. */
-  readonly children?: ReactNode;
 }
 
 /** Shows real progress of a job, or its problem with a retry button. A stopped job never restarts by itself. */
-export const JobStatus = ({ jobs, kind, targetId = null, children }: JobStatusProps) => {
+export const JobStatus = ({ jobs, kind, targetId = null }: JobStatusProps) => {
   const requestJob = useRequestJob();
   const { job, view, isActive, now } = useJob(jobs, kind, targetId);
   if (!job || !view || view.state === "done") return null;
   if (isActive) return <ActiveJob job={job} view={view} now={now} />;
   const { title, text } = describeProblem(job, view);
   const { ideaId } = job;
+  const error = view.state === "failed" ? jobErrorOf(job) : null;
   return (
     <Alert role="alert">
       <CircleAlertIcon />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
-        <p>{text}</p>
-        <ErrorDetails job={job} />
+        {text && <p>{text}</p>}
+        {error && <AiErrorReport error={error} />}
         <div className="mt-1 flex flex-wrap gap-2">
           {ideaId && (
             <Button
@@ -132,7 +141,12 @@ export const JobStatus = ({ jobs, kind, targetId = null, children }: JobStatusPr
               Bandyti dar kartą
             </Button>
           )}
-          {children}
+          {error && adviseOnAiError(error).isFixedInSettings && (
+            <Button type="button" variant="ghost" onClick={() => navigate(settingsPath("ai"))}>
+              <SettingsIcon />
+              Atverti DI nustatymus
+            </Button>
+          )}
         </div>
       </AlertDescription>
     </Alert>

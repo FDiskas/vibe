@@ -35,6 +35,7 @@ import { JobLogList } from "@/features/jobs/job-log-list";
 import { PreciseSection } from "@/features/proposals/precise-section";
 import { QuestionsSection } from "@/features/questions/questions-section";
 import { VerificationSection } from "@/features/verification/verification-section";
+import { needsVerification } from "@/shared/statuses";
 import { DescriptionSection } from "./description-section";
 import { DiscussionSection } from "./discussion-section";
 import { IdeaHeader } from "./idea-header";
@@ -44,9 +45,13 @@ import { ImplementationSection } from "./implementation-section";
 interface SectionView {
   readonly title: string;
   readonly icon: LucideIcon;
-  readonly count?: number;
+  /** What waits for the user in the section, in words. */
+  readonly badge?: string | null;
   readonly content: ReactNode;
 }
+
+const badgeOf = (label: string, count: number): string | null =>
+  count > 0 ? `${label}: ${count}` : null;
 
 const useSections = (idea: Idea) => {
   const questions = useIdeaRows("question", idea.id);
@@ -56,14 +61,14 @@ const useSections = (idea: Idea) => {
   const attachments = useIdeaRows("attachment", idea.id);
   const proposals = useIdeaRows("proposal", idea.id);
   const jobs = useIdeaRows("jobLog", idea.id);
-  const rows = { idea, questions, glossary, conflicts, attachments, jobs };
+  const rows = { idea, questions, glossary, conflicts, attachments, proposals, jobs };
   const openConflicts = conflicts.filter(({ status }) => status === "open").length;
 
   const views: Record<IdeaSection, SectionView> = {
     conflicts: {
       title: "Prieštaravimai",
       icon: TriangleAlertIcon,
-      count: openConflicts,
+      badge: badgeOf("Atviri", openConflicts),
       content: <ConflictsSection {...rows} />,
     },
     description: {
@@ -74,29 +79,29 @@ const useSections = (idea: Idea) => {
     discussion: {
       title: "Aptarimas",
       icon: MessagesSquareIcon,
-      content: <DiscussionSection {...rows} proposals={proposals} />,
+      content: <DiscussionSection {...rows} />,
     },
     questions: {
       title: "Klausimai",
       icon: CircleHelpIcon,
-      count: questions.filter(({ status }) => status === "open").length,
+      badge: badgeOf("Atviri", questions.filter(({ status }) => status === "open").length),
       content: <QuestionsSection {...rows} />,
     },
     precise: {
       title: "Tikslus aprašymas",
       icon: ClipboardCheckIcon,
-      content: <PreciseSection {...rows} proposals={proposals} />,
+      content: <PreciseSection {...rows} />,
     },
     glossary: {
       title: "Žodynas",
       icon: BookOpenIcon,
-      count: glossary.length,
+      badge: badgeOf("Iš viso", glossary.length),
       content: <GlossarySection ideaId={idea.id} glossary={glossary} />,
     },
     analysis: {
       title: "Analizė",
       icon: MicroscopeIcon,
-      content: <AnalysisSection {...rows} proposals={proposals} />,
+      content: <AnalysisSection {...rows} />,
     },
     implementation: {
       title: "Įgyvendinimas",
@@ -106,7 +111,9 @@ const useSections = (idea: Idea) => {
     verification: {
       title: "Patikra",
       icon: ListChecksIcon,
-      count: items.filter(({ status }) => status === "waiting").length,
+      badge: needsVerification(idea.status)
+        ? badgeOf("Laukia", items.filter(({ status }) => status === "waiting").length)
+        : null,
       content: <VerificationSection {...rows} items={items} />,
     },
     logs: {
@@ -136,14 +143,14 @@ const SectionList = ({
       className="px-4 pb-8 sm:px-6"
     >
       {order.map((section) => {
-        const { title, icon: Icon, count = 0, content } = views[section];
+        const { title, icon: Icon, badge, content } = views[section];
         return (
           <AccordionItem key={section} value={section}>
             <AccordionTrigger>
               <span className="flex items-center gap-2">
                 <Icon className="size-4 text-muted-foreground" aria-hidden />
                 {title}
-                {count > 0 && <Badge variant="secondary">{count}</Badge>}
+                {badge && <Badge variant="secondary">{badge}</Badge>}
               </span>
             </AccordionTrigger>
             <AccordionContent className="min-w-0">
@@ -182,7 +189,7 @@ export const IdeaDialog = ({ ideaId }: { readonly ideaId: IdeaId }) => {
   const idea = ideas.find(({ id }) => id === ideaId);
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && navigate(boardPath)}>
-      <DialogContent className="flex h-dvh max-h-dvh w-full max-w-full flex-col gap-0 rounded-none p-0 sm:h-[calc(100dvh-3rem)] sm:max-w-4xl sm:rounded-lg">
+      <DialogContent className="top-0 flex h-[calc(100dvh-var(--notice-space))] max-h-none w-full max-w-full translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-6 sm:h-[calc(100dvh-3rem-max(0px,var(--notice-space)-1.5rem))] sm:max-w-4xl sm:rounded-lg">
         {idea ? (
           <IdeaDetail key={idea.id} idea={idea} ideas={ideas} />
         ) : (

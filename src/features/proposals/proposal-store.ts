@@ -22,6 +22,18 @@ export const decisionsKeyOf = (
       .join("\n"),
   );
 
+/** True when the user accepted a precise description made from the current decisions. */
+export const isPreciseConfirmed = (
+  proposals: ReadonlyArray<Pick<Proposal, "kind" | "status" | "decisionsKey">>,
+  questions: Parameters<typeof decisionsKeyOf>[0],
+): boolean => {
+  const currentKey = decisionsKeyOf(questions);
+  return proposals.some(
+    ({ kind, status, decisionsKey }) =>
+      kind === "precise" && status === "accepted" && decisionsKey === currentKey,
+  );
+};
+
 export const isRejectedBefore = (
   proposals: ReadonlyArray<Pick<Proposal, "kind" | "status" | "bodyMarkdown">>,
   kind: ProposalKind,

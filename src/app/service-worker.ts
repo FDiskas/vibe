@@ -1,6 +1,6 @@
-import { toast } from "sonner";
 import { queryClient } from "@/lib/api";
 import { UPDATE_CHECK_INTERVAL_MS } from "@/shared/limits";
+import { notifyUpdate } from "@/lib/notify";
 
 const isBusy = (): boolean => queryClient.isMutating() > 0;
 
@@ -10,8 +10,7 @@ const reloadWhenFree = (): void => {
     location.reload();
     return;
   }
-  toast("Yra nauja versija", {
-    duration: Number.POSITIVE_INFINITY,
+  notifyUpdate("Yra nauja versija", {
     description: "Ji įsijungs pasibaigus DI darbams.",
     action: { label: "Atnaujinti dabar", onClick: () => location.reload() },
   });

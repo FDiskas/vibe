@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { toast } from "sonner";
 import { run, useEvolu, useOwnerSyncStatus } from "@/db/evolu";
 import { useChunkCounts } from "@/db/queries";
 import type { Attachment } from "@/db/rows";
 import { queryClient } from "@/lib/api";
-import { toastWithUndo } from "@/lib/undo";
+import { notifyError, notifyWithUndo } from "@/lib/notify";
 import { prepareFile } from "./attach-dialog";
 import {
   addAttachment,
@@ -29,7 +28,7 @@ export const useAttachFiles = (): ((
         try {
           await addAttachment(db, prepared, owner);
         } catch (error) {
-          toast.error(`Nepavyko pridėti „${file.name}“`, {
+          notifyError(`Nepavyko pridėti „${file.name}“`, {
             description: error instanceof Error ? error.message : String(error),
           });
         }
@@ -43,7 +42,7 @@ export const useRemoveAttachment = (): ((attachment: Attachment) => Promise<void
   const db = useEvolu();
   return useCallback(
     async (attachment) => {
-      toastWithUndo("Priedas pašalintas", await removeAttachment(db, attachment));
+      notifyWithUndo("Priedas pašalintas", await removeAttachment(db, attachment));
     },
     [db],
   );

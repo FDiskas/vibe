@@ -2,11 +2,18 @@ import { ScrollTextIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import type { JobLog } from "@/db/rows";
+import { OriginalError } from "@/features/ai/ai-error-report";
 import { formatDateTime, formatElapsed, formatNumber, formatResponseTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
-import { OriginalError } from "./error-details";
 import { StopJobButton } from "./job-status";
-import { isJobActive, isJobUnfinished, JOB_KIND_LABELS, toJobView, type JobView } from "./job-view";
+import {
+  isJobActive,
+  isJobUnfinished,
+  jobErrorOf,
+  JOB_KIND_LABELS,
+  toJobView,
+  type JobView,
+} from "./job-view";
 
 const VISIBLE_JOBS = 50;
 const NO_VALUE = "–";
@@ -44,6 +51,7 @@ const Metric = ({ label, value }: { readonly label: string; readonly value: stri
 
 const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number }) => {
   const view = toJobView(job, now);
+  const error = jobErrorOf(job);
   return (
     <li className="grid gap-2 py-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -60,7 +68,7 @@ const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number 
         <Metric label="Išvestis" value={formatChars(job.outputChars)} />
         <Metric label="Atsako laikas" value={describeResponseTime(job, view, now)} />
       </dl>
-      <OriginalError job={job} />
+      {error && <OriginalError error={error} />}
       {isJobActive(view) && (
         <div className="-ml-3">
           <StopJobButton job={job} />

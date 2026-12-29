@@ -21,9 +21,9 @@ export const NewIdeaPlaceholder = () => (
       <Button
         variant="ghost"
         className="h-24 w-full rounded-xl border-2 border-dashed border-border text-muted-foreground"
-        aria-label={LABEL}
       >
-        <PlusIcon className="size-6" />
+        <PlusIcon />
+        {LABEL}
       </Button>
     }
   />

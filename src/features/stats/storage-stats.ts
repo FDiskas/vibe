@@ -57,6 +57,14 @@ export const toQuotaUsage = ({ usage = 0, quota = 0 }: StorageEstimate): QuotaUs
   };
 };
 
+/** What the browser keeps besides the database. Its estimate can lag behind the real size. */
+export const otherBytes = (usedBytes: number, databaseBytes: number): number =>
+  Math.max(0, usedBytes - databaseBytes);
+
+const VISIBLE_ID_CHARS = 4;
+
+export const maskAccountId = (id: string): string => `${id.slice(0, VISIBLE_ID_CHARS)}••••••••`;
+
 export interface JobStats {
   readonly kind: JobKind;
   readonly runs: number;

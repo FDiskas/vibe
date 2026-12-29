@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Attachment } from "@/db/rows";
+import { notifyDownloaded } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
 import {
   ATTACHMENT_STATE_LABELS,
@@ -97,7 +98,7 @@ const AttachmentDialog = ({
           </Button>
           {url && (
             <Button asChild>
-              <a href={url} download={fileName}>
+              <a href={url} download={fileName} onClick={() => notifyDownloaded(fileName)}>
                 <DownloadIcon />
                 Atsisiųsti
               </a>

@@ -1,12 +1,13 @@
 import { BanIcon, CheckIcon, ChevronDownIcon } from "lucide-react";
+import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
-import { MarkdownEditor } from "@/components/markdown/markdown-editor";
 import { MarkdownView } from "@/components/markdown/markdown-view";
+import { TitledEditor } from "@/components/markdown/titled-editor";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useEvolu } from "@/db/evolu";
 import type { Question } from "@/db/rows";
-import { toastWithUndo } from "@/lib/undo";
+import { notifyWithUndo } from "@/lib/notify";
 import { useDraft } from "@/lib/use-draft";
 import { cancelQuestion, decideQuestion, reopenQuestion } from "./question-store";
 
@@ -14,7 +15,7 @@ export const useCancelQuestion = (question: Question): (() => void) => {
   const db = useEvolu();
   return () => {
     void cancelQuestion(db, question);
-    toastWithUndo("Klausimas atšauktas", () => void reopenQuestion(db, question));
+    notifyWithUndo("Klausimas atšauktas", () => void reopenQuestion(db, question));
   };
 };
 
@@ -61,6 +62,7 @@ export const ManualDecision = ({ question }: { readonly question: Question }) =>
   const current = question.decisionMarkdown ?? "";
   const draft = useDraft(`decision.${question.id}`, current);
   const text = draft.text.trim();
+  const unchanged = text === current ? "Pakeitimų nėra" : null;
   return (
     <Collapsible defaultOpen={draft.isSaved}>
       <CollapsibleTrigger asChild>
@@ -70,11 +72,11 @@ export const ManualDecision = ({ question }: { readonly question: Question }) =>
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent className="grid gap-2">
-        <MarkdownEditor label="Sprendimas" value={draft.text} onChange={draft.setText} />
+        <TitledEditor label="Sprendimas" value={draft.text} onChange={draft.setText} />
         <div className="flex flex-wrap items-center justify-end gap-2">
           <DraftNote draft={draft} />
-          <Button
-            disabled={text === "" || text === current}
+          <ActionButton
+            disabledReason={text === "" ? "Įrašykite sprendimą" : unchanged}
             onClick={() => {
               void decideQuestion(db, question, {
                 markdown: text,
@@ -85,7 +87,7 @@ export const ManualDecision = ({ question }: { readonly question: Question }) =>
           >
             <CheckIcon />
             Įrašyti sprendimą
-          </Button>
+          </ActionButton>
         </div>
       </CollapsibleContent>
     </Collapsible>

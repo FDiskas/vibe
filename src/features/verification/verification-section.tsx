@@ -1,5 +1,6 @@
-import { ListChecksIcon, PlusIcon } from "lucide-react";
+import { CopyIcon, ListChecksIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { ActionButton } from "@/components/action-button";
 import { CopyButton } from "@/components/copy-button";
 import { EmptyState } from "@/components/empty-state";
 import { InfoTip } from "@/components/info-tip";
@@ -52,10 +53,13 @@ export const VerificationSection = ({
             label="Kopijuoti testavimo užklausą"
           />
         ) : (
-          <Button variant="outline" disabled>
-            <ListChecksIcon />
-            Testavimo užklausai reikia nuorodos
-          </Button>
+          <ActionButton
+            variant="outline"
+            disabledReason="Pirma įrašykite nuorodą skiltyje „Įgyvendinimas“"
+          >
+            <CopyIcon />
+            Kopijuoti testavimo užklausą
+          </ActionButton>
         )}
         <InfoTip text="Duokite užklausą testuojančiam DI agentui. Jis patikrins produktą pagal sprendimus ir grąžins JSON, kurį čia importuosite. Nuorodą įrašykite skiltyje „Įgyvendinimas“." />
         <ImportDialog ideaId={idea.id} items={items} />

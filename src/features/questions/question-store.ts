@@ -53,10 +53,11 @@ const markAcceptedComment = async (
 /** From these statuses on, a changed decision needs a new precise description. */
 const HAS_PRECISE_DESCRIPTION = new Set<IdeaStatus>(["ready", "analyzing", "implementing", "done"]);
 
-/** Prepares the next step after an answer: a new question, a check, or a new description. */
-const continueAfterAnswer = async (db: Db, idea: Idea, questionId: QuestionId): Promise<void> => {
-  const { id: ideaId, status } = idea;
-  void enqueueJob(db, { kind: "consistency", ideaId, targetId: questionId });
+/** Prepares the next step after an answer: a new question or a new description. */
+const continueAfterAnswer = async (
+  db: Db,
+  { id: ideaId, status }: Pick<Idea, "id" | "status">,
+): Promise<void> => {
   const questions = await loadIdeaRows(db, "question", ideaId);
   if (nextQuestionStep(status, questions) === "generate-question") {
     void enqueueJob(db, {
@@ -110,7 +111,7 @@ export const decideQuestion = async (
   const idea = await loadIdea(db, question.ideaId);
   if (!idea) return;
   markPromptStale(db, idea);
-  await continueAfterAnswer(db, idea, question.id);
+  await continueAfterAnswer(db, idea);
 };
 
 export const cancelQuestion = async (db: Db, question: Question): Promise<void> => {
@@ -125,7 +126,7 @@ export const cancelQuestion = async (db: Db, question: Question): Promise<void> 
   const idea = await loadIdea(db, question.ideaId);
   if (!idea) return;
   if (question.status === "resolved") markPromptStale(db, idea);
-  await continueAfterAnswer(db, idea, question.id);
+  await continueAfterAnswer(db, idea);
 };
 
 export const reopenQuestion = async (db: Db, question: Question): Promise<void> => {

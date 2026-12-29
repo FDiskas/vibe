@@ -9,22 +9,17 @@ updated: 2026-12-29
 ### Rule / Fact
 - The browser calls the AI provider directly (`src/features/ai/ask-provider.ts`). Jobs do it in the service worker (`src/features/ai/background`), so a reload does not cancel them. The app server has no AI code, no keys and no access token.
 - Keys and OAuth tokens stay on the user's devices and sync only end-to-end encrypted through Evolu.
-- Sign-in opens a separate window. OpenRouter returns a key by itself (OAuth PKCE). Anthropic, OpenAI and Gemini open their key page, and the user pastes the key.
+- Settings show two separate ways in, each with its own title, instruction and button. "Prisijungti per OpenRouter" returns a key by itself (OAuth PKCE). "API raktas" opens the key page of the provider, and the user pastes the key. Choosing a provider in the list opens no window.
 - No subscription sign-in for any provider: OpenRouter sign-in, and an API key for all others.
 - Provider calls use `@tanstack/ai` with its adapters.
 
 ### Why
 - The app is public. A program on the server has one login, so it cannot serve many people.
-- Limits on subscriptions come from the providers. That the app is offline-first, or that the token stays with the user, does not change them:
-  - Anthropic forbids other apps to offer or hold a Claude login: https://code.claude.com/docs/en/legal-and-compliance
-  - Google forbids its login outside its own program: https://antigravity.google/terms. A pilot allows only listed apps: https://aistudio.google.com/docs/google-ai-plan-in-other-apps
-  - OpenAI returns only to `127.0.0.1`, asks to keep tokens out of browser storage, and asks a hosted app to complete its interest form: https://developers.openai.com/siwc/token-sharing-open-source
-- Rejected, official programs on the server (`claude`, `codex`, `agy`): built, then removed at the owner's request.
-- Rejected, AI jobs on the app server so that they survive a closed browser: the owner chose the service worker, because the keys stay on the device. The accepted limit is that the browser can stop the worker some minutes after the last tab closes.
-- Rejected, ChatGPT plan in the browser (`@tanstack/ai-openai/siwc`): it worked against a fake OpenAI, but only at `localhost` or `127.0.0.1`, and each reload ended the sign-in. Reconsider it only if OpenAI approves the hosted app.
-- Rejected, `@tanstack/ai-react`: its hooks keep the answer in a mounted component. Answers here must be saved, synced and visible on other devices.
+- The limits on subscriptions and the rejected options are in [[ai-rejected-options]].
 
 ### How to apply
+- A button that only opens a key page must not say "Prisijungti".
+- Show the original provider error in every place, with advice from `src/features/ai/explain-ai-error.ts`. Do not name a limit unless the error names it.
 - Do not send a key to the app server, also not in a header or a log. `tests/e2e/sign-in.ts` checks this.
 - A job runs again from its start after a reload, and equal requests get the stored answer. In a job handler, change data only after the AI call, or in a repeatable way. Keep times and random values out of the prompt.
 - Never write a request to storage. It holds the key. `RunRecord` keeps answers only.
@@ -35,4 +30,4 @@ updated: 2026-12-29
 - The security policy allows `connect-src https:`, because users enter their own endpoint. Never loosen `script-src`, which protects the keys.
 - Real provider answers and the real OpenRouter page are not covered by tests. Check them by hand after a change in `src/features/ai/providers`.
 
-Related: [[stack-decisions]]
+Related: [[stack-decisions]], [[ai-rejected-options]]

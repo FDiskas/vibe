@@ -118,10 +118,15 @@ const forceFailure = async (page: Page): Promise<void> => {
     .getByRole("alert")
     .getByText(/nepavyko/)
     .waitFor();
-  await button(page, "Išsami priežastis").click();
   const shown = await page.locator("pre").first().innerText();
   check("7 a failed job shows the real error", shown.includes("Quota exceeded"), shown);
   check("4 the shown error hides the key", !shown.includes(SECRET_KEY));
+  const alert = await page.getByRole("alert").first().innerText();
+  check("2 the error comes with advice", alert.includes("likučio arba plano"), alert);
+  check(
+    "3 a failed discussion shows no second way to start it",
+    (await page.getByRole("button", { name: "Aptarti idėją" }).count()) === 0,
+  );
   await capture(page, "job-failed");
   const before = stack.ai.requests.length;
   await page.reload();
@@ -140,8 +145,13 @@ const forceFailure = async (page: Page): Promise<void> => {
   check("7 retry works", true);
 };
 
+const consistencyRequests = () =>
+  stack.ai.requests.filter(({ task }) => task === "consistency_check");
+
 const answerQuestions = async (page: Page): Promise<void> => {
   await button(page, /Į „Klausimai/).click();
+  await page.getByText(/Prasidėjo DI darbas/).waitFor();
+  check("2 a move tells that AI work started", true);
   await page.getByText(QUESTION_TITLES[0]!).first().waitFor();
   await typeInEditor(page, "Atsakykite arba klauskite", "Tik nariai.");
   await button(page, "Siųsti").click();
@@ -154,7 +164,12 @@ const answerQuestions = async (page: Page): Promise<void> => {
   await page.waitForTimeout(1500);
   const framesGone = await stopWatching();
   check("a new question does not reload the window", framesGone === 0, `${framesGone} frames`);
-  const checks = stack.ai.requests.filter(({ task }) => task === "consistency_check");
+  check("the consistency check does not start by itself", consistencyRequests().length === 0);
+  await section(page, "Prieštaravimai");
+  await page.getByText("Prieštaravimai dar netikrinti").waitFor();
+  await button(page, "Tikrinti prieštaravimus").click();
+  await button(page, "Tai ne prieštaravimas").waitFor();
+  const checks = consistencyRequests();
   const isClean =
     checks.length > 0 &&
     checks.every(
@@ -168,8 +183,6 @@ const answerQuestions = async (page: Page): Promise<void> => {
     isClean,
     `${checks.length} request, ${checks.at(-1)?.user.length} chars`,
   );
-  await section(page, "Prieštaravimai");
-  await page.getByText(PLANTED_CONFLICT.statementA).first().waitFor();
   check(
     "5 a planted contradiction shows both statements",
     await page.getByText(PLANTED_CONFLICT.statementB).first().isVisible(),
@@ -191,14 +204,21 @@ const exportText = async (page: Page): Promise<void> => {
   await capture(page, "idea-3-ready");
   await button(page, "Patvirtinti").click();
   await page.getByText("Aprašymas patvirtintas ir atitinka").waitFor();
+  const checksBefore = consistencyRequests().length;
   await button(page, "Eksportuoti").click();
+  await page.getByText("Idėja keitėsi po paskutinės prieštaravimų patikros").waitFor();
   const download = page.waitForEvent("download");
   await page
     .getByRole("dialog")
     .last()
     .getByRole("button", { name: /Atsisiųsti/ })
     .click();
-  const markdown = await Bun.file(await (await download).path()).text();
+  const file = await download;
+  await page.getByText(`Atsisiųsta: ${file.suggestedFilename()}`).waitFor();
+  check("19 a download tells its file name", true, file.suggestedFilename());
+  check("an export starts no check", consistencyRequests().length === checksBefore);
+  const markdown = await Bun.file(await file.path()).text();
+  check("18 the file has no warnings unless asked", !markdown.includes("Įspėjimai"));
   await Bun.write(path.join(outDir, "export.md"), markdown);
   check(
     "3 the export has the precise description",
@@ -231,7 +251,9 @@ const analyzeAndBuild = async (page: Page): Promise<void> => {
   await button(page, /Į „Įgyvendinama/).click();
   await page.getByLabel("Nuoroda").fill("example.com");
   await page.getByRole("button", { name: "Įrašyti", exact: true }).click();
+  await page.getByText("Išsaugota", { exact: true }).waitFor();
   await page.getByRole("link", { name: "Atverti" }).waitFor();
+  check("14 a saved link is confirmed and can be opened", true);
   await capture(page, "idea-5-implementing");
   await button(page, /Į „Baigta/).click();
 };

@@ -1,7 +1,8 @@
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
+import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
-import { MarkdownEditor } from "@/components/markdown/markdown-editor";
+import { TitledEditor } from "@/components/markdown/titled-editor";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,13 +26,17 @@ export const ManualQuestionDialog = ({ ideaId }: { readonly ideaId: IdeaId }) =>
   const title = useDraft(`question-title.${ideaId}`);
   const body = useDraft(`question-body.${ideaId}`);
 
+  const clear = (): void => {
+    title.clear();
+    body.clear();
+  };
+
   const save = (): void => {
     void addQuestion(db, ideaId, {
       title: title.text.trim(),
       bodyMarkdown: body.text,
     });
-    title.clear();
-    body.clear();
+    clear();
     setIsOpen(false);
   };
 
@@ -59,19 +64,17 @@ export const ManualQuestionDialog = ({ ideaId }: { readonly ideaId: IdeaId }) =>
               onChange={(event) => title.setText(event.target.value)}
             />
           </div>
-          <MarkdownEditor
-            label="Paaiškinimas (nebūtina)"
-            placeholder="Paaiškinimas (nebūtina)"
-            value={body.text}
-            onChange={body.setText}
-          />
+          <TitledEditor label="Paaiškinimas (nebūtina)" value={body.text} onChange={body.setText} />
         </div>
         <DialogFooter className="items-center">
-          <DraftNote draft={title.isSaved ? title : body} />
-          <Button disabled={title.text.trim() === ""} onClick={save}>
+          <DraftNote draft={{ ...title, isSaved: title.isSaved || body.isSaved, clear }} />
+          <ActionButton
+            disabledReason={title.text.trim() === "" ? "Įrašykite klausimą" : null}
+            onClick={save}
+          >
             <PlusIcon />
             Pridėti
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

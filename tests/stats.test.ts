@@ -3,6 +3,8 @@ import {
   bytesPerIdea,
   jobStatsByKind,
   largestFiles,
+  maskAccountId,
+  otherBytes,
   sumUniqueBytes,
   toQuotaUsage,
 } from "@/features/stats/storage-stats";
@@ -70,4 +72,12 @@ test("job statistics count failures, duration and context", () => {
       contextChars: 15,
     },
   ]);
+});
+
+test("the rest of the storage is never negative", () => {
+  expect(otherBytes(100, 30)).toBe(70);
+  expect(otherBytes(30, 100)).toBe(0);
+});
+test("a masked account id shows only its start", () => {
+  expect(maskAccountId("abcdefghijkl")).toBe("abcd••••••••");
 });

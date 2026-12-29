@@ -21,7 +21,7 @@ import { useEvolu } from "@/db/evolu";
 import type { Attachment, VerificationItem } from "@/db/rows";
 import { AttachmentGallery } from "@/features/attachments/attachment-gallery";
 import { useAttachFiles } from "@/features/attachments/use-attachments";
-import { toastWithUndo } from "@/lib/undo";
+import { notifyWithUndo } from "@/lib/notify";
 import type { VerificationStatus } from "@/shared/statuses";
 import { ItemForm } from "./item-form";
 import { fixPromptOf } from "./prompts";
@@ -115,7 +115,7 @@ export const VerificationItemCard = ({ item, attachments }: VerificationItemCard
               icon={<Trash2Icon />}
               onClick={() => {
                 setVerificationItemDeleted(db, id, true);
-                toastWithUndo("Punktas pašalintas", () =>
+                notifyWithUndo("Punktas pašalintas", () =>
                   setVerificationItemDeleted(db, id, false),
                 );
               }}

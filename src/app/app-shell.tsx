@@ -10,7 +10,7 @@ import { takePendingCode } from "@/features/pairing/pending-code";
 import { useSettings } from "@/features/settings/setting-store";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { confirm } from "@/lib/confirm";
-import { toast } from "sonner";
+import { notifyError } from "@/lib/notify";
 import { AppHeader } from "./app-header";
 import { useRoute } from "./router";
 import { rememberTheme } from "./theme";
@@ -52,7 +52,7 @@ const useScannedCode = (): void => {
       });
       if (isConfirmed) await joinAccount(app, code);
     };
-    join().catch((error: unknown) => toast.error(describeJoinError(error)));
+    join().catch((error: unknown) => notifyError(describeJoinError(error)));
   }, [app]);
 };
 

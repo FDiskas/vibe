@@ -32,6 +32,9 @@ export const DiscussionSection = ({
   const discussion = useJob(jobs, "idea-discussion");
   const reply = useJob(jobs, "idea-reply");
   const isBusy = discussion.isActive || reply.isActive;
+  const latest =
+    (reply.job?.queuedAt ?? "") > (discussion.job?.queuedAt ?? "") ? reply : discussion;
+  const canRetryDiscussion = latest === discussion && discussion.isVisible && !isBusy;
   const proposal = pendingProposal(proposals, "description");
 
   const send = (bodyMarkdown: string, files: ReadonlyArray<File>): void => {
@@ -50,12 +53,11 @@ export const DiscussionSection = ({
 
   return (
     <div className="grid min-w-0 gap-4">
-      {comments.length === 0 && !isBusy && (
+      {comments.length === 0 && !latest.isVisible && (
         <EmptyState icon={MessagesSquareIcon} title="Paklauskite Amber, ar idėja verta dėmesio" />
       )}
       <CommentThread comments={comments} attachments={attachments} />
-      <JobStatus jobs={jobs} kind="idea-discussion" />
-      <JobStatus jobs={jobs} kind="idea-reply" />
+      {latest.job && <JobStatus jobs={jobs} kind={latest.job.jobKind} />}
       {proposal && (
         <ProposalPanel
           key={proposal.id}
@@ -65,21 +67,24 @@ export const DiscussionSection = ({
           original={idea.descriptionMarkdown}
         />
       )}
-      <Button
-        variant={comments.length === 0 ? "default" : "outline"}
-        className="justify-self-start"
-        disabled={isBusy}
-        onClick={() =>
-          requestJob({
-            kind: "idea-discussion",
-            ideaId: idea.id,
-            targetId: null,
-          })
-        }
-      >
-        <SparklesIcon />
-        Aptarti idėją
-      </Button>
+      {/* The problem above has its own button that starts the discussion again. */}
+      {!canRetryDiscussion && (
+        <Button
+          variant={comments.length === 0 ? "default" : "outline"}
+          className="justify-self-start"
+          disabled={isBusy}
+          onClick={() =>
+            requestJob({
+              kind: "idea-discussion",
+              ideaId: idea.id,
+              targetId: null,
+            })
+          }
+        >
+          <SparklesIcon />
+          Aptarti idėją
+        </Button>
+      )}
       <CommentComposer
         draftName={`idea-comment.${idea.id}`}
         label="Parašykite mintį arba klausimą"

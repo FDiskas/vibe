@@ -1,8 +1,8 @@
 import { PlusIcon } from "lucide-react";
 import { useState, type ReactElement } from "react";
+import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
-import { MarkdownEditor } from "@/components/markdown/markdown-editor";
-import { Button } from "@/components/ui/button";
+import { TitledEditor } from "@/components/markdown/titled-editor";
 import {
   Dialog,
   DialogContent,
@@ -57,7 +57,7 @@ export const NewIdeaDialog = ({ trigger }: NewIdeaDialogProps) => {
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <form
           className="grid min-w-0 gap-4"
           onSubmit={(event) => {
@@ -78,7 +78,7 @@ export const NewIdeaDialog = ({ trigger }: NewIdeaDialogProps) => {
               onChange={(event) => title.setText(event.target.value)}
             />
           </div>
-          <MarkdownEditor
+          <TitledEditor
             label="Aprašymas"
             placeholder="Kam tai skirta ir kokią problemą sprendžia?"
             value={description.text}
@@ -98,10 +98,13 @@ export const NewIdeaDialog = ({ trigger }: NewIdeaDialogProps) => {
                 clear,
               }}
             />
-            <Button type="submit" disabled={title.text.trim() === ""}>
+            <ActionButton
+              type="submit"
+              disabledReason={title.text.trim() === "" ? "Įrašykite pavadinimą" : null}
+            >
               <PlusIcon />
               Sukurti
-            </Button>
+            </ActionButton>
           </DialogFooter>
         </form>
       </DialogContent>

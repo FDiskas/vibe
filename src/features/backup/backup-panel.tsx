@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { DownloadIcon, UploadIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
+import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +22,7 @@ import {
 import { useEvolu } from "@/db/evolu";
 import { downloadBlob } from "@/lib/download";
 import { formatDateTime, formatNumber } from "@/lib/format";
+import { notifyError, notifySuccess } from "@/lib/notify";
 import { backupTableLabel, parseBackup, type Backup, type ImportPreview } from "./backup";
 import { exportBackup, importBackup, loadImportPreview } from "./backup-store";
 
@@ -44,7 +45,7 @@ const ImportPreviewDialog = ({
   const importable = preview.reduce((sum, { added, replaced }) => sum + added + replaced, 0);
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Atkurti iš kopijos?</DialogTitle>
           <DialogDescription>
@@ -72,17 +73,17 @@ const ImportPreviewDialog = ({
             ))}
           </TableBody>
         </Table>
-        <DialogFooter>
-          <Button
-            disabled={importable === 0}
+        <DialogFooter className="items-center">
+          <ActionButton
+            disabledReason={importable === 0 ? "Kopijoje nėra tinkamų įrašų" : null}
             onClick={() => {
-              toast.success(`Atkurta įrašų: ${formatNumber(importBackup(db, backup))}`);
+              notifySuccess(`Atkurta įrašų: ${formatNumber(importBackup(db, backup))}`);
               onClose();
             }}
           >
             <UploadIcon />
             Atkurti
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -102,13 +103,13 @@ export const BackupPanel = () => {
         `vibe-idejos-${backup.exportedAt.slice(0, ISO_DATE_LENGTH)}.json`,
       );
     },
-    onError: (error) => toast.error("Kopijos sukurti nepavyko", { description: error.message }),
+    onError: (error) => notifyError("Kopijos sukurti nepavyko", { description: error.message }),
   });
 
   const openFile = async (file: File): Promise<void> => {
     const backup = parseBackup(await file.text());
     if (!backup) {
-      toast.error("Tai ne „Vibe idėjų“ atsarginė kopija");
+      notifyError("Tai ne „Vibe idėjų“ atsarginė kopija");
       return;
     }
     setPending({ backup, preview: await loadImportPreview(db, backup) });

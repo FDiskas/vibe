@@ -2,7 +2,8 @@ import { useCallback } from "react";
 import { useEvolu } from "@/db/evolu";
 import type { Idea } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
-import { toastWithUndo } from "@/lib/undo";
+import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
+import { notifyWithUndo } from "@/lib/notify";
 import { IDEA_STATUS_LABELS } from "@/shared/statuses";
 import { placeIdea, setIdeaDeleted, targetPosition, type BoardTarget } from "./idea-store";
 import { startStatusWork } from "./status-flow";
@@ -20,10 +21,15 @@ export const useMoveIdea = (
         position: targetPosition(ideas, ideaId, target),
       });
       if (idea.status === target.status) return;
-      void startStatusWork(db, ideaId, target.status);
-      toastWithUndo(`Perkelta į „${IDEA_STATUS_LABELS[target.status]}“`, () =>
-        placeIdea(db, ideaId, idea),
-      );
+      const announce = async (): Promise<void> => {
+        const kind = await startStatusWork(db, ideaId, target.status);
+        notifyWithUndo(
+          `Perkelta į „${IDEA_STATUS_LABELS[target.status]}“`,
+          () => placeIdea(db, ideaId, idea),
+          kind ? { description: `Prasidėjo DI darbas: ${JOB_KIND_LABELS[kind].name}` } : {},
+        );
+      };
+      void announce();
     },
     [db, ideas],
   );
@@ -34,7 +40,7 @@ export const useDeleteIdea = (): ((ideaId: IdeaId) => void) => {
   return useCallback(
     (ideaId) => {
       setIdeaDeleted(db, ideaId, true);
-      toastWithUndo("Idėja perkelta į šiukšlinę", () => setIdeaDeleted(db, ideaId, false));
+      notifyWithUndo("Idėja perkelta į šiukšlinę", () => setIdeaDeleted(db, ideaId, false));
     },
     [db],
   );

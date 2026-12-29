@@ -1,4 +1,5 @@
 import {
+  ChartColumnIcon,
   CloudAlertIcon,
   CloudCheckIcon,
   CloudOffIcon,
@@ -6,9 +7,11 @@ import {
   RefreshCwIcon,
   type LucideIcon,
 } from "lucide-react";
-import { IconButton } from "@/components/icon-button";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SYNC_LABELS, useSyncType, type SyncType } from "@/features/stats/use-sync-info";
-import { navigate, settingsPath } from "./router";
+import { Link } from "./link";
+import { settingsPath } from "./router";
 
 const SYNC_ICONS: Record<SyncType, LucideIcon> = {
   NoRelays: HardDriveIcon,
@@ -18,15 +21,23 @@ const SYNC_ICONS: Record<SyncType, LucideIcon> = {
   Error: CloudAlertIcon,
 };
 
+/** Shows the sync state and leads to the statistics, where the details are. */
 export const SyncIndicator = () => {
   const sync = useSyncType();
   const Icon = SYNC_ICONS[sync];
+  const label = `${SYNC_LABELS[sync]} – atverti statistiką`;
   return (
-    <IconButton
-      label={SYNC_LABELS[sync]}
-      icon={<Icon className="text-muted-foreground" />}
-      data-sync={sync}
-      onClick={() => navigate(settingsPath("stats"))}
-    />
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" className="text-muted-foreground" asChild>
+          <Link href={settingsPath("stats")} aria-label={label} data-sync={sync}>
+            <Icon />
+            <span className="hidden sm:inline">{SYNC_LABELS[sync]}</span>
+            <ChartColumnIcon />
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 };

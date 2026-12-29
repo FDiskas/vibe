@@ -46,7 +46,7 @@ export const OnboardingDialog = () => {
   const isDone = useLocalValue(LOCAL_KEYS.onboardingDone) !== null;
   return (
     <Dialog open={!isDone} onOpenChange={(isOpen) => !isOpen && finish()}>
-      <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Sveiki!</DialogTitle>
           <DialogDescription>

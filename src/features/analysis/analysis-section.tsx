@@ -24,7 +24,7 @@ export const AnalysisSection = ({ idea, jobs, proposals }: AnalysisSectionProps)
   const requestJob = useRequestJob();
   const setup = useAiSetup();
   const report = useIdeaRows("analysisReport", idea.id).at(-1);
-  const { isActive } = useJob(jobs, "analysis");
+  const { isActive, isVisible } = useJob(jobs, "analysis");
   const proposal = pendingProposal(proposals, "export");
   return (
     <div className="grid min-w-0 gap-4">
@@ -45,7 +45,7 @@ export const AnalysisSection = ({ idea, jobs, proposals }: AnalysisSectionProps)
         )}
       </div>
       <JobStatus jobs={jobs} kind="analysis" />
-      {!report && !isActive && <EmptyState icon={MicroscopeIcon} title="Analizės dar nebuvo" />}
+      {!report && !isVisible && <EmptyState icon={MicroscopeIcon} title="Analizės dar nebuvo" />}
       {report?.blockersMarkdown && (
         <Alert variant="destructive">
           <OctagonAlertIcon />

@@ -1,4 +1,5 @@
 import type { Attachment, Conflict, GlossaryTerm, Idea } from "@/db/rows";
+import type { ConsistencyState } from "@/features/consistency/consistency-freshness";
 import { cleanMetaText, findContextPhrases } from "./meta-text";
 
 export interface ExportInput {
@@ -11,10 +12,8 @@ export interface ExportInput {
 }
 
 /** A stale corrected text must never reach the file, so the current description replaces it. */
-const currentDescription = ({ idea }: ExportInput): string =>
-  idea.acceptedPromptMarkdown && !idea.acceptedPromptStale
-    ? idea.acceptedPromptMarkdown
-    : idea.descriptionMarkdown;
+const freshAcceptedText = ({ idea }: Pick<ExportInput, "idea">): string | null =>
+  idea.acceptedPromptStale ? null : idea.acceptedPromptMarkdown || null;
 
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
@@ -37,7 +36,7 @@ export const uniqueFileNames = (names: ReadonlyArray<string>): string[] => {
 export const buildExport = (input: ExportInput): string =>
   [
     `# ${oneLine(input.idea.title)}`,
-    cleanMetaText(currentDescription(input)),
+    cleanMetaText(freshAcceptedText(input) ?? input.idea.descriptionMarkdown),
     ...listSection(
       "Nuorodiniai vaizdai",
       uniqueFileNames(input.images.map(({ fileName }) => fileName)),
@@ -60,19 +59,43 @@ export type ExportWarning =
       readonly statementB: string;
     }
   | { readonly kind: "context-phrase"; readonly phrase: string }
-  | { readonly kind: "stale-prompt" };
+  | { readonly kind: "stale-prompt" }
+  | { readonly kind: "unconfirmed-description" }
+  | { readonly kind: "open-questions"; readonly count: number }
+  | { readonly kind: "unchecked-conflicts"; readonly state: Exclude<ConsistencyState, "fresh"> };
 
-export const findExportWarnings = (
-  { idea }: Pick<ExportInput, "idea">,
-  markdown: string,
-  conflicts: ReadonlyArray<Pick<Conflict, "statementA" | "statementB" | "status">>,
-): ExportWarning[] => [
+export interface ExportReadiness {
+  readonly idea: ExportInput["idea"];
+  /** The text that goes to the file. */
+  readonly markdown: string;
+  readonly conflicts: ReadonlyArray<Pick<Conflict, "statementA" | "statementB" | "status">>;
+  readonly openQuestions: number;
+  readonly isPreciseConfirmed: boolean;
+  readonly consistency: ConsistencyState;
+}
+
+/** Tells what the user may want to finish first. A warning never blocks the export. */
+export const findExportWarnings = ({
+  idea,
+  markdown,
+  conflicts,
+  openQuestions,
+  isPreciseConfirmed,
+  consistency,
+}: ExportReadiness): ExportWarning[] => [
+  ...(isPreciseConfirmed || freshAcceptedText({ idea }) !== null
+    ? []
+    : [{ kind: "unconfirmed-description" } as const]),
+  ...(openQuestions > 0 ? [{ kind: "open-questions", count: openQuestions } as const] : []),
   ...(idea.acceptedPromptMarkdown && idea.acceptedPromptStale
     ? [{ kind: "stale-prompt" } as const]
     : []),
   ...conflicts
     .filter(({ status }) => status === "open")
     .map(({ statementA, statementB }) => ({ kind: "conflict", statementA, statementB }) as const),
+  ...(consistency === "fresh"
+    ? []
+    : [{ kind: "unchecked-conflicts", state: consistency } as const]),
   ...findContextPhrases(markdown).map((phrase) => ({ kind: "context-phrase", phrase }) as const),
 ];
 
@@ -84,6 +107,14 @@ export const describeWarning = (warning: ExportWarning): string => {
       return `Be diskusijos neaiški formuluotė: „${warning.phrase}“`;
     case "stale-prompt":
       return "Pataisytas tekstas paseno, todėl naudojamas dabartinis aprašymas";
+    case "unconfirmed-description":
+      return "Tikslus aprašymas dar nepatvirtintas";
+    case "open-questions":
+      return `Yra neišspręstų klausimų: ${warning.count}`;
+    case "unchecked-conflicts":
+      return warning.state === "unchecked"
+        ? "Prieštaravimai dar netikrinti"
+        : "Idėja keitėsi po paskutinės prieštaravimų patikros";
   }
 };
 

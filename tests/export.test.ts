@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   appendWarnings,
   buildExport,
+  describeWarning,
   findExportWarnings,
   uniqueFileNames,
 } from "@/features/export/build-export";
@@ -88,6 +89,38 @@ describe("cleanMetaText", () => {
 });
 
 describe("warnings", () => {
+  const ready = {
+    idea: buildIdea(),
+    markdown: "Tekstas",
+    conflicts: [],
+    openQuestions: 0,
+    isPreciseConfirmed: true,
+    consistency: "fresh",
+  } as const;
+
+  test("there are none when everything is finished", () => {
+    expect(findExportWarnings(ready)).toEqual([]);
+  });
+
+  test("tell that the description is not confirmed and questions are open", () => {
+    const warnings = findExportWarnings({ ...ready, isPreciseConfirmed: false, openQuestions: 2 });
+    expect(warnings.map(describeWarning)).toEqual([
+      "Tikslus aprašymas dar nepatvirtintas",
+      "Yra neišspręstų klausimų: 2",
+    ]);
+  });
+
+  test("a fresh accepted text needs no confirmed description", () => {
+    const idea = buildIdea({ acceptedPromptMarkdown: "Pataisytas tekstas." });
+    expect(findExportWarnings({ ...ready, idea, isPreciseConfirmed: false })).toEqual([]);
+  });
+
+  test.each(["unchecked", "outdated"] as const)("tell that conflicts are %s", (consistency) => {
+    expect(findExportWarnings({ ...ready, consistency })).toEqual([
+      { kind: "unchecked-conflicts", state: consistency },
+    ]);
+  });
+
   test("finds wording that depends on the discussion", () => {
     expect(findContextPhrases("Naudojame variantą A, kaip aptarta aukščiau.")).toEqual([
       "variantą A",
@@ -104,10 +137,11 @@ describe("warnings", () => {
       acceptedPromptMarkdown: "x",
       acceptedPromptStale: 1,
     });
-    const warnings = findExportWarnings({ idea }, "Tekstas", [
-      buildConflict(),
-      buildConflict({ status: "dismissed" }),
-    ]);
+    const warnings = findExportWarnings({
+      ...ready,
+      idea,
+      conflicts: [buildConflict(), buildConflict({ status: "dismissed" })],
+    });
     expect(warnings.map(({ kind }) => kind)).toEqual(["stale-prompt", "conflict"]);
   });
 

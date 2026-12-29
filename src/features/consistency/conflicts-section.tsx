@@ -6,10 +6,17 @@ import { useEvolu } from "@/db/evolu";
 import type { Conflict, GlossaryTerm, Idea, JobLog, Question } from "@/db/rows";
 import { useRequestJob } from "@/features/ai/use-request-job";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
-import { toastWithUndo } from "@/lib/undo";
+import { notifyWithUndo } from "@/lib/notify";
 import { setConflictStatus } from "./conflict-store";
 import { parseSource } from "./consistency-context";
+import { consistencyStateOf, type ConsistencyState } from "./consistency-freshness";
 import { chooseWinner, turnIntoQuestion } from "./resolve-conflict";
+
+const NO_CONFLICT_TITLES: Record<ConsistencyState, string> = {
+  unchecked: "Prieštaravimai dar netikrinti. Patikrą paleidžiate patys",
+  outdated: "Nuo paskutinės patikros idėja keitėsi. Patikrinkite iš naujo",
+  fresh: "Atvirų prieštaravimų nėra",
+};
 
 interface ConflictsSectionProps {
   readonly idea: Idea;
@@ -36,22 +43,23 @@ const useSourceNames =
   };
 
 export const ConflictsSection = (props: ConflictsSectionProps) => {
-  const { idea, conflicts, questions, jobs } = props;
+  const { idea, conflicts, questions, glossary, jobs } = props;
   const db = useEvolu();
   const requestJob = useRequestJob();
   const nameSource = useSourceNames(props);
-  // A check covers the whole idea, whichever question started it.
+  // Older checks were started by one question, but each check covers the whole idea.
   const checks = jobs
     .filter(({ jobKind }) => jobKind === "consistency")
     .map((job) => ({ ...job, targetId: null }));
   const check = useJob(checks, "consistency");
+  const state = consistencyStateOf({ idea, questions, glossary }, jobs);
   const open = conflicts.filter(({ status }) => status === "open");
 
   return (
     <div className="grid min-w-0 gap-3">
       <JobStatus jobs={checks} kind="consistency" />
-      {open.length === 0 && !check.isActive && (
-        <EmptyState icon={ShieldCheckIcon} title="Atvirų prieštaravimų nėra" />
+      {open.length === 0 && !check.isVisible && (
+        <EmptyState icon={ShieldCheckIcon} title={NO_CONFLICT_TITLES[state]} />
       )}
       {open.map((conflict) => (
         <Alert key={conflict.id} className="bg-warning text-warning-foreground">
@@ -81,7 +89,7 @@ export const ConflictsSection = (props: ConflictsSectionProps) => {
                 variant="ghost"
                 onClick={() => {
                   setConflictStatus(db, conflict.id, "dismissed");
-                  toastWithUndo("Prieštaravimas atmestas", () =>
+                  notifyWithUndo("Prieštaravimas atmestas", () =>
                     setConflictStatus(db, conflict.id, "open"),
                   );
                 }}
@@ -100,7 +108,7 @@ export const ConflictsSection = (props: ConflictsSectionProps) => {
         onClick={() => requestJob({ kind: "consistency", ideaId: idea.id, targetId: null })}
       >
         <ShieldCheckIcon />
-        Tikrinti
+        Tikrinti prieštaravimus
       </Button>
     </div>
   );

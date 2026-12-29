@@ -24,9 +24,12 @@ const configureAi = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
 };
 
+/** After a problem, the retry button of the job takes the place of the usual one. */
+const discussButton = (page: Page) => button(page, /Aptarti idėją|Bandyti dar kartą/);
+
 const startDiscussion = async (page: Page, { ai }: Stack): Promise<void> => {
   const before = ai.requests.length;
-  await button(page, "Aptarti idėją").click();
+  await discussButton(page).click();
   while (ai.requests.length === before) await page.waitForTimeout(50);
 };
 
@@ -111,7 +114,7 @@ const waitOffline = async (context: BrowserContext, page: Page, stack: Stack): P
   const sent = stack.ai.requests.length;
   const answers = await page.getByText(ANSWER).count();
   await context.setOffline(true);
-  await button(page, "Aptarti idėją").click();
+  await discussButton(page).click();
   await page.getByText(/laukia interneto/).waitFor();
   await page.reload();
   await page.getByText(/laukia interneto/).waitFor();

@@ -27,8 +27,8 @@ const TABS = [
 
 export const SettingsPage = ({ tab }: { readonly tab: SettingsTab }) => (
   <main className="min-h-0 flex-1 overflow-y-auto">
-    <div className="mx-auto w-full max-w-2xl p-4 pb-16">
-      <h1 className="sr-only">Nustatymai</h1>
+    <div className="mx-auto w-full max-w-7xl p-4 pb-16 sm:px-6">
+      <h1 className="mb-4 text-2xl leading-snug font-semibold">Nustatymai</h1>
       <Tabs value={tab} onValueChange={(value) => navigate(settingsPath(value as SettingsTab))}>
         <TabsList className="mb-2 grid h-auto! w-full grid-cols-2 sm:grid-cols-4">
           {TABS.map(({ value, label, icon: Icon }) => (

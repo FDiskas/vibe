@@ -1,4 +1,3 @@
-import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -20,10 +19,11 @@ import {
   type ModelCapabilities,
   type ProviderId,
 } from "@/shared/providers";
+import { notifyError, notifySuccess } from "@/lib/notify";
 import { ConnectionTest } from "./connection-test";
 import { KeyPanel } from "./key-panel";
 import { ModelPicker } from "./model-picker";
-import { beginOpenRouterSignIn, useOpenRouterSignIn } from "./open-router-sign-in";
+import { useOpenRouterSignIn } from "./open-router-sign-in";
 import {
   ANSWER_LANGUAGES,
   resolveAiSetup,
@@ -33,7 +33,7 @@ import {
   useSettings,
   type AnswerLanguage,
 } from "./setting-store";
-import { SettingsBlock } from "./settings-block";
+import { SettingsBlock, SettingsGrid } from "./settings-block";
 
 const CAPABILITY_LABELS: Record<keyof ModelCapabilities, string> = {
   webSearch: "Paieška internete",
@@ -63,40 +63,31 @@ const learnCapabilities = async (db: Db, secret: string): Promise<void> => {
 const connectOpenRouter = (db: Db, secret: string): void => {
   saveCredential(db, { provider: "openrouter", secret, baseUrl: null, authKind: "oauth" });
   selectModel(db, "openrouter");
-  toast.success("Prisijungta per OpenRouter");
+  notifySuccess("Prisijungta per OpenRouter");
   learnCapabilities(db, secret).catch((error: unknown) =>
-    toast.error("Nepavyko gauti modelio galimybių.", {
+    notifyError("Nepavyko gauti modelio galimybių.", {
       description: describeError(error).message,
     }),
   );
 };
 
 const reportSignInFailure = (error: unknown): void => {
-  toast.error("Prisijungti nepavyko. Bandykite dar kartą.", {
+  notifyError("Prisijungti nepavyko. Bandykite dar kartą.", {
     description: describeError(error).message,
   });
 };
 
 const PROVIDER_GROUPS = [
-  { signIn: "openrouter", label: "Claude, GPT ir Gemini vienu prisijungimu" },
-  { signIn: "key", label: "Su savo raktu" },
+  { signIn: "openrouter", label: "Prisijungus arba su API raktu" },
+  { signIn: "key", label: "Tik su API raktu" },
 ] as const;
 
-interface ProviderSelectProps {
-  readonly provider: ProviderId | null;
-  readonly connected: ReadonlySet<ProviderId>;
-}
-
-const ProviderSelect = ({ provider, connected }: ProviderSelectProps) => {
+const ProviderSelect = ({ provider }: { readonly provider: ProviderId | null }) => {
   const db = useEvolu();
-  const pick = (id: ProviderId): void => {
-    selectModel(db, id);
-    if (PROVIDERS[id].signIn === "openrouter" && !connected.has(id)) void beginOpenRouterSignIn();
-  };
   return (
     <div className="grid gap-2">
       <Label htmlFor="provider">Tiekėjas</Label>
-      <Select value={provider ?? ""} onValueChange={(id) => pick(id as ProviderId)}>
+      <Select value={provider ?? ""} onValueChange={(id) => selectModel(db, id as ProviderId)}>
         <SelectTrigger id="provider" className="w-full">
           <SelectValue placeholder="Pasirinkite" />
         </SelectTrigger>
@@ -133,15 +124,12 @@ export const AiTab = () => {
     settings.modelCapabilities ?? (providerId && defaultCapabilities(providerId, modelId));
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <SettingsGrid>
       <SettingsBlock
         title="DI tiekėjas"
         info="Raktai yra tik jūsų įrenginiuose, o tarp jų keliauja užšifruoti. Naršyklė kreipiasi tiesiai į DI tiekėją, tad šios programėlės serveris raktų negauna. Jie nepatenka į eksportus ir atsargines kopijas."
       >
-        <ProviderSelect
-          provider={providerId}
-          connected={new Set(credentials.map(({ provider }) => provider))}
-        />
+        <ProviderSelect provider={providerId} />
         {providerId !== null && (
           <KeyPanel key={providerId} provider={providerId} credential={credential} />
         )}
@@ -205,6 +193,6 @@ export const AiTab = () => {
           </SelectContent>
         </Select>
       </SettingsBlock>
-    </div>
+    </SettingsGrid>
   );
 };

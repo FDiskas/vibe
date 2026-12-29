@@ -34,7 +34,6 @@ const openRouterSchema = z.object({
 });
 
 const OPENAI_CHAT_MODEL = /^(?:gpt-|o\d)/;
-const OPENAI_OTHER_MODEL = /audio|realtime|image|tts|transcribe|instruct|search|embedding/;
 
 const toListing = (provider: ProviderId, id: string, label = id): ModelListing => ({
   id,
@@ -53,7 +52,7 @@ const listers: Record<ProviderId, (credential: AiCredential) => Promise<ModelLis
     });
     return idListSchema
       .parse(payload)
-      .data.filter(({ id }) => OPENAI_CHAT_MODEL.test(id) && !OPENAI_OTHER_MODEL.test(id))
+      .data.filter(({ id }) => OPENAI_CHAT_MODEL.test(id))
       .map(({ id }) => toListing("openai", id))
       .toSorted((a, b) => b.id.localeCompare(a.id));
   },
@@ -89,7 +88,7 @@ const listers: Record<ProviderId, (credential: AiCredential) => Promise<ModelLis
     });
     return openRouterSchema
       .parse(payload)
-      .data.filter((model) => model.architecture.output_modalities.includes("text"))
+      .data.filter((model) => model.architecture.output_modalities.every((kind) => kind === "text"))
       .map((model) => ({
         id: model.id,
         label: model.name,

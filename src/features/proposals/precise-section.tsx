@@ -5,7 +5,7 @@ import type { Idea, JobLog, Proposal, Question } from "@/db/rows";
 import { useRequestJob } from "@/features/ai/use-request-job";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { ProposalPanel } from "./proposal-panel";
-import { decisionsKeyOf, pendingProposal } from "./proposal-store";
+import { isPreciseConfirmed, pendingProposal } from "./proposal-store";
 
 interface PreciseSectionProps {
   readonly idea: Idea;
@@ -16,13 +16,9 @@ interface PreciseSectionProps {
 
 export const PreciseSection = ({ idea, questions, proposals, jobs }: PreciseSectionProps) => {
   const requestJob = useRequestJob();
-  const { isActive } = useJob(jobs, "precise-description");
+  const { isActive, isVisible } = useJob(jobs, "precise-description");
   const proposal = pendingProposal(proposals, "precise");
-  const currentKey = decisionsKeyOf(questions);
-  const isConfirmed = proposals.some(
-    ({ kind, status, decisionsKey }) =>
-      kind === "precise" && status === "accepted" && decisionsKey === currentKey,
-  );
+  const isConfirmed = isPreciseConfirmed(proposals, questions);
   return (
     <div className="grid min-w-0 gap-3">
       <JobStatus jobs={jobs} kind="precise-description" />
@@ -35,7 +31,7 @@ export const PreciseSection = ({ idea, questions, proposals, jobs }: PreciseSect
           original={idea.descriptionMarkdown}
         />
       )}
-      {!proposal && !isActive && (
+      {!proposal && !isVisible && (
         <EmptyState
           icon={isConfirmed ? CheckIcon : ClipboardCheckIcon}
           title={

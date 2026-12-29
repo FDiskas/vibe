@@ -1,6 +1,7 @@
 import { CheckIcon, PencilIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cn } from "cn";
+import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
 import { MarkdownEditor } from "@/components/markdown/markdown-editor";
 import { MarkdownView } from "@/components/markdown/markdown-view";
@@ -82,8 +83,8 @@ export const ProposalPanel = ({ idea, proposal, title, original }: ProposalPanel
         )}
       </CardContent>
       <CardFooter className="flex-wrap gap-2">
-        <Button
-          disabled={isEmpty}
+        <ActionButton
+          disabledReason={isEmpty ? "Aprašymas tuščias" : null}
           onClick={() => {
             acceptProposal(db, idea, {
               proposal,
@@ -94,7 +95,7 @@ export const ProposalPanel = ({ idea, proposal, title, original }: ProposalPanel
         >
           <CheckIcon />
           Patvirtinti
-        </Button>
+        </ActionButton>
         <Button variant="outline" onClick={() => setIsEditing(!isEditing)}>
           <PencilIcon />
           {isEditing ? "Peržiūrėti" : "Redaguoti"}

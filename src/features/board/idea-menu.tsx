@@ -37,6 +37,7 @@ export const IdeaMenu = ({ idea, onMove, onDelete }: IdeaMenuProps) => (
           >
             <Icon />
             {IDEA_STATUS_LABELS[status]}
+            {status === idea.status && <span className="ml-auto text-xs">dabar čia</span>}
           </DropdownMenuItem>
         );
       })}

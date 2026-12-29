@@ -1,6 +1,5 @@
 import { EyeIcon, EyeOffIcon, LogInIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { CopyIconButton } from "@/components/copy-button";
 import { IconButton } from "@/components/icon-button";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useAppOwners, useEvolu, useEvoluApp } from "@/db/evolu";
 import { confirm } from "@/lib/confirm";
 import { formatDateTime } from "@/lib/format";
+import { notifyError } from "@/lib/notify";
 
 const VISIBLE_ID_CHARS = 8;
 
@@ -65,7 +65,7 @@ export const AccountList = () => {
     if (!isConfirmed) return;
     const removed = await app.remove(id);
     if (!removed.ok)
-      toast.error("Paskyros pašalinti nepavyko", {
+      notifyError("Paskyros pašalinti nepavyko", {
         description: removed.error.type,
       });
   };

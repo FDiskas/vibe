@@ -1,5 +1,6 @@
 import { BookOpenIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
+import { ActionButton } from "@/components/action-button";
 import { EmptyState } from "@/components/empty-state";
 import { IconButton } from "@/components/icon-button";
 import { MarkdownView } from "@/components/markdown/markdown-view";
@@ -10,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useEvolu } from "@/db/evolu";
 import type { GlossaryTerm } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
-import { toastWithUndo } from "@/lib/undo";
+import { notifyWithUndo } from "@/lib/notify";
 import { useDraft } from "@/lib/use-draft";
 import { saveManualTerm, setTermDeleted } from "./glossary-store";
 
@@ -60,15 +61,20 @@ const TermForm = ({ ideaId, term, onClose }: TermFormProps) => {
           onChange={(event) => definition.setText(event.target.value)}
         />
       </div>
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="ghost" onClick={close}>
           <XIcon />
           Atšaukti
         </Button>
-        <Button type="submit" disabled={!name.text.trim() || !definition.text.trim()}>
+        <ActionButton
+          type="submit"
+          disabledReason={
+            name.text.trim() && definition.text.trim() ? null : "Įrašykite terminą ir reikšmę"
+          }
+        >
           <CheckIcon />
           Įrašyti
-        </Button>
+        </ActionButton>
       </div>
     </form>
   );
@@ -112,7 +118,7 @@ export const GlossarySection = ({ ideaId, glossary }: GlossarySectionProps) => {
                   icon={<Trash2Icon />}
                   onClick={() => {
                     setTermDeleted(db, term.id, true);
-                    toastWithUndo("Terminas pašalintas", () => setTermDeleted(db, term.id, false));
+                    notifyWithUndo("Terminas pašalintas", () => setTermDeleted(db, term.id, false));
                   }}
                 />
               </div>

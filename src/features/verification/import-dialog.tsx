@@ -1,6 +1,6 @@
 import { FileInputIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import { useEvolu } from "@/db/evolu";
 import type { VerificationItem } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { useDraft } from "@/lib/use-draft";
+import { notifySuccess } from "@/lib/notify";
 import { parseFindings, planFindingsImport } from "./findings";
 import { importFindings } from "./verification-store";
 
@@ -39,7 +40,7 @@ export const ImportDialog = ({ ideaId, items }: ImportDialogProps) => {
   const save = async (): Promise<void> => {
     if (!findings) return;
     const { added, updated } = await importFindings(db, ideaId, findings);
-    toast.success(`Nauji punktai: ${added}, atnaujinti: ${updated}`);
+    notifySuccess(`Nauji punktai: ${added}, atnaujinti: ${updated}`);
     draft.clear();
     setIsOpen(false);
   };
@@ -73,10 +74,13 @@ export const ImportDialog = ({ ideaId, items }: ImportDialogProps) => {
         </p>
         <DialogFooter className="items-center">
           <DraftNote draft={draft} />
-          <Button disabled={!findings || findings.length === 0} onClick={save}>
+          <ActionButton
+            disabledReason={findings && findings.length > 0 ? null : "Įklijuokite radinius"}
+            onClick={save}
+          >
             <FileInputIcon />
             Importuoti
-          </Button>
+          </ActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

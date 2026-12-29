@@ -1,6 +1,6 @@
-import { CheckIcon, KeyRoundIcon, LogInIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import { CheckIcon, ExternalLinkIcon, KeyRoundIcon, LogInIcon, Trash2Icon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,6 +8,7 @@ import { useEvolu } from "@/db/evolu";
 import type { Credential } from "@/db/rows";
 import { confirm } from "@/lib/confirm";
 import { PROVIDERS, type ProviderId } from "@/shared/providers";
+import { notifySuccess } from "@/lib/notify";
 import { beginOpenRouterSignIn } from "./open-router-sign-in";
 import { deleteCredential, saveCredential } from "./setting-store";
 import { openKeyPage } from "./sign-in-window";
@@ -55,41 +56,45 @@ const StoredKey = ({ provider, credential }: { provider: ProviderId; credential:
   );
 };
 
-interface SignInProps {
-  readonly provider: ProviderId;
-  readonly isConnected: boolean;
+interface WayInProps {
+  readonly title: string;
+  readonly instruction: string;
+  readonly children: ReactNode;
 }
 
-/** Every provider starts in its own window. Only some of them can give the key to the app directly. */
-const SignIn = ({ provider, isConnected }: SignInProps) => {
-  const { label, keyUrl, signIn } = PROVIDERS[provider];
-  if (!keyUrl) return null;
-  const isAutomatic = signIn === "openrouter";
-  return (
-    <div className="grid justify-items-start gap-2">
-      <Button
-        variant={isConnected ? "outline" : "default"}
-        onClick={() => (isAutomatic ? void beginOpenRouterSignIn() : openKeyPage(keyUrl))}
-      >
-        <LogInIcon />
-        Prisijungti per {label}
-      </Button>
-      <p className="text-sm text-muted-foreground">
-        {isAutomatic
-          ? "Atsidariusiame lange leiskite prieigą. Raktas įsirašys pats."
-          : "Atsidariusiame lange sukurkite raktą ir įklijuokite jį čia."}
-      </p>
+const WayIn = ({ title, instruction, children }: WayInProps) => (
+  <section className="grid min-w-0 gap-3 rounded-md border p-3">
+    <div className="grid gap-1">
+      <h3 className="text-sm leading-snug font-medium">{title}</h3>
+      <p className="text-sm text-muted-foreground">{instruction}</p>
     </div>
-  );
-};
+    {children}
+  </section>
+);
 
-export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
+const SignInWay = ({ label, isConnected }: { label: string; isConnected: boolean }) => (
+  <WayIn
+    title={`Prisijungimas per ${label}`}
+    instruction="Atsidarys tiekėjo langas. Prisijunkite ir leiskite prieigą – raktas įsirašys pats."
+  >
+    <Button
+      variant={isConnected ? "outline" : "default"}
+      className="justify-self-start"
+      onClick={() => void beginOpenRouterSignIn()}
+    >
+      <LogInIcon />
+      Prisijungti per {label}
+    </Button>
+  </WayIn>
+);
+
+const ApiKeyWay = ({ provider, credential }: KeyPanelProps) => {
   const db = useEvolu();
-  const { needsBaseUrl } = PROVIDERS[provider];
+  const { label, keyUrl, needsBaseUrl } = PROVIDERS[provider];
   const [secret, setSecret] = useState("");
   const [baseUrl, setBaseUrl] = useState(credential?.baseUrl ?? "");
   const isUrlValid = !needsBaseUrl || URL.canParse(baseUrl.trim());
-  const hasInput = needsBaseUrl ? baseUrl.trim() !== "" : secret.trim() !== "";
+  const missingKey = !needsBaseUrl && secret.trim() === "" ? "Įklijuokite raktą" : null;
 
   const save = (): void => {
     saveCredential(db, {
@@ -99,13 +104,28 @@ export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
       authKind: "api-key",
     });
     setSecret("");
-    toast.success("Prieiga išsaugota");
+    notifySuccess("Prieiga išsaugota");
   };
 
   return (
-    <div className="grid min-w-0 gap-4">
-      {credential && <StoredKey provider={provider} credential={credential} />}
-      <SignIn provider={provider} isConnected={credential !== null} />
+    <WayIn
+      title="API raktas"
+      instruction={
+        needsBaseUrl
+          ? "Įrašykite paslaugos adresą ir raktą, jei jo reikia."
+          : "Tiekėjo puslapyje sukurkite raktą, nukopijuokite jį ir įklijuokite čia."
+      }
+    >
+      {keyUrl && (
+        <Button
+          variant="outline"
+          className="h-auto min-h-11 justify-self-start whitespace-normal"
+          onClick={() => openKeyPage(keyUrl)}
+        >
+          <ExternalLinkIcon />
+          Atidaryti {label} raktų puslapį
+        </Button>
+      )}
       <form
         className="grid gap-3"
         onSubmit={(event) => {
@@ -140,16 +160,28 @@ export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
             onChange={(event) => setSecret(event.target.value)}
           />
         </div>
-        <Button
-          type="submit"
-          variant="outline"
-          className="justify-self-start"
-          disabled={!hasInput || !isUrlValid}
-        >
-          <KeyRoundIcon />
-          Įrašyti
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ActionButton
+            type="submit"
+            disabledReason={isUrlValid ? missingKey : "Įrašykite visą adresą"}
+          >
+            <KeyRoundIcon />
+            {needsBaseUrl ? "Įrašyti prieigą" : "Įrašyti raktą"}
+          </ActionButton>
+        </div>
       </form>
+    </WayIn>
+  );
+};
+
+/** Each way in has its own title, instruction and button, so a button does what it says. */
+export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
+  const { label, signIn } = PROVIDERS[provider];
+  return (
+    <div className="grid min-w-0 gap-4">
+      {credential && <StoredKey provider={provider} credential={credential} />}
+      {signIn === "openrouter" && <SignInWay label={label} isConnected={credential !== null} />}
+      <ApiKeyWay provider={provider} credential={credential} />
     </div>
   );
 };

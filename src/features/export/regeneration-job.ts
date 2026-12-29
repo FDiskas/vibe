@@ -18,7 +18,7 @@ export const discardAcceptedPrompt = (db: Db, ideaId: IdeaId): void => {
 export const regenerateExport: JobHandler = async (context) => {
   const { db, ideaId } = context;
   discardAcceptedPrompt(db, ideaId);
-  if ((await checkConsistency(context, null)) > 0) return;
+  if ((await checkConsistency(context, [])) > 0) return;
   for (const { id, needsReview } of await loadIdeaRows(db, "question", ideaId)) {
     if (needsReview) setNeedsReview(db, id, false);
   }
