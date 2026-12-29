@@ -5,7 +5,7 @@ import { Link } from "@/app/link";
 import { ideaPath } from "@/app/router";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { Idea } from "@/db/rows";
-import { AttachmentImage } from "@/features/attachments/attachment-gallery";
+import { AttachmentImage } from "@/features/attachments/attachment-image";
 import { toPlainText } from "@/lib/text";
 import type { CardSummary } from "./card-summary";
 import { CardBadges } from "./idea-badges";

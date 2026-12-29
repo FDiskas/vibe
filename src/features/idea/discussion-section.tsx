@@ -4,7 +4,8 @@ import { useEvolu } from "@/db/evolu";
 import type { Attachment, Idea, IdeaComment, JobLog, Proposal } from "@/db/rows";
 import { announce } from "@/features/automation/events";
 import { Generate } from "@/features/routing/generate";
-import { useAttachFiles } from "@/features/attachments/use-attachments";
+import type { PreparedImage } from "@/features/attachments/prepare-image";
+import { useStoreImages } from "@/features/attachments/use-staged-images";
 import { CommentComposer } from "@/features/comments/comment-composer";
 import { CommentThread } from "@/features/comments/comment-thread";
 import { useJob } from "@/features/jobs/job-status";
@@ -28,20 +29,20 @@ export const DiscussionSection = ({
   attachments,
 }: DiscussionSectionProps) => {
   const db = useEvolu();
-  const attachFiles = useAttachFiles();
+  const storeImages = useStoreImages();
   const discussion = useJob(jobs, "idea-discussion");
   const reply = useJob(jobs, "idea-reply");
   const isBusy = discussion.isActive || reply.isActive;
   const busyReason = isBusy ? JOB_BUSY : null;
   const proposal = pendingProposal(proposals, "description");
 
-  const send = (bodyMarkdown: string, files: ReadonlyArray<File>): void => {
+  const send = (bodyMarkdown: string, images: ReadonlyArray<PreparedImage>): void => {
     const { id } = db.insert("ideaComment", {
       ideaId: idea.id,
       author: "user",
       bodyMarkdown,
     });
-    void attachFiles(files, {
+    void storeImages(images, {
       ideaId: idea.id,
       ownerKind: "comment",
       attachedToId: id,

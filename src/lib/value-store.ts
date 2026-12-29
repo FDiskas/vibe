@@ -10,6 +10,7 @@ export const createValueStore = <Value>(initial: Value) => {
   };
   return {
     read: (): Value => value,
+    subscribe,
     write: (next: Value): void => {
       value = next;
       for (const listener of listeners) listener();

@@ -15,7 +15,8 @@ import { useEvolu } from "@/db/evolu";
 import type { Attachment, Comment, JobLog, Question } from "@/db/rows";
 import { announce } from "@/features/automation/events";
 import { Generate } from "@/features/routing/generate";
-import { useAttachFiles } from "@/features/attachments/use-attachments";
+import type { PreparedImage } from "@/features/attachments/prepare-image";
+import { useStoreImages } from "@/features/attachments/use-staged-images";
 import { CommentComposer } from "@/features/comments/comment-composer";
 import { CommentThread } from "@/features/comments/comment-thread";
 import { JobSignal } from "@/features/jobs/job-signal";
@@ -50,18 +51,18 @@ interface QuestionThreadProps {
 const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionThreadProps) => {
   const db = useEvolu();
 
-  const attachFiles = useAttachFiles();
+  const storeImages = useStoreImages();
   const reply = useJob(jobs, "question-reply", question.id);
   const busyReason = reply.isActive ? JOB_BUSY : null;
   const { id: questionId, ideaId } = question;
 
-  const send = (bodyMarkdown: string, files: ReadonlyArray<File>): void => {
+  const send = (bodyMarkdown: string, images: ReadonlyArray<PreparedImage>): void => {
     const { id } = db.insert("comment", {
       questionId,
       author: "user",
       bodyMarkdown,
     });
-    void attachFiles(files, { ideaId, ownerKind: "comment", attachedToId: id });
+    void storeImages(images, { ideaId, ownerKind: "comment", attachedToId: id });
     if (question.status === "open")
       announce({ event: "question-message", ideaId, targetId: questionId });
   };

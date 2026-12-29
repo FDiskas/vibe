@@ -2,13 +2,12 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ClockIcon,
-  ImagePlusIcon,
   PencilIcon,
   Trash2Icon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { cn } from "cn";
 import { CopyIconButton } from "@/components/copy-button";
 import { IconButton } from "@/components/icon-button";
@@ -19,8 +18,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useEvolu } from "@/db/evolu";
 import type { Attachment, VerificationItem } from "@/db/rows";
-import { AttachmentGallery } from "@/features/attachments/attachment-gallery";
-import { useAttachFiles } from "@/features/attachments/use-attachments";
+import { AttachButton } from "@/features/attachments/attach-button";
+import { StoredImageStrip } from "@/features/attachments/image-strip";
+import { useStoredImages } from "@/features/attachments/use-stored-images";
 import { notifyWithUndo } from "@/lib/notify";
 import type { VerificationStatus } from "@/shared/statuses";
 import { ItemForm } from "./item-form";
@@ -42,10 +42,12 @@ interface VerificationItemCardProps {
 
 export const VerificationItemCard = ({ item, attachments }: VerificationItemCardProps) => {
   const db = useEvolu();
-  const attachFiles = useAttachFiles();
-  const fileInput = useRef<HTMLInputElement>(null);
   const [isEditing, setIsEditing] = useState(false);
   const { id, ideaId, status } = item;
+  const images = useStoredImages(
+    { ideaId, ownerKind: "verification", attachedToId: id },
+    attachments,
+  );
 
   if (isEditing) {
     return (
@@ -64,7 +66,7 @@ export const VerificationItemCard = ({ item, attachments }: VerificationItemCard
           {item.title}
         </h4>
         {item.detailMarkdown && <MarkdownView markdown={item.detailMarkdown} />}
-        <AttachmentGallery attachments={attachments} attachedToId={id} />
+        <StoredImageStrip stored={images} />
         <Collapsible>
           <div className="flex items-center">
             <CollapsibleTrigger asChild>
@@ -100,11 +102,7 @@ export const VerificationItemCard = ({ item, attachments }: VerificationItemCard
             ))}
           </ToggleGroup>
           <div className="ml-auto flex">
-            <IconButton
-              label="Pridėti ekrano nuotrauką"
-              icon={<ImagePlusIcon />}
-              onClick={() => fileInput.current?.click()}
-            />
+            <AttachButton label="Pridėti ekrano nuotrauką" onFiles={images.add} />
             <IconButton
               label="Redaguoti"
               icon={<PencilIcon />}
@@ -122,23 +120,6 @@ export const VerificationItemCard = ({ item, attachments }: VerificationItemCard
             />
           </div>
         </div>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          aria-hidden
-          tabIndex={-1}
-          onChange={(event) => {
-            void attachFiles([...(event.target.files ?? [])], {
-              ideaId,
-              ownerKind: "verification",
-              attachedToId: id,
-            });
-            event.target.value = "";
-          }}
-        />
       </CardContent>
     </Card>
   );

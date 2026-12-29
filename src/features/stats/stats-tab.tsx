@@ -18,7 +18,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEvolu } from "@/db/evolu";
 import { useAllRows } from "@/db/queries";
-import { useRemoveAttachment } from "@/features/attachments/use-attachments";
+import { useRemoveAttachment } from "@/features/attachments/use-stored-images";
 import { SettingsBlock, SettingsColumn, SettingsGrid } from "@/features/settings/settings-block";
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import { AiUsageBlock } from "./ai-usage-block";

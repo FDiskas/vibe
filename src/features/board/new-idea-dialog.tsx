@@ -19,22 +19,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEvolu } from "@/db/evolu";
 import { useAllRows } from "@/db/queries";
-import { useAttachFiles } from "@/features/attachments/use-attachments";
+import { StagedImageStrip } from "@/features/attachments/image-strip";
+import {
+  IMAGES_LOADING,
+  useStagedImages,
+  useStoreImages,
+} from "@/features/attachments/use-staged-images";
 import { useDraft } from "@/lib/use-draft";
 import { createIdea } from "./idea-store";
 
 export const NewIdeaDialog = () => {
   const db = useEvolu();
   const ideas = useAllRows("idea");
-  const attachFiles = useAttachFiles();
+  const storeImages = useStoreImages();
+  const staged = useStagedImages();
   const [isOpen, setIsOpen] = useState(false);
-  const [files, setFiles] = useState<ReadonlyArray<File>>([]);
   const title = useDraft("new-idea-title");
   const description = useDraft("new-idea-description");
   const clear = (): void => {
     title.clear();
     description.clear();
-    setFiles([]);
+    staged.clear();
   };
 
   const save = (): void => {
@@ -43,7 +48,7 @@ export const NewIdeaDialog = () => {
       { title: title.text.trim(), descriptionMarkdown: description.text },
       ideas,
     );
-    void attachFiles(files, {
+    void storeImages(staged.ready, {
       ideaId,
       ownerKind: "description",
       attachedToId: ideaId,
@@ -51,6 +56,8 @@ export const NewIdeaDialog = () => {
     clear();
     setIsOpen(false);
   };
+
+  const missing = title.text.trim() === "" ? "Įrašykite pavadinimą" : null;
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -86,13 +93,9 @@ export const NewIdeaDialog = () => {
             placeholder="Kam tai skirta ir kokią problemą sprendžia?"
             value={description.text}
             onChange={description.setText}
-            onFiles={(added) => setFiles([...files, ...added])}
+            onFiles={staged.add}
           />
-          {files.length > 0 && (
-            <p className="text-sm break-words text-muted-foreground">
-              Vaizdai: {files.map(({ name }) => name).join(", ")}
-            </p>
-          )}
+          <StagedImageStrip staged={staged} />
           <DialogFooter className="items-center">
             <DraftNote
               draft={{
@@ -103,7 +106,7 @@ export const NewIdeaDialog = () => {
             />
             <ActionButton
               type="submit"
-              disabledReason={title.text.trim() === "" ? "Įrašykite pavadinimą" : null}
+              disabledReason={missing ?? (staged.isLoading ? IMAGES_LOADING : null)}
             >
               <PlusIcon />
               Sukurti

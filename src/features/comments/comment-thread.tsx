@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Badge } from "@/components/ui/badge";
 import type { Attachment, Comment, IdeaComment } from "@/db/rows";
-import { AttachmentGallery } from "@/features/attachments/attachment-gallery";
+import { SentImages } from "@/features/attachments/image-strip";
 import { formatDateTime } from "@/lib/format";
 
 type ThreadComment = Pick<Comment | IdeaComment, "id" | "author" | "bodyMarkdown" | "createdAt"> &
@@ -42,7 +42,7 @@ export const CommentThread = ({ comments, attachments }: CommentThreadProps) =>
               )}
             </div>
             {bodyMarkdown && <MarkdownView markdown={bodyMarkdown} />}
-            <AttachmentGallery attachments={attachments} attachedToId={id} />
+            <SentImages attachments={attachments} attachedToId={id} />
           </li>
         );
       })}

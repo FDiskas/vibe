@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { createIdFromString } from "@evolu/common";
 import { contentIdOf, findUnusedHashes } from "@/features/attachments/attachment-store";
+import { hashesOf } from "@/features/attachments/content-hashes";
+import { undrawableReason } from "@/features/attachments/prepare-image";
+import { toImportValues } from "@/features/backup/backup";
 import {
   AttachmentDamagedError,
   countChunks,
@@ -63,6 +67,11 @@ describe("deduplication", () => {
     expect(findUnusedHashes([first], [first, second])).toEqual([]);
     expect(findUnusedHashes([first, second], [first, second])).toEqual(["same"]);
   });
+
+  test("a reduced image also answers to the hash of its original", () => {
+    expect(hashesOf({ sha256: "small", originalSha256: "big" })).toEqual(["small", "big"]);
+    expect(hashesOf({ sha256: "same", originalSha256: null })).toEqual(["same"]);
+  });
 });
 
 test("an image shrinks to the limit and never grows", () => {
@@ -74,4 +83,25 @@ test("an image shrinks to the limit and never grows", () => {
     width: 100,
     height: 50,
   });
+});
+
+test("a broken file and an unknown format get different reasons", () => {
+  expect(undrawableReason("image/png")).toContain("sugadintas");
+  expect(undrawableReason("image/heic")).toContain("formato");
+});
+
+test("a backup from before the original size was stored still imports", () => {
+  const id = createIdFromString<"Attachment">("old");
+  const values = toImportValues("attachment", {
+    id,
+    createdAt: "2026-01-01T10:00:00.000Z",
+    ideaId: createIdFromString<"Idea">("idea"),
+    ownerKind: "description",
+    attachedToId: "idea",
+    fileName: "a.png",
+    mimeType: "image/png",
+    byteSize: 10,
+    sha256: "hash",
+  });
+  expect(values).toMatchObject({ id, originalByteSize: null, originalSha256: null });
 });

@@ -1,21 +1,20 @@
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useMemo, useRef } from "react";
 import { cn } from "cn";
+import { FileInput } from "@/components/file-input";
 import { createEditorExtensions } from "./editor-extensions";
 import { EditorToolbar } from "./editor-toolbar";
+import { transferredFiles } from "./transferred-files";
 
 interface MarkdownEditorProps {
   readonly label: string;
   readonly value: string;
   readonly onChange: (markdown: string) => void;
   readonly placeholder?: string;
-  /** Turns on attaching: receives pasted, dropped and picked image files. */
+  /** Turns on attaching: receives pasted, dropped and picked files of any type. */
   readonly onFiles?: ((files: File[]) => void) | undefined;
   readonly className?: string;
 }
-
-const imagesOf = (data: DataTransfer | null): File[] =>
-  [...(data?.files ?? [])].filter(({ type }) => type.startsWith("image/"));
 
 export const MarkdownEditor = ({
   label,
@@ -34,11 +33,10 @@ export const MarkdownEditor = ({
   });
 
   const takeFiles = (data: DataTransfer | null): boolean => {
-    const files = imagesOf(data);
-    // Documents put a picture of the text next to the text itself. The text is wanted then.
-    if (files.length === 0 || data?.types.includes("text/html") || !latest.current.onFiles)
-      return false;
-    latest.current.onFiles(files);
+    const { onFiles: receive } = latest.current;
+    const files = receive ? transferredFiles(data) : [];
+    if (files.length === 0) return false;
+    receive?.(files);
     return true;
   };
 
@@ -82,21 +80,7 @@ export const MarkdownEditor = ({
     >
       <EditorToolbar editor={editor} onAttach={onFiles && (() => fileInput.current?.click())} />
       <EditorContent editor={editor} className="max-h-[50vh] overflow-y-auto" />
-      {onFiles && (
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          aria-hidden
-          tabIndex={-1}
-          onChange={(event) => {
-            onFiles([...(event.target.files ?? [])]);
-            event.target.value = "";
-          }}
-        />
-      )}
+      {onFiles && <FileInput ref={fileInput} onFiles={onFiles} />}
     </div>
   );
 };

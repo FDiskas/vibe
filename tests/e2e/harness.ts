@@ -80,7 +80,7 @@ const auditLayout = (page: Page) =>
   }, MIN_TOUCH_TARGET);
 
 /** A busy computer opens a dialog slowly, and a control that still grows measures too small. */
-const waitForAnimations = (page: Page): Promise<void> =>
+export const waitForAnimations = (page: Page): Promise<void> =>
   page.evaluate(async () => {
     const ending = document
       .getAnimations()

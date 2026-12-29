@@ -1,6 +1,6 @@
 import { createIdFromString } from "@evolu/common";
 import type { Db } from "@/db/evolu";
-import { loadAllRows, loadChunks } from "@/db/queries";
+import { loadAllRows, loadChunks, loadIdeaRows } from "@/db/queries";
 import type { Attachment } from "@/db/rows";
 import type { AttachmentId, IdeaId } from "@/db/schema";
 import { toFlag, toNumber } from "@/db/values";
@@ -8,7 +8,9 @@ import { hashBytes } from "@/lib/hash";
 import { THUMBNAIL_MAX_DIMENSION } from "@/shared/limits";
 import type { AttachmentOwnerKind } from "@/shared/statuses";
 import { countChunks, joinChunks, splitIntoChunks } from "./chunks";
+import { hashesOf } from "./content-hashes";
 import { canResize, isImage, readImageSize, resizeImage, type ImageSize } from "./image-tools";
+import type { PreparedImage } from "./prepare-image";
 
 export interface AttachmentOwner {
   readonly ideaId: IdeaId;
@@ -45,7 +47,15 @@ const storeContent = async (db: Db, blob: Blob): Promise<{ sha256: string; byteS
 const insertAttachment = async (
   db: Db,
   file: File,
-  details: Pick<Attachment, "ideaId" | "ownerKind" | "attachedToId" | "thumbnailAttachmentId"> & {
+  details: Pick<
+    Attachment,
+    | "ideaId"
+    | "ownerKind"
+    | "attachedToId"
+    | "thumbnailAttachmentId"
+    | "originalByteSize"
+    | "originalSha256"
+  > & {
     readonly size: ImageSize | null;
   },
 ): Promise<AttachmentId> => {
@@ -74,21 +84,48 @@ const addThumbnail = async (
     attachedToId,
     ownerKind: "thumbnail",
     thumbnailAttachmentId: null,
+    originalByteSize: null,
+    originalSha256: null,
     size: await readImageSize(blob),
   });
 };
 
 export const addAttachment = async (
   db: Db,
-  file: File,
+  { file, size, sha256, originalByteSize, originalSha256 }: PreparedImage,
   owner: AttachmentOwner,
 ): Promise<AttachmentId> => {
-  const size = file.type.startsWith("image/") ? await readImageSize(file) : null;
+  const isReduced = sha256 !== originalSha256;
   return insertAttachment(db, file, {
     ...owner,
     size,
-    thumbnailAttachmentId: size ? await addThumbnail(db, file, owner) : null,
+    thumbnailAttachmentId: await addThumbnail(db, file, owner),
+    originalByteSize: isReduced ? toNumber(originalByteSize) : null,
+    originalSha256: isReduced ? originalSha256 : null,
   });
+};
+
+/** The files of one idea, comment or item, without the thumbnails that belong to them. */
+export const attachmentsOf = (
+  attachments: ReadonlyArray<Attachment>,
+  attachedToId: string,
+): Attachment[] =>
+  attachments.filter(
+    (attachment) =>
+      attachment.attachedToId === attachedToId && attachment.ownerKind !== "thumbnail",
+  );
+
+export const loadAttachmentsOf = async (
+  db: Db,
+  { ideaId, attachedToId }: Pick<Attachment, "ideaId" | "attachedToId">,
+): Promise<Attachment[]> =>
+  attachmentsOf(await loadIdeaRows(db, "attachment", ideaId), attachedToId);
+
+/** True when the user added the same image again after this one was removed. */
+export const hasLiveCopy = async (db: Db, removed: Attachment): Promise<boolean> => {
+  const hashes = new Set(hashesOf(removed));
+  const live = await loadAttachmentsOf(db, removed);
+  return live.some((attachment) => hashesOf(attachment).some((hash) => hashes.has(hash)));
 };
 
 /** Content that no attachment uses any more. */

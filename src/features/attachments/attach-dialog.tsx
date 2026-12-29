@@ -11,7 +11,7 @@ import {
 import { formatBytes } from "@/lib/format";
 import { createPromptStore } from "@/lib/prompt-store";
 import { ATTACHMENT_WARNING_BYTES, IMAGE_MAX_DIMENSION } from "@/shared/limits";
-import { canResize, readImageSize, resizeImage } from "./image-tools";
+import { canResize, resizeImage, type ImageSize } from "./image-tools";
 
 type Choice = "resize" | "original" | "cancel";
 
@@ -22,18 +22,16 @@ interface AttachQuestion {
 
 const attachPrompt = createPromptStore<AttachQuestion, Choice>();
 
-const isOversized = async (file: File): Promise<boolean> => {
-  const size = await readImageSize(file);
-  return size !== null && Math.max(size.width, size.height) > IMAGE_MAX_DIMENSION;
-};
+const isOversized = ({ width, height }: ImageSize): boolean =>
+  Math.max(width, height) > IMAGE_MAX_DIMENSION;
 
 const toWebpName = (name: string): string => `${name.replace(/\.[^.]+$/, "")}.webp`;
 
 /** Asks about large files. Returns the file to store, or null when the user cancels. */
-export const prepareFile = async (file: File): Promise<File | null> => {
+export const chooseFileToStore = async (file: File, size: ImageSize): Promise<File | null> => {
   const isResizable = canResize(file.type);
   const isLarge = file.size > ATTACHMENT_WARNING_BYTES;
-  if (!isLarge && !(isResizable && (await isOversized(file)))) return file;
+  if (!isLarge && !(isResizable && isOversized(size))) return file;
   const choice = await attachPrompt.ask({ file, isResizable });
   if (choice === "cancel") return null;
   if (choice === "original") return file;

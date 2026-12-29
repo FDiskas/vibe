@@ -6,6 +6,7 @@
 - [binding-cost-label](binding-cost-label.md) — a button's tier, model and price are binding; escalation asks; local automation. tags: cost, free, budget, trigger
 - [openrouter-prices](openrouter-prices.md) — catalog, price snapshots, real charge in USD, ECB rate, ranges. tags: openrouter, price, usd, eur, ecb, estimate
 - [calm-layout](calm-layout.md) — one main button per status; the rest in a menu, a fold or advanced settings. tags: ui, layout, clutter, disclosure
+- [image-strip](image-strip.md) — one tray for all image inputs, staged or stored; equal images, undo and focus rules. tags: attachment, image, thumbnail, undo, paste
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay
 - [local-models](local-models.md) — two libraries and why, live catalog, fit is advice, failure and crash rules. tags: webgpu, webllm, transformers, qwen, gemma, vram
 - [model-download](model-download.md) — one progress place plus a chip, resume by parts, one download per browser, notes. tags: download, progress, chip, resume, queue

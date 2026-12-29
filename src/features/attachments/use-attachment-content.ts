@@ -1,52 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
 import { run, useEvolu, useOwnerSyncStatus } from "@/db/evolu";
 import { useChunkCounts } from "@/db/queries";
 import type { Attachment } from "@/db/rows";
 import { queryClient } from "@/lib/api";
-import { notifyError, notifyWithUndo } from "@/lib/notify";
-import { prepareFile } from "./attach-dialog";
-import {
-  addAttachment,
-  contentIdOf,
-  loadAttachmentBlob,
-  removeAttachment,
-  type AttachmentOwner,
-} from "./attachment-store";
+import { contentIdOf, loadAttachmentBlob } from "./attachment-store";
 import { countChunks } from "./chunks";
-
-export const useAttachFiles = (): ((
-  files: ReadonlyArray<File>,
-  owner: AttachmentOwner,
-) => Promise<void>) => {
-  const db = useEvolu();
-  return useCallback(
-    async (files, owner) => {
-      for (const file of files) {
-        const prepared = await prepareFile(file);
-        if (!prepared) continue;
-        try {
-          await addAttachment(db, prepared, owner);
-        } catch (error) {
-          notifyError(`Nepavyko pridėti „${file.name}“`, {
-            description: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-    },
-    [db],
-  );
-};
-
-export const useRemoveAttachment = (): ((attachment: Attachment) => Promise<void>) => {
-  const db = useEvolu();
-  return useCallback(
-    async (attachment) => {
-      notifyWithUndo("Priedas pašalintas", await removeAttachment(db, attachment));
-    },
-    [db],
-  );
-};
 
 export type AttachmentState = "downloading" | "uploading" | "offline" | "synced" | "local";
 
@@ -80,6 +38,17 @@ queryClient.getQueryCache().subscribe(({ type, query }) => {
   const isUnused = type === "removed" && query.queryKey[0] === URL_QUERY;
   if (isUnused && typeof query.state.data === "string") URL.revokeObjectURL(query.state.data);
 });
+
+/** Shows a picked file straight from this device, before it is in the database. */
+export const usePickedFileUrl = (file: File, sha256: string): string | null => {
+  const { data } = useQuery({
+    queryKey: [URL_QUERY, "picked", sha256],
+    queryFn: () => URL.createObjectURL(file),
+    networkMode: "always",
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  return data ?? null;
+};
 
 /** Loads the content once its chunks are here. Equal files share one address. */
 export const useAttachmentUrl = (

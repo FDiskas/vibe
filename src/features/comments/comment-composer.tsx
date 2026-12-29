@@ -1,9 +1,10 @@
-import { SendIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { SendIcon } from "lucide-react";
 import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
 import { MarkdownEditor } from "@/components/markdown/markdown-editor";
-import { Button } from "@/components/ui/button";
+import { StagedImageStrip } from "@/features/attachments/image-strip";
+import type { PreparedImage } from "@/features/attachments/prepare-image";
+import { IMAGES_LOADING, useStagedImages } from "@/features/attachments/use-staged-images";
 import { useDraft } from "@/lib/use-draft";
 
 interface CommentComposerProps {
@@ -11,18 +12,19 @@ interface CommentComposerProps {
   readonly label: string;
   /** Why sending is locked now, or null when it is not. */
   readonly lockReason: string | null;
-  readonly onSend: (markdown: string, files: ReadonlyArray<File>) => void;
+  readonly onSend: (markdown: string, images: ReadonlyArray<PreparedImage>) => void;
 }
 
 export const CommentComposer = ({ draftName, label, lockReason, onSend }: CommentComposerProps) => {
   const draft = useDraft(draftName);
-  const [files, setFiles] = useState<ReadonlyArray<File>>([]);
-  const isEmpty = draft.text.trim() === "" && files.length === 0;
+  const staged = useStagedImages();
+  const isEmpty = draft.text.trim() === "" && staged.ready.length === 0;
+  const missing = staged.isLoading ? IMAGES_LOADING : isEmpty ? "Įrašykite tekstą" : null;
 
   const send = (): void => {
-    onSend(draft.text.trim(), files);
+    onSend(draft.text.trim(), staged.ready);
     draft.clear();
-    setFiles([]);
+    staged.clear();
   };
 
   return (
@@ -32,32 +34,15 @@ export const CommentComposer = ({ draftName, label, lockReason, onSend }: Commen
         placeholder={label}
         value={draft.text}
         onChange={draft.setText}
-        onFiles={(added) => setFiles([...files, ...added])}
+        onFiles={staged.add}
       />
-      {files.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {files.map((file, index) => (
-            <li key={`${file.name}-${index}`} className="max-w-full">
-              <Button
-                type="button"
-                variant="secondary"
-                className="max-w-full"
-                aria-label={`Nepridėti „${file.name}“`}
-                onClick={() => setFiles(files.filter((_, position) => position !== index))}
-              >
-                <span className="-ml-1 truncate pl-1">{file.name}</span>
-                <XIcon />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <StagedImageStrip staged={staged} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         <DraftNote draft={draft} />
         <ActionButton
           variant="outline"
           type="button"
-          disabledReason={lockReason ?? (isEmpty ? "Įrašykite tekstą" : null)}
+          disabledReason={lockReason ?? missing}
           onClick={send}
         >
           <SendIcon />

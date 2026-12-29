@@ -260,5 +260,6 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 - **Deleted ideas** go to the trash and can be restored.
 - **Cards move** by drag, or by the status menu on the card and in the idea.
 - **A phone shows one column at a time.** A swipe or the tabs above the board change it.
-- **Images** are reduced to at most 2560 px. Identical files are stored once.
+- **Images** are reduced to at most 2560 px when the user agrees. The thumbnail then shows both sizes. Identical files are stored once.
+- **One image strip** serves a new idea, a description, a comment and a finding. A bad file stays in it with its reason. An image that is there already is reported and not added again.
 - **Text alignment** is saved as `<p align="…">`, because Markdown has no alignment for paragraphs.

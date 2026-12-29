@@ -192,6 +192,9 @@ export const Schema = {
     width: NullableNumber,
     height: NullableNumber,
     thumbnailAttachmentId: nullOr(AttachmentId),
+    /** Set only when a smaller copy is stored. They describe the file that the user picked. */
+    originalByteSize: NullableNumber,
+    originalSha256: NullableText,
     ...restorable,
   },
   attachmentChunk: {

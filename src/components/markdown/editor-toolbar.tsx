@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
+import { ATTACH_BUTTON } from "@/components/file-input";
 import { IconButton } from "@/components/icon-button";
 
 interface ToolbarItem {
@@ -161,7 +162,12 @@ export const EditorToolbar = ({ editor, onAttach }: EditorToolbarProps) => {
       className="flex w-full flex-wrap border-b p-1"
     >
       {onAttach && (
-        <IconButton label="Pridėti vaizdą" icon={<PaperclipIcon />} onClick={onAttach} />
+        <IconButton
+          {...ATTACH_BUTTON}
+          label="Pridėti vaizdą"
+          icon={<PaperclipIcon />}
+          onClick={onAttach}
+        />
       )}
       {TOOLBAR_ITEMS.map(
         ({ label, icon: Icon, isActive, run }, index) =>
