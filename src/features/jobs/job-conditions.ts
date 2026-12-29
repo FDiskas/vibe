@@ -1,4 +1,4 @@
-import { isPhone } from "@/features/local/models";
+import { isPhone } from "@/features/local/device-info";
 import type { WaitReason } from "./job-note";
 
 export interface Battery extends EventTarget {

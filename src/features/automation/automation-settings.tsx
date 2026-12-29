@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { useEvolu } from "@/db/evolu";
 import { BudgetInput } from "@/features/costs/budget-input";
 import { readBattery } from "@/features/jobs/job-conditions";
-import { isPhone } from "@/features/local/models";
+import { isPhone } from "@/features/local/device-info";
 import { CollapsibleBlock } from "@/features/settings/settings-block";
 import { saveSettings, useSettings } from "@/features/settings/setting-store";
 

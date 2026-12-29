@@ -7,8 +7,10 @@ import { readBattery } from "@/features/jobs/job-conditions";
 import { SUPERSEDED_NOTE } from "@/features/jobs/job-note";
 import { cancelJobs, enqueueJob, whenIdle, type JobRequest } from "@/features/jobs/job-runner";
 import { isJobUnfinished } from "@/features/jobs/job-view";
-import { isPhone } from "@/features/local/models";
-import { detectDevice, installed } from "@/features/local/runtime";
+import { isPhone } from "@/features/local/device-info";
+import { installedBytes } from "@/features/local/installs";
+import { readHealth } from "@/features/local/model-health";
+import { loadActiveModelId } from "@/features/local/use-local-model";
 import { localModelFor, routeJob } from "@/features/routing/policy";
 import { isAutomatic, parseRoute, type Route } from "@/features/routing/route";
 import { readSettings, resolveAiSetup } from "@/features/settings/setting-store";
@@ -31,12 +33,12 @@ const planAutomaticJob = async (db: Db, kind: JobKind): Promise<Route | null> =>
   const settings = readSettings(settingRows);
   if (triggerOf(kind, settings.triggers) !== "auto" || !(await canTellPower())) return null;
   const setup = resolveAiSetup(settings, credentials);
-  const local = localModelFor(kind, (await detectDevice()).model);
+  const local = localModelFor(kind, await loadActiveModelId());
   const route = routeJob(kind, settings, setup, local);
   const now = Date.now();
   route.estimate = estimateCost({ kind, route, jobs, rates: settings.rates, now });
   if (route.tier === "local") {
-    if (!local || !(await installed(local))) return null;
+    if (!local || readHealth().failures[local] || !(await installedBytes(local))) return null;
   } else if (!setup || paidAutomationBlocker({ settings, route, jobs, now })) return null;
   return { ...route, automatic: true };
 };

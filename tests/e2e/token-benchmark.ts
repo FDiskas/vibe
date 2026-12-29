@@ -7,7 +7,7 @@ import type { Page } from "playwright";
 import { JOB_LIMITS } from "@/features/routing/job-limits";
 import { installFakeGemini, type GeminiCall } from "./fake-gemini";
 import { check, createCamera, newDevice, openBrowser, outDir, results } from "./harness";
-import { button, createIdeaNamed, section } from "./page-actions";
+import { button, createIdeaNamed, openModelList, section } from "./page-actions";
 import {
   CONTRADICTION,
   DESCRIPTION,
@@ -46,7 +46,7 @@ const configureGemini = async (page: Page, url: string): Promise<void> => {
   await page.getByRole("option", { name: /Gemini/ }).click();
   await page.getByLabel("API raktas").fill("fake-gemini-key");
   await page.getByRole("button", { name: "Įrašyti" }).last().click();
-  await button(page, "Modelis").click();
+  await openModelList(page);
   await button(page, MODEL).click();
 };
 

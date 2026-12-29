@@ -3,6 +3,10 @@ import type { Page } from "playwright";
 export const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name }).first();
 
+/** The list of the provider. The local model has a list of its own with a similar name. */
+export const openModelList = (page: Page): Promise<void> =>
+  page.getByRole("button", { name: "Modelis", exact: true }).click();
+
 const sectionNav = (page: Page) => page.getByRole("navigation", { name: "Idėjos skiltys" });
 
 /** Opens one section of the idea. A wide screen lists them all, and a phone has one button. */
@@ -64,7 +68,7 @@ export const configureProvider = async (
   await page.getByLabel("Adresas").fill(aiUrl);
   await page.getByLabel("API raktas").fill(key);
   await page.getByRole("button", { name: "Įrašyti" }).last().click();
-  await button(page, "Modelis").click();
+  await openModelList(page);
   await button(page, model).click();
 };
 

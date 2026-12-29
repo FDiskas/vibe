@@ -26,6 +26,7 @@ import { ConflictsSection } from "@/features/consistency/conflicts-section";
 import { IdeaCosts } from "@/features/costs/cost-view";
 import { totalOf } from "@/features/costs/ledger";
 import { GlossarySection } from "@/features/glossary/glossary-section";
+import { DownloadBar } from "@/features/local/download-bar";
 import { AutomaticJobs } from "@/features/jobs/automatic-jobs";
 import { JobLogList } from "@/features/jobs/job-log-list";
 import { PreciseSection } from "@/features/proposals/precise-section";
@@ -175,6 +176,7 @@ const IdeaDetail = ({
         {...sections.rows}
         onMove={(status) => moveIdea(idea.id, { status, beforeId: null })}
       />
+      <DownloadBar />
       <IdeaSections key={idea.status} {...sections} />
     </>
   );

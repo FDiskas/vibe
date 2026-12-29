@@ -1,78 +1,58 @@
-import { useEffect, useState } from "react";
-import {
-  inspectDevice,
-  modelCache,
-  models,
-  type Device,
-  type LocalInput,
-  type WorkerOutput,
-} from "./models";
-let detected: Promise<Device> | undefined;
-export const detectDevice = (): Promise<Device> => (detected ??= inspectDevice());
+import type { LocalRuntime } from "./local-model";
+import type { FailureStage, WorkerOutput, WorkerTask } from "./worker-messages";
 
-const UNCHECKED: Device = { model: null, reason: "Tikrinama WebGPU…" };
-export const isDeviceChecked = (device: Device): boolean => device !== UNCHECKED;
+const WORKER_URLS: Record<LocalRuntime, string> = {
+  transformers: "/inference/worker.js",
+  webllm: "/inference/webllm-worker.js",
+};
 
-export function useDevice() {
-  const [device, set] = useState(UNCHECKED);
-  useEffect(() => {
-    void detectDevice().then(set);
-  }, []);
-  return device;
-}
-const marker = "/local-model-ready";
-export async function installed(id: string) {
-  const response = await caches.match(marker, { cacheName: modelCache(id) });
-  return response ? Number(await response.text()) : 0;
-}
-/** Null until the browser answers. */
-export function useInstalled(id: string): boolean | null {
-  const [state, setState] = useState<{ id: string; isInstalled: boolean } | null>(null);
-  useEffect(() => {
-    let isCurrent = true;
-    if (typeof caches === "undefined" || !id) return undefined;
-    void installed(id).then((size) => {
-      if (isCurrent) setState({ id, isInstalled: size > 0 });
-    });
-    return () => {
-      isCurrent = false;
-    };
-  }, [id]);
-  return state?.id === id ? state.isInstalled : null;
-}
-export async function removeModel(id: string) {
-  await caches.delete(modelCache(id));
-}
-export async function runWorker(
-  id: string,
+/** One local model fills the memory of the graphics card, so tabs and tasks share one turn. */
+export const LOCAL_MODEL_LOCK = "vibe-local-model";
+
+export const withLocalModelLock = <Result>(
   signal: AbortSignal,
-  input?: LocalInput,
-  progress?: (bytes: number) => void,
-) {
-  if (!Object.hasOwn(models, id)) throw new Error("Nežinomas vietinis modelis.");
-  if (input && !(await installed(id)))
-    throw new Error("Pirmiausia atsisiųskite modelį DI nustatymuose.");
+  work: () => Promise<Result>,
+): Promise<Result> => navigator.locks.request(LOCAL_MODEL_LOCK, { signal }, work);
+
+export class WorkerError extends Error {
+  override readonly name = "WorkerError";
+  constructor(
+    message: string,
+    readonly stage: FailureStage,
+  ) {
+    super(message);
+  }
+}
+
+interface RunOptions {
+  readonly signal: AbortSignal;
+  readonly onProgress?: (loadedBytes: number) => void;
+}
+
+/** Runs one task in its own worker. The end of the worker frees the memory of the model. */
+export const runWorker = async (
+  request: WorkerTask,
+  { signal, onProgress }: RunOptions,
+): Promise<string> => {
   signal.throwIfAborted();
-  const worker = new Worker("/inference/worker.js", { type: "module" });
+  const worker = new Worker(WORKER_URLS[request.model.runtime], { type: "module" });
   try {
-    const result = await new Promise<string>((resolve, reject) => {
+    return await new Promise<string>((resolve, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-      worker.addEventListener("error", (e) =>
-        reject(new Error(e.message || "Nepavyko paleisti vietinio modelio.")),
+      worker.addEventListener("error", ({ message }) =>
+        reject(new WorkerError(message || "Nepavyko paleisti vietinio modelio.", "run")),
       );
       worker.addEventListener("message", ({ data }: MessageEvent<WorkerOutput>) => {
-        if ("loaded" in data) progress?.(data.loaded);
-        else if ("error" in data) reject(new Error(data.error));
+        if ("loaded" in data) onProgress?.(data.loaded);
+        else if ("error" in data) reject(new WorkerError(data.error, data.stage));
         else resolve(data.text);
       });
-      worker.postMessage({ id, input }, []);
+      worker.postMessage(request, []);
     });
-    if (!input) {
-      const cache = await caches.open(modelCache(id));
-      await cache.put(marker, new Response(result));
-    }
-    return result;
   } finally {
     worker.terminate();
   }
-}
+};
+
+export const isModelFailure = (error: unknown): error is WorkerError =>
+  error instanceof WorkerError && (error.stage === "load" || error.stage === "gpu");

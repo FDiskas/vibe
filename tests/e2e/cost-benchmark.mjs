@@ -120,10 +120,10 @@ async function run(before) {
     await page.getByLabel("Adresas").fill("http://localhost:3195/v1");
     await page.getByLabel("API raktas").fill("local-fake");
     await page.getByRole("button", { name: "Įrašyti" }).last().click();
-    await button(page, "Modelis").click();
+    await page.getByRole("button", { name: "Modelis", exact: true }).click();
     await button(page, "gpt-5.4-mini").click();
     if (!before) {
-      await page.getByText(/WebGPU neprieinamas. Vietiniai modeliai/).waitFor();
+      await page.getByText(/Lokalūs modeliai neveikia: naršyklė neturi WebGPU/).waitFor();
       await page.locator("summary", { hasText: "Tarifai" }).click();
       const form = page.locator("form").filter({ hasText: "Išsaugoti tarifus" }).first();
       for (const [i, n] of [0.675, 0.0675, 4.05].entries())

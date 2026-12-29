@@ -1,13 +1,13 @@
 import type { Settings, AiSetup } from "@/features/settings/setting-store";
 import { isFreeModel } from "@/features/costs/prices";
-import { embedding } from "@/features/local/models";
+import { embeddingModel } from "@/features/local/curated-models";
+import { findModel } from "@/features/local/known-models";
+import { LOCAL_CONTEXT_TOKENS, usableContext } from "@/features/local/local-model";
 import type { ProviderId } from "@/shared/providers";
 import { INTERNAL_KINDS, type JobKind } from "@/shared/statuses";
 import { JOB_LIMITS } from "./job-limits";
 import type { Route, Tier } from "./route";
 
-/** The local model holds the request and the answer together in this many tokens. */
-export const LOCAL_CONTEXT_TOKENS = 8192;
 export const internal = (kind: JobKind) => INTERNAL_KINDS.some((k) => k === kind);
 export const defaults: Record<JobKind, [Tier, string]> = {
   embeddings: ["local", "Panašumui pakanka trumpų skaitinių vektorių."],
@@ -46,7 +46,7 @@ export const reasons = {
 };
 /** The embeddings have a small model of their own. */
 export const localModelFor = (kind: JobKind, deviceModel: string | null): string | null =>
-  deviceModel && kind === "embeddings" ? embedding : deviceModel;
+  deviceModel && kind === "embeddings" ? embeddingModel.id : deviceModel;
 
 export function modelsFor(settings: Settings, local: string | null) {
   const { providerId, modelId: main } = settings;
@@ -61,7 +61,11 @@ export const localKindBlocker = (kind: JobKind): string | null =>
 
 /** Why the local model of this device cannot do a job, or null when it can. */
 export const localBlocker = (kind: JobKind, local: string | null): string | null => {
-  return local ? localKindBlocker(kind) : reasons.gpu;
+  if (!local) return reasons.gpu;
+  const model = findModel(local);
+  if (!model || kind === "embeddings") return localKindBlocker(kind);
+  if (kind === "image-description" && !model.vision) return reasons.vision;
+  return JOB_LIMITS[kind].answer >= usableContext(model) ? reasons.context : null;
 };
 
 const isSearchKind = (kind: JobKind) => kind === "analysis" || kind === "idea-discussion";

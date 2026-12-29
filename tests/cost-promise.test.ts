@@ -8,6 +8,7 @@ import { createJobAsk } from "@/features/jobs/job-ai";
 import { reasons } from "@/features/routing/policy";
 import type { FollowUp, Tier } from "@/features/routing/route";
 import { asId, buildJob } from "./builders";
+import { useMemoryStorage } from "./memory-storage";
 
 const task = {
   name: "unit",
@@ -57,6 +58,7 @@ describe("one click is one request", () => {
 });
 
 describe("a failing local model", () => {
+  useMemoryStorage();
   let fetchSpy: Mock<typeof fetch>;
   const cachesBefore = Object.getOwnPropertyDescriptor(globalThis, "caches");
   beforeEach(() => {

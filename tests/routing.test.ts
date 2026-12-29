@@ -8,7 +8,6 @@ import { routeJob, reasons, tierAbove } from "@/features/routing/policy";
 import type { Tier } from "@/features/routing/route";
 import { isSpendLimit } from "@/features/jobs/quota";
 import { modelFetch } from "@/features/local/model-fetch";
-import { selectModel } from "@/features/local/models";
 import { buildJob, buildQuestion } from "./builders";
 import { rankVectors, related } from "@/features/routing/context";
 
@@ -69,10 +68,7 @@ describe("one-click routing", () => {
     expect(isSpendLimit("HTTP 429", "insufficient_quota")).toBeTrue();
   });
 });
-test("device choice and ranked decisions", () => {
-  expect(selectModel(false, 8, 12, 3e9)).toContain("4B");
-  expect(selectModel(true, 8, 8, 3e9)).toContain("2B");
-  expect(selectModel(true, 4, 4, 3e9)).toContain("0.8B");
+test("ranked decisions", () => {
   expect(
     rankVectors([
       [1, 0],

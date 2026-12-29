@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
 import { useAllRows } from "@/db/queries";
+import { recoverFromCrash } from "@/features/local/model-failure";
 import { useNow } from "@/lib/use-now";
 import { notifyInfo } from "@/lib/notify";
 import { cancelJobs, superviseJobs } from "./job-runner";
@@ -12,7 +13,10 @@ import { isJobActive, isJobUnfinished, toJobView } from "./job-view";
 export const JobSupervisor = () => {
   const db = useEvolu();
   const jobs = useAllRows("jobLog");
-  useEffect(() => superviseJobs(db, jobs), [db, jobs]);
+  useEffect(() => {
+    void recoverFromCrash();
+    superviseJobs(db, jobs);
+  }, [db, jobs]);
   return null;
 };
 

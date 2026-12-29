@@ -7,8 +7,9 @@ import { describePrice } from "@/features/costs/estimate";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import type { JobKind } from "@/shared/statuses";
 import { confirmPaid } from "./confirm-paid";
-import { DownloadModelButton } from "./download-model-button";
+import { nameModel } from "./describe-route";
 import { Generate } from "./generate";
+import { MissingModelNote } from "./missing-model-note";
 import { tierAbove } from "./policy";
 import { parseRoute, type Route } from "./route";
 import { useRouting } from "./use-routing";
@@ -29,7 +30,7 @@ const labelEscalation = ({ estimate }: Route): string =>
 /** What the user can do after a job did not finish. Nothing here starts without a click. */
 export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => {
   const request = useRequestJob();
-  const { plan, blockerOf, hasApi, isOffered } = useRouting(kind);
+  const { plan, blockerOf, missingModel, hasApi, isOffered } = useRouting(kind);
   if (!isOffered) return null;
 
   const { targetId } = job;
@@ -44,18 +45,19 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
   const escalate = async (route: Route): Promise<void> => {
     if (await confirmPaid(JOB_KIND_LABELS[kind].name, route)) await start(route);
   };
-  const localBlocker = blockerOf("local");
+  const missing = failed?.tier === "local" ? missingModel("local") : null;
   return (
     <>
       {failed?.tier === "local" ? (
         <ActionButton
           type="button"
           variant="outline"
-          disabledReason={localBlocker?.text ?? null}
+          className="h-auto min-h-11 max-w-full whitespace-normal"
+          disabledReason={blockerOf("local")}
           onClick={() => start(plan("local"))}
         >
           <RotateCcwIcon />
-          Bandyti dar kartą lokaliai
+          Bandyti dar kartą lokaliai · {nameModel(plan("local"))}
         </ActionButton>
       ) : (
         <Generate
@@ -67,7 +69,7 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
           repair={repair}
         />
       )}
-      {failed?.tier === "local" && localBlocker?.needsDownload && <DownloadModelButton />}
+      {missing && <MissingModelNote model={missing} />}
       {escalation && (
         <ActionButton
           type="button"

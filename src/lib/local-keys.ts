@@ -5,4 +5,8 @@ export const LOCAL_KEYS = {
   theme: "vibe.theme",
   onboardingDone: "vibe.onboarding-done",
   draftPrefix: "vibe.draft.",
+  localModel: "vibe.local-model",
+  localModelHealth: "vibe.local-model-health",
+  runningLocalModel: "vibe.running-local-model",
+  knownLocalModels: "vibe.known-local-models",
 } as const;

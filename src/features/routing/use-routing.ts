@@ -1,31 +1,31 @@
 import { useAllRows } from "@/db/queries";
 import { triggerOf } from "@/features/automation/triggers";
 import { estimateCost } from "@/features/costs/estimate";
-import { models as localModels } from "@/features/local/models";
-import { isDeviceChecked, useDevice, useInstalled } from "@/features/local/runtime";
+import { useInstalls } from "@/features/local/installs";
+import { findModel, nameLocalModel } from "@/features/local/known-models";
+import type { LocalModel } from "@/features/local/local-model";
+import { useDownload } from "@/features/local/model-download";
+import { useDevice } from "@/features/local/use-device";
+import { useActiveModelId, useModelHealth } from "@/features/local/use-local-model";
 import { useAiSetup, useSettings } from "@/features/settings/setting-store";
 import { useNow } from "@/lib/use-now";
 import type { JobKind } from "@/shared/statuses";
 import { defaults, explain, localBlocker, localModelFor, routeJob } from "./policy";
 import type { Route, Tier } from "./route";
 
-export interface RouteBlocker {
-  readonly text: string;
-  /** True when the user can solve it with a download in Settings. */
-  readonly needsDownload: boolean;
-}
-
-const blocked = (text: string): RouteBlocker => ({ text, needsDownload: false });
+const CHECKING = "Tikrinama WebGPU…";
 
 /** Everything that a button needs to name the tier, the model and the price before the click. */
 export const useRouting = (kind: JobKind) => {
   const settings = useSettings();
   const setup = useAiSetup();
   const device = useDevice();
+  const { failures } = useModelHealth();
+  const installs = useInstalls();
   const jobs = useAllRows("jobLog");
   const now = useNow(false);
-  const local = localModelFor(kind, device.model);
-  const isInstalled = useInstalled(local ?? "");
+  const local = localModelFor(kind, useActiveModelId());
+  const download = useDownload(local ?? "");
 
   const plan = (override?: Tier): Route => {
     const route = routeJob(kind, settings, setup, local, override);
@@ -33,27 +33,44 @@ export const useRouting = (kind: JobKind) => {
     return { ...route, estimate };
   };
 
-  /** Why this device cannot run the job now with the wanted tier, or null when it can. */
-  const blockerOf = (override?: Tier): RouteBlocker | null => {
-    const wanted = override ?? settings.policy[kind] ?? defaults[kind][0];
-    if (wanted !== "local") return null;
-    if (!isDeviceChecked(device)) return blocked(device.reason);
-    const reason = localBlocker(kind, local);
+  /** Why the local tier cannot take this kind of job on this device, or null when it can. */
+  const localReason = ((): string | null => {
+    if (!device) return CHECKING;
+    if (device.blocker) return `Lokalūs modeliai neveikia: ${device.blocker}`;
+    if (local && failures[local])
+      return `Modelis ${nameLocalModel(local)} nepavyko šiame įrenginyje. Pasirinkite kitą DI nustatymuose`;
+    return localBlocker(kind, local);
+  })();
+
+  const isLocal = (override?: Tier): boolean =>
+    (override ?? settings.policy[kind] ?? defaults[kind][0]) === "local";
+
+  /** Why a job with the wanted tier cannot start now, or null when it can. */
+  const blockerOf = (override?: Tier): string | null => {
+    if (!isLocal(override)) return null;
     // Without an override such a job already shows an API tier on its button.
-    if (reason || !local) return override ? blocked(reason ?? device.reason) : null;
-    if (isInstalled === null) return blocked("Tikrinama, ar modelis atsisiųstas…");
-    const { name, mb } = localModels[local] ?? { name: local, mb: 0 };
-    return isInstalled
-      ? null
-      : { text: `Modelis ${name} neatsisiųstas (apie ${mb} MB)`, needsDownload: true };
+    if (device && !override && plan().tier !== "local") return null;
+    if (localReason) return localReason;
+    if (!installs) return "Tikrinama, ar modelis atsisiųstas…";
+    return download ? `Modelis ${nameLocalModel(local ?? "")} atsisiunčiamas` : null;
+  };
+
+  /** The model that the job asks to download first, or null when nothing is missing. */
+  const missingModel = (override?: Tier): LocalModel | null => {
+    if (!local || plan(override).tier !== "local" || !installs || installs.get(local)) return null;
+    return findModel(local) ?? null;
   };
 
   return {
     plan,
     blockerOf,
+    missingModel,
     hasApi: setup !== null,
     isOffered: triggerOf(kind, settings.triggers) !== "off",
-    localReason: isDeviceChecked(device) ? localBlocker(kind, local) : null,
-    explanation: [explain(kind, settings, plan()), ...(local ? [] : [device.reason])].join(" "),
+    localReason: device ? localReason : null,
+    explanation: [
+      explain(kind, settings, plan()),
+      ...(device?.blocker ? [`Lokalūs modeliai neveikia: ${device.blocker}.`] : []),
+    ].join(" "),
   };
 };

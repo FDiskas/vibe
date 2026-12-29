@@ -8,7 +8,8 @@ import {
   JobInterruptedError,
   JobRequestError,
 } from "@/features/jobs/job-errors";
-import { runWorker } from "@/features/local/runtime";
+import { answerLocally } from "@/features/local/answer-locally";
+import { findModel } from "@/features/local/known-models";
 import type { Tier } from "@/features/routing/route";
 import type { AiSetup, Settings } from "@/features/settings/setting-store";
 import { defaultCapabilities } from "@/shared/providers";
@@ -21,11 +22,15 @@ import { checkOutputLimit } from "./output-limit";
 import { LocalContextError, LocalModelError } from "./run-ai-task";
 import { reportedUsage } from "./providers/usage";
 
-const LOCAL_CAPABILITIES = { webSearch: false, structuredOutput: false, vision: true };
+export const localCapabilities = (model: string) => ({
+  webSearch: false,
+  structuredOutput: false,
+  vision: findModel(model)?.vision ?? false,
+});
 
 export function capabilitiesFor(setup: AiSetup, tier: Tier, model: string) {
   const { provider } = setup.credential;
-  if (tier === "local") return LOCAL_CAPABILITIES;
+  if (tier === "local") return localCapabilities(model);
   const known =
     model === setup.model || provider === "custom"
       ? setup.capabilities
@@ -90,13 +95,9 @@ export async function executeCall(
   let measured = false;
   try {
     if (local) {
-      data.response = await runWorker(model, signal, {
-        system: request.system,
-        user: request.user,
-        images: [...request.images],
-        maxTokens: request.maxTokens,
-        sentences,
-      });
+      const { system, user, images, maxTokens } = request;
+      const input = { system, user, images: [...images], maxTokens, sentences };
+      data.response = await answerLocally(model, input, signal);
       data.rawResponse = data.response;
     } else {
       const result = jobId

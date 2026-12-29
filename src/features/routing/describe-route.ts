@@ -1,10 +1,11 @@
 import { describePrice } from "@/features/costs/estimate";
-import { models as localModels } from "@/features/local/models";
+import { nameLocalModel } from "@/features/local/known-models";
 import { tiers, type Route } from "./route";
 
 export const nameModel = ({ tier, models }: Pick<Route, "tier" | "models">): string => {
   const model = models[tier];
-  return localModels[model]?.name ?? (model || "pasirinkite modelį");
+  if (!model) return "pasirinkite modelį";
+  return tier === "local" ? nameLocalModel(model) : model;
 };
 
 /** The promise of a button: the tier, the model and the price of the job that it starts. */

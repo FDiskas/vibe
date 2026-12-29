@@ -1,11 +1,9 @@
 import type { Settings } from "@/features/settings/setting-store";
 import type { Route } from "@/features/routing/route";
+import { withLocalModelLock } from "@/features/local/runtime";
 import { abortWhenHidden, waitUntilConvenient } from "./job-conditions";
 import { JobPausedError } from "./job-errors";
 import type { WaitReason } from "./job-note";
-
-/** One local model fills the memory of the graphics card, so tabs share one turn. */
-const LOCAL_MODEL_LOCK = "vibe-local-model";
 
 interface TurnOptions {
   readonly route: Route;
@@ -18,9 +16,7 @@ interface TurnOptions {
 type Work<Result> = (signal: AbortSignal) => Promise<Result>;
 
 const runInTurn = <Result>({ route, signal }: TurnOptions, work: Work<Result>): Promise<Result> =>
-  route.tier === "local"
-    ? navigator.locks.request(LOCAL_MODEL_LOCK, { signal }, () => work(signal))
-    : work(signal);
+  route.tier === "local" ? withLocalModelLock(signal, () => work(signal)) : work(signal);
 
 /** Local jobs run one at a time. An automatic local job also stops while the tab is hidden. */
 export const takeTurn = async <Result>(
