@@ -1,0 +1,24 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "{\"question\":{\"title\":\"Kas gali rezervuoti laiką?\",\"body\":\"Nuo to priklauso paskyros.\\n- Tik nariai\\n- Visi\\n\\nRekomenduoju narius.\",\"suggestedDecision\":\"Rezervuoja tik registruoti nariai.\"},\"glossary\":[],\"confidence\":0.9}",
+            "thoughtSignature": "EpwBCpkBAXLI2nxfakeSIGNATUREblob0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ=="
+          }
+        ]
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "candidatesTokenCount": 412,
+    "totalTokenCount": 10261,
+    "thoughtsTokenCount": 6985
+  },
+  "modelVersion": "gemini-3.8-flash",
+  "responseId": "recorded"
+}

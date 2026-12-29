@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  FULL_ON_PHONE,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -16,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "cn";
 import { Label } from "@/components/ui/label";
 import { useEvolu, type Db } from "@/db/evolu";
 import type {
@@ -209,7 +211,7 @@ export const ExportDialog = (props: ExportDialogProps) => {
           Eksportuoti
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className={cn(FULL_ON_PHONE, "sm:max-w-3xl")}>
         <DialogHeader>
           <DialogTitle>Eksportas</DialogTitle>
           <DialogDescription>

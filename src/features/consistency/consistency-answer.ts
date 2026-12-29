@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { LENGTHS } from "@/features/ai/answer-lengths";
 import type { ConsistencyContext } from "./consistency-context";
 import type { FoundConflict } from "./conflict-plan";
 
 const instructions =
-  "Find real contradictions only. Copy two short, conflicting quotes. Use the exact source codes without brackets or translation. Repeat a code only for conflicting quotes within one source. Prioritize changed labels. Leave affectedLabels empty when nothing changed.";
+  "Find real contradictions only. Copy the two conflicting quotes. Use the exact source codes without brackets or translation. Repeat a code only for conflicting quotes within one source. Prioritize changed labels. Leave affectedLabels empty when nothing changed.";
 
 export function consistencyTask({ text, sources }: ConsistencyContext, changed: readonly string[]) {
   // Constrain the provider when supported. Parse strings locally so a model that
@@ -16,9 +17,9 @@ export function consistencyTask({ text, sources }: ConsistencyContext, changed: 
     schema: z.object({
       conflicts: z.array(
         z.object({
-          statementA: z.string().trim().min(1),
+          statementA: z.string().trim().min(1).describe(LENGTHS.quote),
           labelA: label,
-          statementB: z.string().trim().min(1),
+          statementB: z.string().trim().min(1).describe(LENGTHS.quote),
           labelB: label,
         }),
       ),

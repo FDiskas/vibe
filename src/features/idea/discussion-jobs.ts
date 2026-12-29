@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
+import { LENGTHS } from "@/features/ai/answer-lengths";
 import { describeThread } from "@/features/ai/idea-context";
 import { focusedContext } from "@/features/routing/context";
 import { loadIdea } from "@/features/board/idea-store";
@@ -8,7 +9,7 @@ import { offerProposal } from "@/features/proposals/proposal-store";
 import { normalizeText } from "@/lib/text";
 
 const discussionSchema = z.object({
-  reply: z.string().describe("The message for the discussion"),
+  reply: z.string().describe(`The message for the discussion. ${LENGTHS.discussionReply}`),
   proposedDescription: z
     .string()
     .nullable()

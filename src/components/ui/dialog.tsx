@@ -39,6 +39,10 @@ function DialogOverlay({
   );
 }
 
+/** For a dialog that a person writes or reads in: on a phone it takes the whole screen. */
+const FULL_ON_PHONE =
+  "max-sm:top-0 max-sm:left-0 max-sm:h-[calc(100dvh-var(--notice-space))] max-sm:max-h-none max-sm:max-w-full max-sm:translate-0 max-sm:content-start max-sm:rounded-none max-sm:border-0 max-sm:p-4";
+
 function DialogContent({
   className,
   children,
@@ -139,6 +143,7 @@ function DialogDescription({
 }
 
 export {
+  FULL_ON_PHONE,
   Dialog,
   DialogClose,
   DialogContent,

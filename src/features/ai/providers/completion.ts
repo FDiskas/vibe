@@ -1,9 +1,10 @@
 import { z } from "zod";
 import type { Tokens } from "@/features/costs/prices";
-import type { CompletionRequest } from "../ai-request";
+import { usesStructuredOutput, type CompletionRequest } from "../ai-request";
+import { buildPost, buildPostWithoutThinkingControl, type ProviderPost } from "./build-post";
 import { requestJson } from "./http";
 import { ProviderError } from "./provider-error";
-import { nemotronReasoning } from "../output-limit";
+import { thinkingControl } from "./thinking";
 import { reportedUsage } from "./usage";
 
 export interface Completion {
@@ -12,6 +13,8 @@ export interface Completion {
   model: string;
   truncated?: boolean;
   usage?: Tokens | undefined;
+  /** How the provider got the thinking budget. */
+  thinkingLabel?: string;
 }
 const part = z.object({
   text: z.string().optional(),
@@ -26,13 +29,13 @@ const payload = z.object({
   usage: z.unknown().optional(),
   usageMetadata: z.unknown().optional(),
   error: z.object({ message: z.string() }).nullish(),
-  output: z.array(z.object({ content: z.array(part).optional() })).optional(),
+  output: z.array(z.object({ content: z.array(part).nullish() })).optional(),
   content: z.array(part).optional(),
   candidates: z
     .array(
       z.object({
         finishReason: z.string().nullish(),
-        content: z.object({ parts: z.array(part) }).optional(),
+        content: z.object({ parts: z.array(part).optional() }).optional(),
       }),
     )
     .optional(),
@@ -45,168 +48,66 @@ const payload = z.object({
     )
     .optional(),
 });
-const buildPost = (request: CompletionRequest) => {
-  const {
-    model,
-    credential,
-    system,
-    user,
-    images,
-    webSearch,
-    output,
-    capabilities,
-    maxTokens = 1024,
-  } = request;
-  const { provider, secret, baseUrl } = credential;
-  const format = output && capabilities.structuredOutput ? output : null;
-  const urls = images.map((i) => "data:" + i.mimeType + ";base64," + i.base64);
-  const auth: Record<string, string> = secret ? { authorization: "Bearer " + secret } : {};
-  switch (provider) {
-    case "openai":
-      return {
-        url: "https://api.openai.com/v1/responses",
-        headers: auth,
-        body: {
-          model,
-          store: false,
-          instructions: system,
-          max_output_tokens: maxTokens,
-          input: [
-            {
-              role: "user",
-              content: [
-                { type: "input_text", text: user },
-                ...urls.map((image_url) => ({ type: "input_image", image_url })),
-              ],
-            },
-          ],
-          ...(webSearch && { tools: [{ type: "web_search" }] }),
-          ...(format && { text: { format: { type: "json_schema", ...format, strict: true } } }),
-        },
-      };
-    case "anthropic":
-      return {
-        url: "https://api.anthropic.com/v1/messages",
-        headers: {
-          "x-api-key": secret,
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true",
-        },
-        body: {
-          model,
-          max_tokens: maxTokens,
-          system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: user },
-                ...images.map((i) => ({
-                  type: "image",
-                  source: { type: "base64", media_type: i.mimeType, data: i.base64 },
-                })),
-              ],
-            },
-          ],
-          ...(webSearch && {
-            tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }],
-          }),
-          ...(format &&
-            !webSearch && {
-              output_config: { format: { type: "json_schema", schema: format.schema } },
-            }),
-        },
-      };
-    case "gemini":
-      return {
-        url:
-          "https://generativelanguage.googleapis.com/v1beta/models/" +
-          encodeURIComponent(model) +
-          ":generateContent",
-        headers: { "x-goog-api-key": secret },
-        body: {
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { text: user },
-                ...images.map((i) => ({ inlineData: { mimeType: i.mimeType, data: i.base64 } })),
-              ],
-            },
-          ],
-          generationConfig: {
-            maxOutputTokens: maxTokens,
-            ...(format && {
-              responseMimeType: "application/json",
-              responseJsonSchema: format.schema,
-            }),
-          },
-          ...(webSearch && { tools: [{ google_search: {} }] }),
-        },
-      };
-    default:
-      return {
-        url:
-          (provider === "openrouter"
-            ? "https://openrouter.ai/api/v1"
-            : baseUrl?.replace(/\/$/, "")) + "/chat/completions",
-        headers: auth,
-        body: {
-          model,
-          max_tokens: maxTokens,
-          reasoning: nemotronReasoning(request),
-          messages: [
-            { role: "system", content: system },
-            {
-              role: "user",
-              content: urls.length
-                ? [
-                    { type: "text", text: user },
-                    ...urls.map((url) => ({ type: "image_url", image_url: { url } })),
-                  ]
-                : user,
-            },
-          ],
-          ...(webSearch &&
-            provider === "openrouter" && { plugins: [{ id: "web", max_results: 3 }] }),
-          ...(format && {
-            response_format: { type: "json_schema", json_schema: { ...format, strict: true } },
-          }),
-        },
-      };
-  }
+type Payload = z.infer<typeof payload>;
+
+const REFUSED_LABEL = "valdiklį tiekėjas atmetė, riboja tik bendra išvesties riba";
+const REFUSAL_STATUSES = [400, 422];
+
+const isThinkingRefused = (error: unknown): boolean =>
+  error instanceof ProviderError &&
+  error.status !== null &&
+  REFUSAL_STATUSES.includes(error.status) &&
+  /reasoning|thinking|effort/i.test(error.message);
+
+const isTruncated = (result: Payload): boolean =>
+  result.choices?.[0]?.finish_reason === "length" ||
+  result.stop_reason === "max_tokens" ||
+  result.candidates?.[0]?.finishReason === "MAX_TOKENS" ||
+  result.incomplete_details?.reason === "max_output_tokens";
+
+const readText = (request: CompletionRequest, result: Payload): string => {
+  const message = result.choices?.[0]?.message.content;
+  if (message != null) return message;
+  const parts =
+    result.content ??
+    result.candidates?.[0]?.content?.parts ??
+    result.output?.flatMap(({ content }) => content ?? []) ??
+    [];
+  const texts = parts
+    .filter(({ thought, type, text }) => !thought && type !== "thinking" && text)
+    .map(({ text }) => text);
+  // Claude can write around its searches. Then only the last block follows the schema.
+  const isLastOnly =
+    request.credential.provider === "anthropic" &&
+    request.webSearch &&
+    usesStructuredOutput(request);
+  return isLastOnly ? (texts.at(-1) ?? "") : texts.join("");
 };
-/** One fetch per attempt. Keep the provider's raw usage fields until normalization. */
+
+/**
+ * One paid answer per attempt. A model that refuses the thinking control refuses it before it
+ * answers, which costs nothing, so the request then goes out once more without the control.
+ */
 export async function completeRequest(
   request: CompletionRequest,
   signal?: AbortSignal,
   onBody?: (body: string) => void,
 ): Promise<Completion> {
-  const post = buildPost(request);
-  const result = payload.parse(
-    await requestJson({ ...post, headers: post.headers as Record<string, string>, signal, onBody }),
-  );
+  const { fields, label } = thinkingControl(request);
+  const send = (post: ProviderPost) => requestJson({ ...post, signal, onBody });
+  let thinkingLabel = label;
+  const response = await send(buildPost(request)).catch((error: unknown) => {
+    if (Object.keys(fields).length === 0 || !isThinkingRefused(error)) throw error;
+    thinkingLabel = REFUSED_LABEL;
+    return send(buildPostWithoutThinkingControl(request));
+  });
+  const result = payload.parse(response);
   if (result.error) throw new ProviderError("ProviderError", result.error.message);
-  const parts =
-    result.content ??
-    result.candidates?.[0]?.content?.parts ??
-    result.output?.flatMap((o) => o.content ?? []) ??
-    [];
-  const text =
-    result.choices?.[0]?.message.content ??
-    parts
-      .filter((p) => !p.thought && p.type !== "thinking")
-      .map((p) => p.text)
-      .join("");
   return {
-    text,
-    truncated:
-      result.choices?.[0]?.finish_reason === "length" ||
-      result.stop_reason === "max_tokens" ||
-      result.candidates?.[0]?.finishReason === "MAX_TOKENS" ||
-      result.incomplete_details?.reason === "max_output_tokens",
+    text: readText(request, result),
+    truncated: isTruncated(result),
     model: result.model ?? result.modelVersion ?? request.model,
     usage: reportedUsage(request.credential.provider, result.usage ?? result.usageMetadata),
+    thinkingLabel,
   };
 }

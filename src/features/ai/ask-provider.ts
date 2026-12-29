@@ -1,5 +1,6 @@
 import type { Completion } from "./providers/completion";
 import { redact } from "@/features/debug-log/redact";
+import { stripSignatures } from "./strip-signatures";
 import type { AiCredential, CompletionRequest, ModelListing } from "./ai-request";
 import { listModels } from "./providers/model-listing";
 import { toProviderError } from "./providers/provider-error";
@@ -17,7 +18,7 @@ export const askProvider = async (
   try {
     const { completeRequest } = await import("./providers/completion");
     const result = await completeRequest(request, signal, (body) => {
-      rawResponse = redact(body, [secret]);
+      rawResponse = redact(stripSignatures(body), [secret]);
     });
     return { ...result, rawResponse };
   } catch (error) {

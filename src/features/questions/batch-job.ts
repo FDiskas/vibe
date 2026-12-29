@@ -1,12 +1,20 @@
 import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
+import { LENGTHS } from "@/features/ai/answer-lengths";
 import { loadIdea } from "@/features/board/idea-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import { focusedContext } from "@/features/routing/context";
 import { normalizeText } from "@/lib/text";
 import { addQuestion } from "./question-store";
 
-const batch = z.object({ questions: z.array(z.object({ title: z.string(), body: z.string() })) });
+const batch = z.object({
+  questions: z.array(
+    z.object({
+      title: z.string().describe(LENGTHS.questionTitle),
+      body: z.string().describe(LENGTHS.batchBody),
+    }),
+  ),
+});
 export function newTopics(
   existing: readonly { title: string }[],
   proposed: readonly { title: string }[],
@@ -32,7 +40,7 @@ export const generateBatch: JobHandler = async ({ db, ideaId, ask }) => {
     name: "question_batch",
     schema: batch,
     instructions:
-      "Ask up to ten distinct high-impact product questions in priority order. Never reopen covered topics or invent filler. Each title is a short question. Give concrete options and an edge case in one concise sentence in body. No implementation or prompt-engineering questions.",
+      "Ask up to ten distinct high-impact product questions in priority order. Never reopen covered topics or invent filler. No implementation or prompt-engineering questions.",
     context:
       (await focusedContext(db, idea, questions, terms)) +
       "\n" +

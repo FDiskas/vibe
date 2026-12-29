@@ -10,51 +10,30 @@ export interface TermInput {
   readonly definition: string;
 }
 
-export interface GlossaryMerge {
-  readonly added: TermInput[];
-  readonly changed: Array<{
-    readonly id: GlossaryTermId;
-    readonly definition: string;
-  }>;
-}
-
-/** AI terms extend the glossary but never overwrite a definition that the user wrote. */
-export const planGlossaryMerge = (
-  existing: ReadonlyArray<Pick<GlossaryTerm, "id" | "term" | "definitionMarkdown" | "source">>,
+/** The AI sees only the names of the terms, so it can add a term but never change a definition. */
+export const findNewTerms = (
+  existing: ReadonlyArray<Pick<GlossaryTerm, "term">>,
   incoming: ReadonlyArray<TermInput>,
-): GlossaryMerge => {
-  const byName = new Map(existing.map((row) => [normalizeText(row.term), row]));
-  const plan: GlossaryMerge = { added: [], changed: [] };
-  const seen = new Set<string>();
-  for (const { term, definition } of incoming) {
+): TermInput[] => {
+  const known = new Set(existing.map(({ term }) => normalizeText(term)));
+  return incoming.flatMap(({ term, definition }) => {
     const name = normalizeText(term);
-    if (!name || !definition.trim() || seen.has(name)) continue;
-    seen.add(name);
-    const current = byName.get(name);
-    if (!current) plan.added.push({ term: term.trim(), definition: definition.trim() });
-    else if (current.source === "ai" && current.definitionMarkdown !== definition.trim()) {
-      plan.changed.push({ id: current.id, definition: definition.trim() });
-    }
-  }
-  return plan;
+    if (!name || !definition.trim() || known.has(name)) return [];
+    known.add(name);
+    return [{ term: term.trim(), definition: definition.trim() }];
+  });
 };
 
-export const mergeGlossary = async (
+export const addNewTerms = async (
   db: Db,
   ideaId: IdeaId,
   terms: ReadonlyArray<TermInput>,
 ): Promise<void> => {
-  const plan = planGlossaryMerge(await loadIdeaRows(db, "glossaryTerm", ideaId), terms);
-  for (const { term, definition } of plan.added) {
-    db.insert("glossaryTerm", {
-      ideaId,
-      term,
-      definitionMarkdown: definition,
-      source: "ai",
-    });
-  }
-  for (const { id, definition } of plan.changed) {
-    db.update("glossaryTerm", { id, definitionMarkdown: definition });
+  for (const { term, definition } of findNewTerms(
+    await loadIdeaRows(db, "glossaryTerm", ideaId),
+    terms,
+  )) {
+    db.insert("glossaryTerm", { ideaId, term, definitionMarkdown: definition, source: "ai" });
   }
 };
 

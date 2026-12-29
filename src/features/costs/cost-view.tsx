@@ -11,6 +11,7 @@ import {
   totalOf,
   type CostSum,
 } from "./ledger";
+import { describeThinking, describeTokens } from "./token-text";
 
 export function Reasons({ job }: { job: JobLog }) {
   const calls = callsOf(job);
@@ -42,26 +43,23 @@ export function Reasons({ job }: { job: JobLog }) {
 export function CallCosts({ job }: { job: JobLog }) {
   return (
     <>
-      {callsOf(job).map(({ usage, model, provider, tier, cost, version, ms, at, hit }, i) => (
-        <div
-          key={at + i}
-          className="grid min-w-0 gap-1 border-l-2 border-primary/50 pl-3 text-xs tabular-nums [overflow-wrap:anywhere]"
-        >
-          <strong>
-            {tiers[tier]} · {provider} / {model} · {euro(cost)} · {formatResponseTime(ms)}
-          </strong>
-          {usage && (
-            <span>
-              Žetonai · įvestis {usage.input} · išvestis {usage.output} · talpykla {usage.cached} (
-              {usage.input ? Math.round((100 * usage.cached) / usage.input) : 0} %)
-              {usage.reasoning != null && " · mąstymas " + usage.reasoning}
+      {callsOf(job).map(
+        ({ usage, model, provider, tier, cost, version, ms, at, hit, thinking }, i) => (
+          <div
+            key={at + i}
+            className="grid min-w-0 gap-1 border-l-2 border-primary/50 pl-3 text-xs tabular-nums [overflow-wrap:anywhere]"
+          >
+            <strong>
+              {tiers[tier]} · {provider} / {model} · {euro(cost)} · {formatResponseTime(ms)}
+            </strong>
+            {usage && <span>{describeTokens(usage)}</span>}
+            {thinking && <span>{describeThinking(thinking)}</span>}
+            <span className="text-muted-foreground">
+              {hit ? "Atsakymas iš talpyklos" : "Tarifas · " + version}
             </span>
-          )}
-          <span className="text-muted-foreground">
-            {hit ? "Atsakymas iš talpyklos" : "Tarifas · " + version}
-          </span>
-        </div>
-      ))}
+          </div>
+        ),
+      )}
     </>
   );
 }

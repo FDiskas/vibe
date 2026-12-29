@@ -2,6 +2,7 @@
 - [ai-access](ai-access.md) — AI runs in the browser (jobs in the service worker) with own keys; why no subscriptions and no AI on the server. tags: claude, background, chatgpt, openrouter, oauth, cors, tanstack
 - [ai-rejected-options](ai-rejected-options.md) — provider terms on subscriptions, AI on the server, ai-react. tags: claude, chatgpt, google, siwc, terms
 - [manual-ai-checks](manual-ai-checks.md) — the final consistency check starts only by hand; export warnings never block. tags: consistency, conflicts, export
+- [token-limits](token-limits.md) — thought and answer caps per job, one schema copy, compact context, derived usage. tags: tokens, thinking, budget, schema, usage, gemini
 - [binding-cost-label](binding-cost-label.md) — a button's tier, model and price are binding; escalation asks; local automation. tags: cost, free, budget, trigger
 - [calm-layout](calm-layout.md) — one section at a time in the idea window, rare settings closed, one split AI button. tags: ui, layout, clutter, disclosure
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay

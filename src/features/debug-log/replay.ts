@@ -5,9 +5,11 @@ import { nowIso, toNumber } from "@/db/values";
 import type { CompletionRequest } from "@/features/ai/ai-request";
 import { capabilitiesFor, executeCall } from "@/features/ai/execute-call";
 import { extractJson } from "@/features/ai/extract-json";
+import { withSchemaOnce } from "@/features/ai/schema-prompt";
 import { restoreImages } from "@/features/attachments/ai-images";
 import { charge, rateKey } from "@/features/costs/prices";
 import { detectDevice, installed } from "@/features/local/runtime";
+import { CONNECTION_TEST_LIMITS, JOB_LIMITS } from "@/features/routing/job-limits";
 import { localModelFor, modelsFor } from "@/features/routing/policy";
 import type { Route, Tier } from "@/features/routing/route";
 import { readSettings, resolveAiSetup } from "@/features/settings/setting-store";
@@ -44,6 +46,16 @@ function validate(entry: DebugEntry, response: string, error?: Error): Outcome {
     return { status: "success", validation: "not-checked" };
   }
 }
+
+/** An entry of an older version has no thinking budget, and its cap covered thoughts too. */
+const limitsOf = ({
+  jobKind,
+  prompt: { maxTokens, thinkingBudget },
+}: DebugEntry): Pick<CompletionRequest, "maxTokens" | "thinkingBudget"> => {
+  if (maxTokens !== undefined && thinkingBudget !== undefined) return { maxTokens, thinkingBudget };
+  const limits = jobKind === "connection-test" ? CONNECTION_TEST_LIMITS : JOB_LIMITS[jobKind];
+  return { maxTokens: limits.answer, thinkingBudget: limits.thinking };
+};
 
 const FALLBACK_USAGE = { input: 1500, cached: 0, output: 600 };
 
@@ -89,7 +101,10 @@ export async function replay(db: Db, original: DebugEntry, tier: Tier) {
   if (images.length && (!capabilities.vision || !original.ideaId))
     throw new Error("Šiam modeliui negalima perduoti vaizdų.");
   const request: CompletionRequest = {
-    ...prompt,
+    ...limitsOf(original),
+    system: withSchemaOnce(prompt.system, { output: prompt.output, capabilities }),
+    user: prompt.user,
+    output: prompt.output,
     model,
     capabilities,
     credential: api?.credential ?? { provider: "custom", secret: "", baseUrl: null },
@@ -128,7 +143,7 @@ export async function replay(db: Db, original: DebugEntry, tier: Tier) {
     finishedAt: nowIso(),
     durationMs: toNumber(call.ms),
     responseMs: toNumber(call.ms),
-    contextChars: toNumber(prompt.system.length + prompt.user.length),
+    contextChars: toNumber(request.system.length + request.user.length),
     outputChars: toNumber(result.response.length),
     callsJson: JSON.stringify([{ ...call, model: entry.model }]),
   });

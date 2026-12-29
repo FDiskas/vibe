@@ -26,7 +26,8 @@ To run two projects at once, set another `PORT` in one of them.
 | `bun run start` | Production server; needs a build first |
 | `bun run test` | Unit tests |
 | `bun run e2e` | Browser tests with a fake AI provider; needs a build, Docker and Chrome. `E2E_FIRST_PORT` moves them from port 3100 |
-| `bun run benchmark` | [Ten-decision browser benchmark](BENCHMARK.md) with a local test provider |
+| `bun run benchmark:tokens` | Tokens of one whole idea, with a simulated Gemini |
+| `bun run benchmark` | Ten-decision browser benchmark with a local test provider |
 | `bun run verify` | Type check, lint, unit tests and build |
 
 `.env.example` describes every environment variable.
@@ -78,7 +79,30 @@ A paid job starts only with a button, unless you allow paid automation. Use **Ge
 
 **Nustatymai → DI → Automatinis modelių parinkimas** (closed at first) lets you change the default tier per job and set a cheaper model for the same provider. For a custom endpoint the cheap tier uses the selected model until you specify a different one. The arrow next to an AI button picks another tier for one run. The label of a button is binding: the job uses that tier and that model, and it asks once. When a job fails, or the answer is invalid or has a confidence score below 0.6, the job stops and shows the error. A retry on the same device and an escalation to an API are separate buttons, and an escalation first asks you to confirm the tier, the model and the estimated cost. Only a model whose id ends in `:free` repeats a bad answer once by itself, because it costs nothing.
 
-**Vidinis DI kontekstas** creates English hints on this device. Focused prompts can include those hints, up to four related decisions and a checklist of covered topics. The precise description and final consistency review keep all decisions. Images are reduced to 1024 px for their reusable description.
+**Vidinis DI kontekstas** creates English hints on this device. Images are reduced to 1024 px for their reusable description.
+
+### Token limits and context
+
+[job-limits.ts](src/features/routing/job-limits.ts) sets two limits for each job kind: thought tokens and answer tokens. Every request sends both.
+
+| Job | Thoughts | Answer |
+| --- | --- | --- |
+| Question generation | 1,536 | 1,536 |
+| Up to ten questions at once | 2,048 | 3,072 |
+| Discussion of an idea | 1,024 | 2,048 |
+| Suggested decision | 1,024 | 640 |
+| Consistency, export check | 2,048 | 3,072 |
+| Precise description | 4,096 | 8,192 |
+| Analysis | 8,192 | 6,144 |
+| Glossary, summary | 512 | 768, 512 |
+
+- [thinking.ts](src/features/ai/providers/thinking.ts) maps the thought limit to the control of the provider. Gemini 2.5, older Claude models and OpenRouter take a number of tokens. Gemini 3 and later, OpenAI and Claude 4.6 and later take only a level, such as `low`. A level is a request, not a hard limit. The hard limit is the output cap: the thought and answer limits together.
+- The job log and the debug log show the limit, the control that the provider got and the output cap. If a model refuses the control, the request goes out once more without it, and the log says so.
+- The length of each answer text is in its schema description. [answer-lengths.ts](src/features/ai/answer-lengths.ts) is the only place for these lengths.
+- The answer schema is in a request once, as structured output. Only a model without structured output, such as a local model, gets it as text instead.
+- Question, suggestion and discussion requests get one line for each decision, with more text for up to four related ones, and the names of the glossary terms. The precise description, the analysis and the consistency checks get whole decisions and definitions, because they apply or quote them.
+
+`bun run benchmark:tokens` measures one whole idea and checks these rules. `BASELINE_DIST` names an older build to compare with.
 
 ### Automatic jobs
 
@@ -103,7 +127,7 @@ Inference runs in a cancellable dedicated worker. Model files stay in the browse
 
 ### Cost accounting
 
-The idea card, the **DI išlaidos** section of an idea and Stats sum call amounts saved in the job log. Nullable fields preserve existing rows. A total shows the known sum and, next to it, the number of unknown prices. A price is unknown when the model is not in the price table or the provider sent no usage. Local calls, result cache hits, `:free` models and requests that the provider refused cost zero. Web search is off for `:free` models, because OpenRouter charges for it separately. Each estimate uses up to 20 recent priced calls for that job kind, tier and model, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. Stats reports mean absolute error in euros and warns at 80% of a positive monthly budget, using UTC months.
+The idea card, the **DI išlaidos** section of an idea and Stats sum call amounts saved in the job log. Nullable fields preserve existing rows. A total shows the known sum and, next to it, the number of unknown prices. A price is unknown when the model is not in the price table or the provider sent no usage. When the usage leaves out the input tokens, the app takes the total without the thoughts and the answer, and marks the input as derived (**išvestinė**). Local calls, result cache hits, `:free` models and requests that the provider refused cost zero. Web search is off for `:free` models, because OpenRouter charges for it separately. Each estimate uses up to 20 recent priced calls for that job kind, tier and model, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. Stats reports mean absolute error in euros and warns at 80% of a positive monthly budget, using UTC months. The table of AI jobs shows the share of thoughts in all tokens, and the average thoughts of a request next to its limit.
 
 [prices.ts](src/features/costs/prices.ts) records effective dates and USD rates per million tokens from [OpenAI](https://developers.openai.com/api/docs/pricing), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [Google](https://aistudio.google.com/docs/pricing). It uses a fixed accounting conversion of €0.90 per USD. OpenRouter's reported USD charge takes precedence when available. Set custom input, cached input and output rates in euros under **Tarifai**. Each new call stores its price version and computed amount. Future changes leave historical totals intact. Provider invoices may differ due to exchange rates, search fees, taxes or discounts.
 

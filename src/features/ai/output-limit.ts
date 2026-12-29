@@ -1,23 +1,6 @@
 import type { CompletionRequest } from "./ai-request";
 import type { Tokens } from "@/features/costs/prices";
 
-// Nemotron's reasoning and visible JSON share max_tokens. Other OpenRouter
-// models can require reasoning and reject requests that switch it off.
-export function nemotronReasoning({
-  credential,
-  model,
-  maxTokens = 1024,
-  withoutReasoning,
-}: CompletionRequest) {
-  if (
-    credential.provider !== "openrouter" ||
-    !/^nvidia\/nemotron-3\.5-super-vl(?::.*)?$/i.test(model)
-  )
-    return undefined;
-  if (withoutReasoning || maxTokens < 768) return { enabled: false };
-  return { max_tokens: Math.min(1024, Math.floor(maxTokens / 3)) };
-}
-
 export class OutputLimitError extends Error {
   override readonly name = "OutputLimitError";
   constructor(
@@ -42,8 +25,7 @@ export function checkOutputLimit(request: CompletionRequest, answer: Answer) {
   if (!thinkingOnly && !truncated) return;
 
   const canReduce =
-    !!nemotronReasoning(request)?.max_tokens &&
-    (thinkingOnly || !!usage?.reasoning || !text.trim());
+    request.thinkingBudget > 0 && (thinkingOnly || !!usage?.reasoning || !text.trim());
   throw new OutputLimitError(
     thinkingOnly
       ? "Modelis visus išvesties žetonus skyrė mąstymui ir nepateikė atsakymo"

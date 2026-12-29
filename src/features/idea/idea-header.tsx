@@ -97,7 +97,7 @@ export const IdeaHeader = ({ onMove, ...exportProps }: IdeaHeaderProps) => {
       <DialogDescription className="sr-only">
         Idėjos būsena: {IDEA_STATUS_LABELS[idea.status]}
       </DialogDescription>
-      <div className="flex shrink-0 flex-wrap gap-2">
+      <div className="flex shrink-0 flex-wrap gap-2 keyboard-open:hidden">
         {EXPORTABLE.has(idea.status) && <ExportDialog {...exportProps} />}
         {next && (
           <Button variant="outline" onClick={() => onMove(next)}>

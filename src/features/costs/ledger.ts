@@ -3,6 +3,15 @@ import { parseRoute, type Tier } from "@/features/routing/route";
 import { plural } from "@/lib/plural";
 import { isFreeModel, type Tokens } from "./prices";
 
+/** How a request limited the thoughts of the model. */
+export interface CallThinking {
+  budget: number;
+  /** The setting that the provider got, for example "thinkingLevel: low". */
+  control: string;
+  /** The most tokens that the provider may generate, thoughts included. */
+  outputCap: number;
+}
+
 export interface Call {
   provider: string;
   model: string;
@@ -13,6 +22,7 @@ export interface Call {
   cost: number | null;
   version: string;
   reason?: string;
+  thinking?: CallThinking;
   hit?: boolean;
 }
 

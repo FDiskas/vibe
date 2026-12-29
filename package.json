@@ -17,6 +17,7 @@
     "e2e:automation": "bun tests/e2e/automation.ts",
     "e2e:clipping": "bun tests/e2e/clipping-audit.ts",
     "benchmark": "bun tests/e2e/cost-benchmark.mjs",
+    "benchmark:tokens": "bun tests/e2e/token-benchmark.ts",
     "e2e:flow": "bun tests/e2e/flow.ts",
     "e2e:devices": "bun tests/e2e/devices.ts",
     "e2e:editor": "bun tests/e2e/editor-and-update.ts",

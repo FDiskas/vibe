@@ -1,7 +1,7 @@
 ---
 name: interface-gotchas
 description: Causes of a cut-looking Į, a cut select list, and notices that cover or close a dialog
-keywords: [font, noto sans, segoe ui, ogonek, į, sonner, toast, notice, dialog, select, popper, radix, tooltip, link]
+keywords: [keyboard, mobile, viewport, font, noto sans, segoe ui, ogonek, į, sonner, toast, notice, dialog, select, popper, radix, tooltip, link]
 updated: 2026-12-29
 ---
 
@@ -12,6 +12,8 @@ updated: 2026-12-29
 - A Radix modal turns off pointer events on `body` and closes on a press outside. The toaster needs `pointer-events-auto`, and `DialogContent` ignores presses inside it.
 - `--notice-space` in `globals.css` makes dialogs shorter while a notice shows.
 - A notice shows at the bottom centre, above every open list. The status menu is at the right end of the idea header, so its list stays clear of the notice on a low screen.
+- Chrome on Android lays the keyboard over the page, and `dvh` ignores it. `interactive-widget=resizes-content` in `index.html` shrinks the page instead, so a dialog can scroll. Safari on iOS does not support it.
+- The CSS variant `keyboard-open:` applies while the person types in the idea window on a phone screen lower than 30rem.
 - The Radix select position `item-aligned` puts items above the visible area near the top of the screen. `select.tsx` uses `popper`.
 
 ### Why
@@ -20,6 +22,7 @@ A changed line height or overflow does not fix the letter. The cause was found b
 ### How to apply
 - Show notices only through `src/lib/notify.ts`, not with `toast` directly.
 - A new dialog with its own height must subtract `--notice-space`.
+- A dialog that a person writes in takes `FULL_ON_PHONE` from `dialog.tsx`.
 - Give the reason of a disabled button with `ActionButton`.
 - `Link` must call a passed `onClick`, because a Radix trigger with `asChild` passes one.
 - `bun run e2e:interface` checks these points, and `bun run e2e:clipping` looks for cut letters in every dialog and menu.

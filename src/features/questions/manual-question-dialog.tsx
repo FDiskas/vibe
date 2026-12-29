@@ -5,6 +5,7 @@ import { DraftNote } from "@/components/draft-note";
 import { TitledEditor } from "@/components/markdown/titled-editor";
 import { Button } from "@/components/ui/button";
 import {
+  FULL_ON_PHONE,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -13,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "cn";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEvolu } from "@/db/evolu";
@@ -48,7 +50,7 @@ export const ManualQuestionDialog = ({ ideaId }: { readonly ideaId: IdeaId }) =>
           Klausimas ranka
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={cn(FULL_ON_PHONE, "sm:max-w-2xl")}>
         <DialogHeader>
           <DialogTitle>Naujas klausimas</DialogTitle>
           <DialogDescription>

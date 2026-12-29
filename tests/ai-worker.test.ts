@@ -21,6 +21,8 @@ const buildRun = (changes: Partial<AiRun> = {}): AiRun => ({
     user: "user",
     images: [],
     webSearch: false,
+    maxTokens: 512,
+    thinkingBudget: 0,
     output: null,
   },
   ...changes,

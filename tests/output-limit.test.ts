@@ -7,6 +7,7 @@ import { OutputLimitError } from "@/features/ai/output-limit";
 import { Reasons } from "@/features/costs/cost-view";
 import type { Call } from "@/features/costs/ledger";
 import { buildJob } from "./builders";
+import { withFakeProvider } from "./fake-provider";
 
 const nemotron = "nvidia/nemotron-3.5-super-vl:free";
 const thinking = {
@@ -56,44 +57,26 @@ function scenario(replies: object[], model = nemotron) {
     onUsage: (usage) => calls.splice(0, calls.length, ...usage.calls),
   });
   const run = async () => {
-    const original = globalThis.fetch;
-    const cacheDescriptor = Object.getOwnPropertyDescriptor(globalThis, "caches");
-    const files = new Map<string, Response>();
-    const cache = {
-      match: async (key: string) => files.get(key)?.clone(),
-      put: async (key: string, response: Response) => {
-        files.set(key, response);
-      },
-    };
-    Object.defineProperty(globalThis, "caches", {
-      configurable: true,
-      value: { ...cache, open: async () => cache },
-    });
-    globalThis.fetch = Object.assign(async (_url: unknown, init?: RequestInit) => {
-      posts.push(JSON.parse(String(init?.body)));
-      return Response.json(replies[posts.length - 1]);
-    }, original);
-    try {
-      return await ask({
+    const provider = await withFakeProvider(replies, () =>
+      ask({
         name: "consistency_check",
         instructions: "Find conflicts.",
         context: "Example",
         schema: z.object({ conflicts: z.array(z.string()), affectedLabels: z.array(z.string()) }),
-      });
-    } finally {
-      globalThis.fetch = original;
-      if (cacheDescriptor) Object.defineProperty(globalThis, "caches", cacheDescriptor);
-      else Reflect.deleteProperty(globalThis, "caches");
-    }
+      }),
+    );
+    posts.push(...provider.posts.map(({ body }) => body as (typeof posts)[number]));
+    if (provider.result.status === "rejected") throw provider.result.reason;
+    return provider.result.value;
   };
   return { run, posts, calls };
 }
 
-test("Nemotron keeps the consistency cap, then retries once without reasoning and logs both calls", async () => {
+test("Nemotron gets the consistency budget on top of the answer cap, then retries once without reasoning and logs both calls", async () => {
   const { run, posts, calls } = scenario([thinking, done]);
   expect(await run()).toEqual({ conflicts: [], affectedLabels: [] });
-  expect(posts.map((p) => p.max_tokens)).toEqual([3072, 3072]);
-  expect(posts.map((p) => p.reasoning)).toEqual([{ max_tokens: 1024 }, { enabled: false }]);
+  expect(posts.map((p) => p.max_tokens)).toEqual([5120, 3072]);
+  expect(posts.map((p) => p.reasoning)).toEqual([{ max_tokens: 2048 }, { enabled: false }]);
   expect(calls).toHaveLength(2);
   expect(calls[0]).toMatchObject({
     cost: 0,
@@ -122,6 +105,6 @@ test("a truncated answer on another main model stops without resending the same 
   );
   await expect(run()).rejects.toThrow("nebaigė atsakymo");
   expect(posts).toHaveLength(1);
-  expect(posts[0]?.reasoning).toBeUndefined();
+  expect(posts[0]).toMatchObject({ max_tokens: 5120, reasoning: { max_tokens: 2048 } });
   expect(calls).toHaveLength(1);
 });

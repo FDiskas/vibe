@@ -4,6 +4,7 @@ import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
 import { Button } from "@/components/ui/button";
 import {
+  FULL_ON_PHONE,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -12,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "cn";
 import { Textarea } from "@/components/ui/textarea";
 import { useEvolu } from "@/db/evolu";
 import type { VerificationItem } from "@/db/rows";
@@ -53,7 +55,7 @@ export const ImportDialog = ({ ideaId, items }: ImportDialogProps) => {
           Importuoti
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={cn(FULL_ON_PHONE, "sm:max-w-2xl")}>
         <DialogHeader>
           <DialogTitle>Importuoti testuotojo radinius</DialogTitle>
           <DialogDescription>

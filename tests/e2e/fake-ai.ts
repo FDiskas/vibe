@@ -42,7 +42,7 @@ const TASK_MARKERS: Record<string, string> = {
   idea_discussion: "proposedDescription",
   image_description: "Describe the reference images",
   question_batch: "Ask up to ten distinct",
-  next_question: 'suggestedDecision":{"type":"string","description":"The recommended',
+  next_question: "The recommended answer as a self-contained decision",
   question_reply: "cancelReason",
   consistency_check: "affectedLabels",
   precise_description: "The full new description",

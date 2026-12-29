@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
+import { LENGTHS } from "@/features/ai/answer-lengths";
 import { loadIdea } from "@/features/board/idea-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import { focusedContext } from "@/features/routing/context";
@@ -20,9 +21,8 @@ export const suggest: JobHandler = async ({ db, ideaId, targetId, ask }) => {
   );
   const { decision } = await ask({
     name: "suggestion",
-    schema: z.object({ decision: z.string() }),
-    instructions:
-      "Suggest one concrete self-contained decision for the current question, including edge cases.",
+    schema: z.object({ decision: z.string().describe(LENGTHS.decision) }),
+    instructions: "Suggest one concrete decision for the current question.",
     context: context + "\nCurrent question: " + focus,
   });
   updateQuestionSuggestion(db, question.id, { suggestedDecisionMarkdown: decision });

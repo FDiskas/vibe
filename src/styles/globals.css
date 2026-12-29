@@ -3,6 +3,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The person types in a section of the idea window, and the phone keyboard leaves a low screen. */
+@custom-variant keyboard-open {
+  @media (width < 48rem) and (height < 30rem) {
+    [role="dialog"]:has([data-section] :is(input, textarea, .tiptap):focus) & {
+      @slot;
+    }
+  }
+}
+
 /*
  * System fonts draw the hook of "Į" one pixel wide at small sizes, so the letter looks cut off.
  * Only the two subsets that Lithuanian needs are here, because every file is cached for offline use.

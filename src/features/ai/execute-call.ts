@@ -15,6 +15,7 @@ import { defaultCapabilities } from "@/shared/providers";
 import type { CompletionRequest } from "./ai-request";
 import { askProvider } from "./ask-provider";
 import { askInBackground } from "./background/ask-in-background";
+import { outputCap, thinkingControl } from "./providers/thinking";
 import { measure } from "./background/ai-worker";
 import { checkOutputLimit } from "./output-limit";
 import { LocalContextError, LocalModelError } from "./run-ai-task";
@@ -76,6 +77,13 @@ export async function executeCall(
     cost: local ? 0 : null,
     version: local ? "local" : "unknown",
     ms: 0,
+    ...(!local && {
+      thinking: {
+        budget: request.thinkingBudget,
+        control: thinkingControl(request).label,
+        outputCap: outputCap(request),
+      },
+    }),
     ...(reason && { reason }),
   };
   const data: AttemptData = { id: crypto.randomUUID(), call, response: "", rawResponse: "" };
@@ -86,7 +94,7 @@ export async function executeCall(
         system: request.system,
         user: request.user,
         images: [...request.images],
-        maxTokens: request.maxTokens ?? 1024,
+        maxTokens: request.maxTokens,
         sentences,
       });
       data.rawResponse = data.response;
@@ -112,6 +120,7 @@ export async function executeCall(
         throw new JobRequestError(result);
       }
       call.model = redact(result.model ?? model, [secret]);
+      if (call.thinking && result.thinkingLabel) call.thinking.control = result.thinkingLabel;
       data.response = result.text;
       checkOutputLimit(request, result);
     }

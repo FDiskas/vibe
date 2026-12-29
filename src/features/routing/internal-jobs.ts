@@ -1,9 +1,18 @@
 import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
-import { buildIdeaContext, resolvedQuestions } from "@/features/ai/idea-context";
+import { LENGTHS } from "@/features/ai/answer-lengths";
+import {
+  buildCompactContext,
+  buildDecisionContext,
+  buildIdeaContext,
+  resolvedQuestions,
+  summarizeDecision,
+  type IdeaContextInput,
+} from "@/features/ai/idea-context";
 import { loadIdeaImages } from "@/features/attachments/ai-images";
 import { loadIdea } from "@/features/board/idea-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
+import type { JobKind } from "@/shared/statuses";
 import { changedDecisionIds } from "@/features/consistency/consistency-freshness";
 import {
   related as relatedDecisions,
@@ -15,16 +24,27 @@ import {
 } from "./context";
 
 const instructions: Record<string, string> = {
-  glossary: "Collect canonical domain terms with one short definition each.",
-  title: "Write a single short index title.",
+  glossary:
+    "List the canonical domain terms that the glossary does not have yet. Names only, no definitions.",
+  title: "Write a single index title.",
   summary: "Summarize constraints and edge cases for future prompts.",
   duplicate: "List duplicate question topics by title. Empty if none.",
-  topics: "Return short tags for the topics already covered.",
+  topics: "Return tags for the topics already covered.",
   "pre-check":
     "Compare the marked changes against previous decisions. List possible contradictions for review.",
   "image-description":
     "Describe the reference images once. Preserve concrete layout, text and interaction details.",
 };
+
+/** Tags and checks of topics need no details. Only a comparison must apply the definitions. */
+const contextBuilders: Partial<Record<JobKind, (input: IdeaContextInput) => string>> = {
+  title: buildCompactContext,
+  duplicate: buildCompactContext,
+  topics: buildCompactContext,
+  glossary: buildDecisionContext,
+  summary: buildDecisionContext,
+};
+
 export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
   const [idea, questions, glossary] = await Promise.all([
     loadIdea(db, ideaId),
@@ -34,10 +54,8 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
   if (!idea) return;
   const key = await currentKey(idea, questions);
   if (kind === "embeddings") {
-    const sentences = [
-      idea.title + " " + idea.descriptionMarkdown,
-      ...resolvedQuestions(questions).map(decisionLine),
-    ];
+    const decided = resolvedQuestions(questions);
+    const sentences = [idea.title + " " + idea.descriptionMarkdown, ...decided.map(decisionLine)];
     const { vectors, related } = await ask({
       name: "related_decisions",
       sentences,
@@ -55,10 +73,7 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
       context:
         sentences[0] +
         "\n" +
-        sentences
-          .slice(1)
-          .map((s, i) => i + " " + s)
-          .join("\n"),
+        decided.map((question, i) => `${i} ${summarizeDecision(question)}`).join("\n"),
     });
     const ranked = vectors ? rankVectors(vectors) : (related ?? []);
     await storeHint(kind, key, JSON.stringify(ranked));
@@ -83,7 +98,7 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
     : questions;
   const context = visual
     ? "Reference images"
-    : buildIdeaContext({ idea, questions: subset, glossary }) +
+    : (contextBuilders[kind] ?? buildIdeaContext)({ idea, questions: subset, glossary }) +
       (changed.length
         ? "\nChanged: " +
           questions
@@ -96,7 +111,7 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
     images,
     instructions: instructions[kind]!,
     context,
-    schema: z.object({ notes: z.array(z.string()) }),
+    schema: z.object({ notes: z.array(z.string().describe(LENGTHS.note)) }),
   });
   const found = notes.filter((note) => note.trim());
   await storeHint(kind, hintKey, found.join(" | "));

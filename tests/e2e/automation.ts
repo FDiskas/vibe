@@ -26,8 +26,8 @@ const capture = await createCamera();
 
 /** The internal instruction that names each kind of job. */
 const MARKERS = {
-  title: "short index title",
-  topics: "short tags",
+  title: "single index title",
+  topics: "Return tags for",
   glossary: "canonical domain terms",
   summary: "Summarize constraints",
   preCheck: "Compare the marked changes",

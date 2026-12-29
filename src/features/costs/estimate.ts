@@ -1,5 +1,5 @@
 import type { JobLog } from "@/db/rows";
-import { defaults } from "@/features/routing/policy";
+import { JOB_LIMITS } from "@/features/routing/job-limits";
 import { parseRoute, type Route } from "@/features/routing/route";
 import type { Settings } from "@/features/settings/setting-store";
 import type { JobKind } from "@/shared/statuses";
@@ -53,7 +53,7 @@ export const estimateCost = ({ kind, route, jobs, rates, now }: EstimateInput): 
   const usage = {
     input: FIRST_INPUT_TOKENS,
     cached: 0,
-    output: Math.min(FIRST_OUTPUT_TOKENS, defaults[kind][1]),
+    output: Math.min(FIRST_OUTPUT_TOKENS, JOB_LIMITS[kind].answer),
   };
   const date = new Date(now).toISOString().slice(0, 10);
   return charge(provider, model, date, usage, rates[rateKey(provider, model)]).cost;

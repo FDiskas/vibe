@@ -4,6 +4,7 @@ import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
 import { TitledEditor } from "@/components/markdown/titled-editor";
 import {
+  FULL_ON_PHONE,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -12,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "cn";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEvolu } from "@/db/evolu";
@@ -57,7 +59,7 @@ export const NewIdeaDialog = ({ trigger }: NewIdeaDialogProps) => {
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={cn(FULL_ON_PHONE, "sm:max-w-2xl")}>
         <form
           className="grid min-w-0 gap-4"
           onSubmit={(event) => {

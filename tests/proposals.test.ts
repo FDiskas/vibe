@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildReport, NO_SEARCH_NOTE } from "@/features/analysis/analysis-job";
-import { planGlossaryMerge } from "@/features/glossary/glossary-store";
+import { findNewTerms } from "@/features/glossary/glossary-store";
 import {
   decisionsKeyOf,
   isPreciseConfirmed,
@@ -44,24 +44,16 @@ test("the diff marks changed lines and ignores empty ones", () => {
   ]);
 });
 
-describe("planGlossaryMerge", () => {
-  test("adds a new term and updates an AI term", () => {
-    const plan = planGlossaryMerge(
-      [buildTerm()],
-      [
-        { term: "planas", definition: "Kita." },
-        { term: "Tempas", definition: "Minutės kilometrui." },
-      ],
-    );
-    expect(plan.added).toEqual([{ term: "Tempas", definition: "Minutės kilometrui." }]);
-    expect(plan.changed.map(({ definition }) => definition)).toEqual(["Kita."]);
+describe("findNewTerms", () => {
+  const pace = { term: "Tempas", definition: "Minutės kilometrui." };
+  test("adds a new term and never changes a known one", () => {
+    expect(findNewTerms([buildTerm()], [{ term: "planas", definition: "Kita." }, pace])).toEqual([
+      pace,
+    ]);
   });
-  test("never overwrites a term of the user", () => {
-    const plan = planGlossaryMerge(
-      [buildTerm({ source: "manual" })],
-      [{ term: "Planas", definition: "Kita." }],
-    );
-    expect(plan).toEqual({ added: [], changed: [] });
+  test("adds a repeated term once and skips an empty definition", () => {
+    const empty = { term: "Krūvis", definition: " " };
+    expect(findNewTerms([], [pace, { ...pace, term: " tempas " }, empty])).toEqual([pace]);
   });
 });
 

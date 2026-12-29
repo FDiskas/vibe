@@ -1,13 +1,13 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   bytesPerIdea,
-  jobStatsByKind,
   largestFiles,
   maskAccountId,
   otherBytes,
   sumUniqueBytes,
   toQuotaUsage,
 } from "@/features/stats/storage-stats";
+import { jobStatsByKind, thoughtStatsOf } from "@/features/stats/job-stats";
 import { toNumber } from "@/db/values";
 import { asId, buildIdea, buildJob } from "./builders";
 
@@ -70,8 +70,33 @@ test("job statistics count failures, duration and context", () => {
       failures: 1,
       averageDurationMs: 2000,
       contextChars: 15,
+      thoughts: { share: null, average: null, averageBudget: null, isOverBudget: false },
     },
   ]);
+});
+
+describe("thoughts of a job kind", () => {
+  const usage = { input: 2000, cached: 0, output: 8000, reasoning: 6000 };
+  const thinking = { budget: 1536, control: "thinkingLevel: low", outputCap: 3072 };
+  test("an uncapped call shows its share, but has no budget to compare with", () => {
+    expect(thoughtStatsOf([{ usage }])).toEqual({
+      share: 0.6,
+      average: null,
+      averageBudget: null,
+      isOverBudget: false,
+    });
+  });
+  test.each([
+    [1536, false],
+    [1537, true],
+  ])("%d thoughts against a budget of 1536", (reasoning, isOverBudget) => {
+    const stats = thoughtStatsOf([{ usage: { ...usage, reasoning }, thinking }]);
+    expect(stats).toMatchObject({ average: reasoning, averageBudget: 1536, isOverBudget });
+  });
+  test("a call without usage does not lower the average", () => {
+    const calls = [{ thinking }, { usage: { ...usage, reasoning: 500 }, thinking }];
+    expect(thoughtStatsOf(calls).average).toBe(500);
+  });
 });
 
 test("the rest of the storage is never negative", () => {

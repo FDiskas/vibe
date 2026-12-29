@@ -11,7 +11,7 @@ updated: 2026-12-29
 - Keys and OAuth tokens stay on the user's devices and sync only end-to-end encrypted through Evolu.
 - Settings show two separate ways in, each with its own title, instruction and button. "Prisijungti per OpenRouter" returns a key by itself (OAuth PKCE). "API raktas" opens the key page of the provider, and the user pastes the key. Choosing a provider in the list opens no window.
 - No subscription sign-in for any provider: OpenRouter sign-in, and an API key for all others.
-- Provider calls use `@tanstack/ai` with its adapters.
+- Provider calls are plain `fetch` requests from `src/features/ai/providers/build-post.ts`. Only the OpenRouter sign-in uses `@tanstack/ai-openrouter`.
 
 ### Why
 - The app is public. A program on the server has one login, so it cannot serve many people.
@@ -23,11 +23,9 @@ updated: 2026-12-29
 - Do not send a key to the app server, also not in a header or a log. `tests/e2e/sign-in.ts` checks this.
 - A job runs again from its start after a reload, and equal requests get the stored answer. In a job handler, change data only after the AI call, or in a repeatable way. Keep times and random values out of the prompt.
 - Never write a request to storage. It holds the key. `RunRecord` keeps answers only.
-- Provider libraries reach the worker as one classic script (`provider-script.ts`), because a service worker cannot use `import()`.
-- Keep `debug: false` in `completion.ts`. The library otherwise writes raw provider errors to the console.
-- Keep `auth: "api-key"` for Anthropic. The library otherwise presents an `sk-ant-oat` token as Claude Code.
-- The adapters need `dangerouslyAllowBrowser`. A new provider must allow browser requests (CORS).
+- The provider code reaches the worker as one classic script (`provider-script.ts`), because a service worker cannot use `import()`.
+- A new provider must allow browser requests (CORS).
 - The security policy allows `connect-src https:`, because users enter their own endpoint. Never loosen `script-src`, which protects the keys.
 - Real provider answers and the real OpenRouter page are not covered by tests. Check them by hand after a change in `src/features/ai/providers`.
 
-Related: [[stack-decisions]], [[ai-rejected-options]]
+Related: [[stack-decisions]], [[ai-rejected-options]], [[token-limits]]

@@ -1,7 +1,11 @@
 import type { Db } from "@/db/evolu";
 import { loadIdeaRows } from "@/db/queries";
 import type { Idea, Question } from "@/db/rows";
-import { buildIdeaContext, resolvedQuestions, type ContextTerm } from "@/features/ai/idea-context";
+import {
+  buildCompactContext,
+  resolvedQuestions,
+  type ContextTerm,
+} from "@/features/ai/idea-context";
 import { isIdeaImage } from "@/features/attachments/attachment-store";
 import { hashText } from "@/lib/hash";
 import { INTERNAL_KINDS } from "@/shared/statuses";
@@ -55,7 +59,14 @@ export function rankVectors([query, ...rest]: number[][]) {
     .slice(0, 4)
     .map((x) => x.i);
 }
-/** Only the checklist needs every topic. Global reviews and precise text use all decisions directly. */
+/** Definitions stay in the glossary, also those that an older version of the job added. */
+const withoutDefinitions = (hint: string): string =>
+  hint
+    .split(" | ")
+    .map((note) => note.split(/:\s| [–-] /, 1)[0])
+    .join(", ");
+
+/** One line for each decision. Global reviews and precise text use all decisions directly. */
 export async function focusedContext(
   db: Db,
   idea: Idea,
@@ -68,17 +79,16 @@ export async function focusedContext(
   const hints = await Promise.all(
     INTERNAL_KINDS.filter((k) => k !== "embeddings").map(async (k) => {
       const value = await readHint(k, k === "image-description" ? await imageKey(db, idea) : key);
-      return value ? k + ": " + value : "";
+      return value ? `${k}: ${k === "glossary" ? withoutDefinitions(value) : value}` : "";
     }),
   );
   return [
-    buildIdeaContext({
+    buildCompactContext({
       idea,
-      questions: related(questions, focus || idea.descriptionMarkdown, order),
+      questions,
       glossary,
+      related: related(questions, focus || idea.descriptionMarkdown, order),
     }),
-    "Covered topics (do not repeat):",
-    ...questions.map((q) => "- [" + q.status + "] " + q.title),
     ...hints.filter(Boolean),
   ].join("\n");
 }

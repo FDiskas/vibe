@@ -5,6 +5,7 @@ import { loadAllRows } from "@/db/queries";
 import { useMutation } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleXIcon, Loader2Icon, PlugZapIcon } from "lucide-react";
 import { ActionButton } from "@/components/action-button";
+import { CONNECTION_TEST_LIMITS } from "@/features/routing/job-limits";
 import { isPaidJob } from "@/features/routing/route";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AiErrorReport } from "@/features/ai/ai-error-report";
@@ -30,12 +31,13 @@ const TEST_OUTPUT = {
 };
 
 const testRequest = ({ credential, model, capabilities }: AiSetup): CompletionRequest => ({
-  maxTokens: 128,
+  maxTokens: CONNECTION_TEST_LIMITS.answer,
+  thinkingBudget: CONNECTION_TEST_LIMITS.thinking,
   credential,
   model,
   capabilities,
   system: "This is a connection test.",
-  user: 'Answer with this JSON object only: {"answer":"OK"}',
+  user: 'Set answer to "OK", as in {"answer":"OK"}.',
   images: [],
   webSearch: false,
   output: TEST_OUTPUT,

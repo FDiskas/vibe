@@ -9,6 +9,9 @@ const TITLE = "Įrašų programėlė";
 const LOW_SCREEN = { width: 1280, height: 500 };
 const WIDE_SCREEN = { width: 1920, height: 1080 };
 const ANIMATION_MS = 500;
+const SMALL_PHONE = { width: 360, height: 780 };
+/** What the keyboard of an Android phone leaves of that screen. */
+const ABOVE_KEYBOARD = { width: 360, height: 389 };
 const capture = await createCamera();
 
 const readFonts = async (context: BrowserContext, page: Page, selector: string) => {
@@ -249,6 +252,64 @@ const lookAtSettings = async (page: Page, url: string): Promise<void> => {
   }
 };
 
+/** Playwright has no phone keyboard, so the screen gets the height that the keyboard leaves. */
+const typeAboveKeyboard = async (page: Page, label: string, submit: string): Promise<void> => {
+  await page.setViewportSize(SMALL_PHONE);
+  const editor = page.getByRole("textbox", { name: label }).first();
+  await editor.click();
+  await page.setViewportSize(ABOVE_KEYBOARD);
+  await page.waitForTimeout(ANIMATION_MS);
+  await page.keyboard.type("Pirma eilutė");
+  const isTextVisible = await editor.evaluate((element) => {
+    const { left, top, bottom } = element.firstElementChild!.getBoundingClientRect();
+    return [top + 2, bottom - 2].every((y) =>
+      element.contains(document.elementFromPoint(left + 5, y)),
+    );
+  });
+  check(`21 „${label}“: the text shows above the phone keyboard`, isTextVisible);
+  const name = label.split(" ")[0]!.toLowerCase();
+  await page.screenshot({ path: `${outDir}/keyboard-${name}.png` });
+  const submitButton = page
+    .getByRole("dialog")
+    .getByRole("button", { name: submit, exact: true })
+    .last();
+  await submitButton.hover();
+  check(
+    `21 „${label}“: „${submit}“ is reachable above the keyboard`,
+    await submitButton.isVisible(),
+  );
+};
+
+const lookAboveKeyboard = async (page: Page, url: string): Promise<void> => {
+  await page.goto(url);
+  const viewport = await page.locator('meta[name="viewport"]').getAttribute("content");
+  check(
+    "21 the page shrinks above the phone keyboard",
+    Boolean(viewport?.includes("interactive-widget=resizes-content")),
+  );
+  await button(page, "Nauja idėja").click();
+  await page.setViewportSize(SMALL_PHONE);
+  await page.waitForTimeout(ANIMATION_MS);
+  const box = await readBox(page, "[role=dialog]");
+  check(
+    "21 a new idea takes the whole phone screen",
+    box.top === 0 && box.bottom === SMALL_PHONE.height,
+    JSON.stringify(box),
+  );
+  await page.getByLabel("Pavadinimas").fill("Telefono idėja");
+  await typeAboveKeyboard(page, "Aprašymas", "Sukurti");
+  await page.getByRole("button", { name: "Sukurti" }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("link", { name: "Telefono idėja" }).click();
+  await typeAboveKeyboard(page, "Parašykite mintį arba klausimą", "Siųsti");
+  const status = page.getByRole("combobox", { name: "Būsena" });
+  const isAside = !(await status.isVisible());
+  await page.setViewportSize(SMALL_PHONE);
+  await status.waitFor();
+  check("21 the status buttons step aside only while the keyboard is open", isAside);
+  await page.setViewportSize(DESKTOP);
+};
+
 const run = async ({ browser, url }: Stack): Promise<void> => {
   const { context, page } = await newDevice(browser, "interface");
   await page.goto(url);
@@ -261,6 +322,7 @@ const run = async ({ browser, url }: Stack): Promise<void> => {
   await lookAtDialog(page);
   await lookAtCancelledIdea(page, url);
   await lookAtSettings(page, url);
+  await lookAboveKeyboard(page, url);
 };
 
 await runWithStack({ name: "interface", portOffset: 5 }, run);

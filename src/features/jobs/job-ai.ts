@@ -5,7 +5,8 @@ import { makeEntry } from "@/features/debug-log/entry";
 import { record } from "@/features/debug-log/store";
 import { FIRST_ATTEMPT, LocalContextError, runAiTask, toRequest } from "@/features/ai/run-ai-task";
 import type { Call } from "@/features/costs/ledger";
-import { defaults, LOCAL_CONTEXT_TOKENS } from "@/features/routing/policy";
+import { JOB_LIMITS } from "@/features/routing/job-limits";
+import { LOCAL_CONTEXT_TOKENS } from "@/features/routing/policy";
 import type { FollowUp, Route } from "@/features/routing/route";
 import type { AiSetup, Settings } from "@/features/settings/setting-store";
 import { hashText } from "@/lib/hash";
@@ -67,11 +68,11 @@ export const createJobAsk = ({
         if (!local && (!route.provider || !model || route.provider !== provider))
           throw new Error("Šiai pakopai reikia DI tiekėjo. Patikrinkite nustatymus.");
         const capabilities = capabilitiesFor(setup, tier, model);
-        const maxTokens = defaults[kind][1];
+        const { answer: maxTokens, thinking } = JOB_LIMITS[kind];
         const request = {
           ...toRequest(task, { ...setup, model, language: route.language, capabilities }),
           maxTokens,
-          ...(withoutReasoning && { withoutReasoning }),
+          thinkingBudget: withoutReasoning ? 0 : thinking,
         };
         request.user += correction;
         if (task.images?.length && !capabilities.vision)

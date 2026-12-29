@@ -2,6 +2,8 @@ import type { ProviderId } from "@/shared/providers";
 
 export interface Tokens {
   input: number;
+  /** True when the provider left out the input, so it is the total without the output. */
+  inputDerived?: true;
   output: number;
   cached: number;
   reasoning?: number | undefined;

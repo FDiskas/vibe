@@ -114,7 +114,10 @@ const auditIdea = async (page: Page, { url }: Stack): Promise<void> => {
   await section(page, "Vidinis DI kontekstas");
   await page.getByText("Prie aprašymo nėra pridėto vaizdo").waitFor();
   await page.getByText("Dar nėra priimtų sprendimų, kuriuos būtų galima lyginti").waitFor();
-  const missing = await page.getByText(/^Modelis .* neatsisiųstas/).count();
+  const missingNotes = page.getByText(/^Modelis .* neatsisiųstas/);
+  // The app first looks for the model in the browser, and says so.
+  await missingNotes.first().waitFor();
+  const missing = await missingNotes.count();
   check("a disabled action says that its model is missing", missing > 0, `${missing} notes`);
   await section(page, "Klausimai");
   await addQuestionByHand(page, "Jei jūra audringa, ar jūreivis plaukia?");

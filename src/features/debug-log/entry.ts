@@ -1,5 +1,10 @@
 import type { IdeaId } from "@/db/schema";
-import type { AiImage, CompletionRequest } from "@/features/ai/ai-request";
+import {
+  usesStructuredOutput,
+  type AiImage,
+  type CompletionRequest,
+} from "@/features/ai/ai-request";
+import { stripSignatures } from "@/features/ai/strip-signatures";
 import type { Call } from "@/features/costs/ledger";
 import type { JobKind } from "@/shared/statuses";
 import { redact } from "./redact";
@@ -27,16 +32,18 @@ export interface DebugEntry extends Context, Outcome {
   provider: string;
   model: string;
   requestedModel: string;
-  prompt: Pick<
-    CompletionRequest,
-    "system" | "user" | "webSearch" | "output" | "maxTokens" | "withoutReasoning"
-  > & {
-    images: Omit<AiImage, "base64">[];
-    sentences?: readonly string[] | undefined;
-  };
+  /** Entries of older versions have no limits. */
+  prompt: Pick<CompletionRequest, "system" | "user" | "webSearch" | "output"> &
+    Partial<Pick<CompletionRequest, "maxTokens" | "thinkingBudget">> & {
+      /** Where the one copy of the schema in `output` went. */
+      schemaSentAs?: "structured-output" | "prompt-text";
+      images: Omit<AiImage, "base64">[];
+      sentences?: readonly string[] | undefined;
+    };
   response: string;
   rawResponse: string;
   usage: Call["usage"] | null;
+  thinking?: Call["thinking"];
   cost: number | null;
   durationMs: number;
   routeReason?: string;
@@ -50,8 +57,10 @@ interface EscalatedEntry extends Omit<DebugEntry, "status"> {
 }
 
 export const upgradeEntry = (stored: DebugEntry | EscalatedEntry): DebugEntry => {
-  if (stored.status !== "escalated") return stored;
-  const { escalationReason, ...entry } = stored;
+  // The signatures stay out of the view and of a copied entry. The stored log is not rewritten.
+  const safe = { ...stored, rawResponse: stripSignatures(stored.rawResponse) };
+  if (safe.status !== "escalated") return safe;
+  const { escalationReason, ...entry } = safe;
   return {
     ...entry,
     status: "repeated",
@@ -75,7 +84,7 @@ export function makeEntry(
   sentences?: readonly string[],
   replayOf?: string,
 ): DebugEntry {
-  const { system, user, images, webSearch, output, maxTokens, withoutReasoning } = request;
+  const { system, user, images, webSearch, output, maxTokens, thinkingBudget } = request;
   const { call, id, response, rawResponse } = data;
   // Explicit allowlist. Neither the credential nor image bytes may enter the record.
   const entry: DebugEntry = {
@@ -95,8 +104,11 @@ export function makeEntry(
       webSearch,
       output,
       sentences,
-      ...(maxTokens !== undefined && { maxTokens }),
-      ...(withoutReasoning && { withoutReasoning }),
+      ...(output && {
+        schemaSentAs: usesStructuredOutput(request) ? "structured-output" : "prompt-text",
+      }),
+      maxTokens,
+      thinkingBudget,
       images: images.map(({ attachmentId, byteSize, mimeType, sha256 }) => ({
         attachmentId,
         byteSize,
@@ -107,6 +119,7 @@ export function makeEntry(
     response,
     rawResponse,
     usage: call.usage ?? null,
+    ...(call.thinking && { thinking: call.thinking }),
     cost: call.cost,
     durationMs: call.ms,
     ...outcome,

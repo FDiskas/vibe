@@ -4,6 +4,7 @@ import { ActionButton } from "@/components/action-button";
 import { CopyButton, CopyIconButton } from "@/components/copy-button";
 import { Disclosure } from "@/components/disclosure";
 import { euro } from "@/features/costs/ledger";
+import { DERIVED_COST_NOTE, describeThinking, describeTokens } from "@/features/costs/token-text";
 import { TIERS, tiers, type Tier } from "@/features/routing/route";
 import { formatBytes } from "@/lib/format";
 import type { DebugEntry } from "./entry";
@@ -32,20 +33,22 @@ const validation = {
 };
 
 function Answer({ entry, label }: { entry: DebugEntry; label: string }) {
-  const { usage, response, rawResponse } = entry;
+  const { usage, thinking, response, rawResponse } = entry;
   return (
     <div className="min-w-0 space-y-2 border-t pt-3">
       <p className="font-medium">
         {tiers[entry.tier]} · {entry.provider} / {entry.model}
       </p>
       <p className="text-xs tabular-nums">
-        {euro(entry.cost)} · {entry.durationMs} ms · {validation[entry.validation]}
+        {euro(entry.cost)}
+        {usage?.inputDerived && entry.cost !== null && ` (${DERIVED_COST_NOTE})`} ·{" "}
+        {entry.durationMs} ms · {validation[entry.validation]}
       </p>
       {usage && (
-        <p className="text-xs text-muted-foreground tabular-nums">
-          Žetonai · įvestis {usage.input} · išvestis {usage.output} · talpykla {usage.cached} ·
-          mąstymas {usage.reasoning ?? "–"}
-        </p>
+        <p className="text-xs text-muted-foreground tabular-nums">{describeTokens(usage)}</p>
+      )}
+      {thinking && (
+        <p className="text-xs text-muted-foreground tabular-nums">{describeThinking(thinking)}</p>
       )}
       {entry.routeReason && <p>Pakopa parinkta · {entry.routeReason}</p>}
       {entry.nextReason && (

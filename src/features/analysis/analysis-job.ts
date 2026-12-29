@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
 import { toFlag } from "@/db/values";
+import { LENGTHS } from "@/features/ai/answer-lengths";
 import { resolvedQuestions } from "@/features/ai/idea-context";
 import { isIdeaImage } from "@/features/attachments/attachment-store";
 import { loadIdea } from "@/features/board/idea-store";
@@ -15,11 +16,13 @@ const analysisSchema = z.object({
   report: z
     .string()
     .describe(
-      "Feasibility, external limits and prices, key requirements, and a review of the text",
+      `Feasibility, external limits and prices, key requirements, and a review of the text. ${LENGTHS.report}`,
     ),
-  blockers: z.array(z.string()).describe("Problems that stop the implementation. Empty when none."),
+  blockers: z
+    .array(z.string().describe(LENGTHS.listItem))
+    .describe("Problems that stop the implementation. Empty when none."),
   missingFromDescription: z
-    .array(z.string())
+    .array(z.string().describe(LENGTHS.listItem))
     .describe("Facts from the decisions that the description does not contain"),
   correctedDescription: z
     .string()

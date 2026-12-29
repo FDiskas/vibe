@@ -6,7 +6,6 @@ import {
   EyeOffIcon,
   HardDriveIcon,
   PaperclipIcon,
-  SparklesIcon,
   Trash2Icon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -18,29 +17,14 @@ import { IconButton } from "@/components/icon-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useEvolu } from "@/db/evolu";
 import { useAllRows } from "@/db/queries";
 import { useRemoveAttachment } from "@/features/attachments/use-attachments";
-import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { SettingsBlock, SettingsColumn, SettingsGrid } from "@/features/settings/settings-block";
-import {
-  formatBytes,
-  formatDateTime,
-  formatElapsed,
-  formatNumber,
-  formatPercent,
-} from "@/lib/format";
+import { formatBytes, formatDateTime, formatNumber, formatPercent } from "@/lib/format";
+import { AiUsageBlock } from "./ai-usage-block";
 import {
   bytesPerIdea,
-  jobStatsByKind,
   largestFiles,
   maskAccountId,
   otherBytes,
@@ -232,52 +216,6 @@ const AttachmentsBlock = () => {
           ))}
         </ul>
       </div>
-    </SettingsBlock>
-  );
-};
-
-const AiUsageBlock = () => {
-  const stats = jobStatsByKind(useAllRows("jobLog"));
-  return (
-    <SettingsBlock title="DI darbai" className="lg:col-span-2">
-      {stats.length === 0 ? (
-        <EmptyState icon={SparklesIcon} title="DI darbų dar nebuvo" />
-      ) : (
-        <Table className="max-sm:[&_thead]:hidden max-sm:[&_tr]:grid max-sm:[&_tr]:grid-cols-2 max-sm:[&_td]:text-left max-sm:[&_td]:whitespace-normal max-sm:[&_td:first-child]:col-span-2 max-sm:[&_td:first-child]:font-medium">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Darbas</TableHead>
-              <TableHead className="text-right">Kartai</TableHead>
-              <TableHead className="text-right">Nepavyko</TableHead>
-              <TableHead className="text-right">Vid. trukmė</TableHead>
-              <TableHead className="text-right">Simboliai</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="tabular-nums">
-            {stats.map(({ kind, runs, failures, averageDurationMs, contextChars }) => (
-              <TableRow key={kind}>
-                <TableCell>{JOB_KIND_LABELS[kind].name}</TableCell>
-                <TableCell className="text-right">
-                  <span className="sm:hidden">Kartai · </span>
-                  {formatNumber(runs)}
-                </TableCell>
-                <TableCell className="text-right">
-                  <span className="sm:hidden">Nepavyko · </span>
-                  {formatNumber(failures)}
-                </TableCell>
-                <TableCell className="text-right">
-                  <span className="sm:hidden">Vid. · </span>
-                  {averageDurationMs === null ? "–" : formatElapsed(averageDurationMs)}
-                </TableCell>
-                <TableCell className="text-right">
-                  <span className="sm:hidden">Simb. · </span>
-                  {formatNumber(contextChars)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
     </SettingsBlock>
   );
 };

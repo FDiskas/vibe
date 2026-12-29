@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { loadIdeaRows, loadQuestionComments } from "@/db/queries";
 import type { QuestionId } from "@/db/schema";
+import { LENGTHS } from "@/features/ai/answer-lengths";
 import { describeThread } from "@/features/ai/idea-context";
 import { focusedContext } from "@/features/routing/context";
 import { newTopics } from "./batch-job";
 import { loadIdea } from "@/features/board/idea-store";
 
-import { mergeGlossary } from "@/features/glossary/glossary-store";
+import { addNewTerms } from "@/features/glossary/glossary-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
 
 import { addQuestion, updateQuestionSuggestion } from "./question-store";
@@ -14,21 +15,23 @@ import { addQuestion, updateQuestionSuggestion } from "./question-store";
 const DOMAIN_MODELING_RULES = `Rules for the product discussion:
 - Sharpen a vague term to one canonical term. Name a conflict with an agreed term at once.
 - Test decisions with concrete edge cases.
-- When a decision is a hard-to-reverse trade-off, state that and its reason inside the decision.
+- Name a hard-to-reverse trade-off and its reason once, in the body or the reply, not in the decision.
 - A decision is a plain, self-contained product statement. It never says "option A" or "as discussed".
 - Never discuss the final prompt, an export, or wording for an implementing agent.
 - Do not ask about an MVP or about prompt engineering.`;
 
 const glossaryField = z
-  .array(z.object({ term: z.string(), definition: z.string() }))
-  .describe("New canonical terms from the decisions. Empty when there are none.");
+  .array(z.object({ term: z.string(), definition: z.string().describe(LENGTHS.definition) }))
+  .describe(
+    "Only new domain terms that the decisions use and that are not in the listed glossary terms. Usually empty.",
+  );
 
 const nextQuestionSchema = z.object({
   question: z
     .object({
-      title: z.string().describe("A short question, at most 12 words"),
-      body: z.string().describe("Why it matters, concrete options, and a recommendation"),
-      suggestedDecision: z.string().describe("The recommended answer as a self-contained decision"),
+      title: z.string().describe(LENGTHS.questionTitle),
+      body: z.string().describe(LENGTHS.questionBody),
+      suggestedDecision: z.string().describe(LENGTHS.suggestedDecision),
     })
     .nullable()
     .describe("Null when no serious question remains"),
@@ -49,14 +52,14 @@ export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
     name: "next_question",
     check: ({ question }) => (question ? newTopics(questions, [question]) : null),
     schema: nextQuestionSchema,
-    instructions: `Find the ONE most important open question about this product. Do not repeat or reopen a topic that a decision already closes, also when it closes the topic indirectly. Do not repeat the questions listed as open or cancelled. Return null when the remaining details do not change the product in a serious way.\n\n${DOMAIN_MODELING_RULES}`,
+    instructions: `Find the ONE most important open question about this product. Do not repeat or reopen a topic that a decision already closes, also when it closes the topic indirectly. Do not repeat the other covered topics. Return null when the remaining details do not change the product in a serious way.\n\n${DOMAIN_MODELING_RULES}`,
     context: [
       await focusedContext(db, idea, questions, glossary),
       ...(blockers ? [`## Blockers from the feasibility analysis\n\n${blockers}`] : []),
     ].join("\n\n"),
   });
 
-  await mergeGlossary(db, ideaId, answer.glossary);
+  await addNewTerms(db, ideaId, answer.glossary);
   if (!answer.question) return { found: 0 };
   await addQuestion(db, ideaId, {
     title: answer.question.title,
@@ -67,15 +70,19 @@ export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
 };
 
 const questionReplySchema = z.object({
-  reply: z.string().describe("A concise answer to the last user comment"),
+  reply: z.string().describe(`The answer to the last user comment. ${LENGTHS.reply}`),
   suggestedDecision: z
     .string()
     .nullable()
-    .describe("The updated decision, or null when the current suggestion still fits"),
+    .describe(
+      `The updated decision, or null when the current suggestion still fits. ${LENGTHS.decision}`,
+    ),
   cancelReason: z
     .string()
     .nullable()
-    .describe("Set only when the question no longer matters because the feature will not exist"),
+    .describe(
+      `Set only when the question no longer matters because the feature will not exist. ${LENGTHS.listItem}`,
+    ),
 });
 
 export const replyToQuestion: JobHandler = async ({ db, ideaId, targetId, ask }) => {
