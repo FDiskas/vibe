@@ -169,7 +169,7 @@ export const Schema = {
     ideaId: nullOr(IdeaId),
     targetId: NullableText,
     deviceId: Text,
-    jobKind: z.enum(JOB_KINDS),
+    jobKind: z.enum([...JOB_KINDS, "replay"]),
     attempt: FiniteNumber,
     status: z.enum(JOB_STATUSES),
     queuedAt: Text,
@@ -185,6 +185,8 @@ export const Schema = {
     errorName: NullableText,
     errorMessage: NullableText,
     note: NullableText,
+    routeJson: NullableText,
+    callsJson: NullableText,
     ...restorable,
   },
   setting: {

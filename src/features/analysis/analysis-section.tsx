@@ -1,13 +1,12 @@
-import { GlobeIcon, GlobeOffIcon, MicroscopeIcon, OctagonAlertIcon, PlayIcon } from "lucide-react";
+import { GlobeIcon, GlobeOffIcon, MicroscopeIcon, OctagonAlertIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { InfoTip } from "@/components/info-tip";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useIdeaRows } from "@/db/queries";
 import type { Idea, JobLog, Proposal } from "@/db/rows";
-import { useRequestJob } from "@/features/ai/use-request-job";
+import { Generate } from "@/features/routing/generate";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { ProposalPanel } from "@/features/proposals/proposal-panel";
 import { pendingProposal } from "@/features/proposals/proposal-store";
@@ -21,7 +20,6 @@ interface AnalysisSectionProps {
 }
 
 export const AnalysisSection = ({ idea, jobs, proposals }: AnalysisSectionProps) => {
-  const requestJob = useRequestJob();
   const setup = useAiSetup();
   const report = useIdeaRows("analysisReport", idea.id).at(-1);
   const { isActive, isVisible } = useJob(jobs, "analysis");
@@ -29,14 +27,13 @@ export const AnalysisSection = ({ idea, jobs, proposals }: AnalysisSectionProps)
   return (
     <div className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center gap-1">
-        <Button
-          variant={report ? "outline" : "default"}
+        <Generate
+          kind="analysis"
+          ideaId={idea.id}
+          label={report ? "Analizuoti iš naujo" : "Pradėti"}
+          primary={!report}
           disabled={isActive}
-          onClick={() => requestJob({ kind: "analysis", ideaId: idea.id, targetId: null })}
-        >
-          <PlayIcon />
-          {report ? "Analizuoti iš naujo" : "Pradėti"}
-        </Button>
+        />
         <InfoTip text="Amber patikrins, ar idėją įmanoma įgyvendinti, kokios yra išorinių paslaugų ribos ir ar eksportas aiškus pašaliniam. Analizė nebūtina." />
         {setup && !setup.capabilities.webSearch && (
           <span className="text-sm text-muted-foreground">

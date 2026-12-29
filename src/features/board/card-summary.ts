@@ -1,8 +1,10 @@
+import { totalOf } from "@/features/costs/ledger";
 import type { Attachment, Conflict, JobLog, Question, VerificationItem } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { isJobUnfinished } from "@/features/jobs/job-view";
 
 export interface CardSummary {
+  readonly cost: string;
   readonly openQuestions: number;
   readonly openConflicts: number;
   readonly waitingItems: number;
@@ -36,12 +38,14 @@ export const summarizeCards = ({
   const openQuestions = countByIdea(questions.filter(({ status }) => status === "open"));
   const openConflicts = countByIdea(conflicts.filter(({ status }) => status === "open"));
   const waitingItems = countByIdea(items.filter(({ status }) => status === "waiting"));
+  const all = Map.groupBy(jobs, (j) => j.ideaId);
   const unfinishedJobs = Map.groupBy(jobs.filter(isJobUnfinished), ({ ideaId }) => ideaId);
   return (ideaId) => {
     const image = attachments.find(
       (attachment) => attachment.ideaId === ideaId && attachment.ownerKind === "description",
     );
     return {
+      cost: totalOf(all.get(ideaId as IdeaId) ?? []),
       openQuestions: openQuestions.get(ideaId) ?? 0,
       openConflicts: openConflicts.get(ideaId) ?? 0,
       waitingItems: waitingItems.get(ideaId) ?? 0,

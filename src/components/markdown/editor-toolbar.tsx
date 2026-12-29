@@ -20,7 +20,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { IconButton } from "@/components/icon-button";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 
 interface ToolbarItem {
   readonly label: string;
@@ -150,25 +149,26 @@ export const EditorToolbar = ({ editor, onAttach }: EditorToolbarProps) => {
       })),
   });
   return (
-    <ScrollArea className="w-full border-b">
-      <div role="toolbar" aria-label="Teksto formatavimas" className="flex w-max p-1">
-        {onAttach && (
-          <IconButton label="Pridėti vaizdą" icon={<PaperclipIcon />} onClick={onAttach} />
-        )}
-        {TOOLBAR_ITEMS.map(({ label, icon: Icon, isActive, run }, index) => (
-          <IconButton
-            key={label}
-            label={label}
-            icon={<Icon />}
-            variant={states[index]?.isActive ? "secondary" : "ghost"}
-            aria-pressed={isActive ? states[index]?.isActive : undefined}
-            disabled={states[index]?.isDisabled}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => run(editor)}
-          />
-        ))}
-      </div>
-      <ScrollBar orientation="horizontal" />
-    </ScrollArea>
+    <div
+      role="toolbar"
+      aria-label="Teksto formatavimas"
+      className="flex w-full flex-wrap border-b p-1"
+    >
+      {onAttach && (
+        <IconButton label="Pridėti vaizdą" icon={<PaperclipIcon />} onClick={onAttach} />
+      )}
+      {TOOLBAR_ITEMS.map(({ label, icon: Icon, isActive, run }, index) => (
+        <IconButton
+          key={label}
+          label={label}
+          icon={<Icon />}
+          variant={states[index]?.isActive ? "secondary" : "ghost"}
+          aria-pressed={isActive ? states[index]?.isActive : undefined}
+          disabled={states[index]?.isDisabled}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => run(editor)}
+        />
+      ))}
+    </div>
   );
 };

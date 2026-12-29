@@ -26,6 +26,7 @@ To run two projects at once, set another `PORT` in one of them.
 | `bun run start` | Production server; needs a build first |
 | `bun run test` | Unit tests |
 | `bun run e2e` | Browser tests with a fake AI provider; needs a build, Docker and Chrome |
+| `bun run benchmark` | [Ten-decision browser benchmark](BENCHMARK.md) with a local test provider |
 | `bun run verify` | Type check, lint, unit tests and build |
 
 `.env.example` describes every environment variable.
@@ -71,6 +72,26 @@ The model list shows only models that can do the work of the app: text, structur
 
 An OpenAI-compatible service must allow requests from other websites (CORS). For Ollama on your own computer, set `OLLAMA_ORIGINS` to the address of this app. The address must start with `https://`, `http://localhost` or `http://127.0.0.1`.
 
+### Choosing a model
+
+Every generation starts with a button. Moving a card, leaving a comment, accepting a decision or opening an export starts no AI work. Use **Generuoti iki 10 klausimų** to request a set, or generate questions individually. Check consistency explicitly before marking an idea ready and before exporting.
+
+**Nustatymai → DI** lets you change the default tier per job and set a cheaper model for the same provider. For a custom endpoint the cheap tier uses the selected model until you specify a different one. Each button previews the effective model and cost. The adjacent selector applies once. Lithuanian output requires an API. Invalid output, a confidence score below 0.6 or excessive local context can trigger a paid fallback. The job log shows the reason and each attempt. A job can make at most two paid attempts for an answer.
+
+**Vidinis DI kontekstas** creates English hints on this device. Focused prompts can include those hints, up to four related decisions and a checklist of covered topics. The precise description and final consistency review keep all decisions. Images are reduced to 1024 px for their reusable description.
+
+### Offline models
+
+With WebGPU, open **Nustatymai → DI → Šio įrenginio modeliai** to review sizes and consent separately to each download. The app selects [Qwen3.5](https://huggingface.co/onnx-community/Qwen3.5-4B-ONNX-OPT/tree/main/onnx) at 4B, 2B or 0.8B depending on device capabilities. [Multilingual E5 small](https://huggingface.co/Xenova/multilingual-e5-small) uses about 135 MB and runs through WASM. Without WebGPU the local tier is disabled and Auto uses the cheaper API for internal tasks.
+
+Inference runs in a cancellable dedicated worker. Model files stay in the browser Cache API. Removing a model deletes its files on this device. For offline use, install from a production build while online so the service worker can save the inference runtime as well. Paid fallback needs a connection.
+
+### Cost accounting
+
+The idea card, detail view and Stats sum call amounts saved in the job log. Nullable fields preserve existing rows. Missing usage or rates show as unknown. Local calls and result cache hits cost zero. Each estimate uses up to 20 recent priced calls for that job kind and tier, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. Stats reports mean absolute error in euros and warns at 80% of a positive monthly budget, using UTC months.
+
+[prices.ts](src/features/costs/prices.ts) records effective dates and USD rates per million tokens from [OpenAI](https://developers.openai.com/api/docs/pricing), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [Google](https://aistudio.google.com/docs/pricing). It uses a fixed accounting conversion of €0.90 per USD. OpenRouter's reported USD charge takes precedence when available. Set custom input, cached input and output rates in euros under **Tarifai**. Each new call stores its price version and computed amount. Future changes leave historical totals intact. Provider invoices may differ due to exchange rates, search fees, taxes or discounts.
+
 ### Why there are no subscriptions
 
 - [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) and [Google](https://antigravity.google/terms) do not let other apps use a subscription login, also when it stays on the user's device.
@@ -105,6 +126,7 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 | `src/shared` | Common facts: statuses, limits, providers, the API contract, secret removal |
 | `src/server` | Bun server, oRPC router, pairing store |
 | `src/features/ai` | AI requests from the browser, with one adapter for each provider |
+| `src/features/routing`, `local`, `costs` | Policy and generation controls, model workers, pricing and cost views |
 | `src/db` | Evolu schema and queries |
 | `src/features/<domain>` | One folder per domain, with its logic, store and components |
 | `src/app` | Shell, routes, theme, update handling |
@@ -119,13 +141,12 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 
 ## Design choices
 
-- **AI jobs run in the service worker, outside the page.** They are stored as `jobLog` rows. A reload does not cancel a request and does not send it again: the page runs the job from its start, and the worker returns the running or stored answer. The worker keeps the answer on the device, without the key, until a page collects it.
+- **Paid requests run in the service worker.** They are stored as `jobLog` rows. A reload does not cancel a request and does not send it again: the page runs the job from its start, and the worker returns the running or stored answer. The worker keeps the answer on the device, without the key, until a page collects it.
 - **The browser limits background work.** After the last tab closes, the browser can stop the worker, usually within minutes. Such a job shows as interrupted and waits for the user, because a new request can cost money.
 - **Stopping a job** changes its `jobLog` row, so it works from any tab or device. "Sustabdyti DI darbus" in the header stops all jobs.
 - **`bun dev` has no service worker.** There, requests run in the page, and a reload interrupts them.
-- **`@tanstack/ai` runs without `@tanstack/ai-react`.** The React hooks keep a chat in the memory of a component. Here an answer must be saved, synced and visible on another device, so Evolu already holds that state.
-- **The consistency check** starts only when the user asks: with "Tikrinti prieštaravimus" or "Sugeneruoti iš naujo". The app tells when the idea changed after the last check. The check receives the description, the questions with decisions and the glossary, never the discussions.
-- **The export** is built from data by code, not written by AI. "Sugeneruoti iš naujo" builds it again and runs the consistency check. An accepted correction from the analysis replaces only the description part, and it is dropped when the description or a decision changes.
+- **The consistency check** combines deterministic rules with a model review. It highlights changed decisions and leaves discussions out.
+- **The export** is built from data by code, not written by AI. The consistency check has its own button. An accepted correction from the analysis replaces only the description part, and it is dropped when the description or a decision changes.
 - **Export warnings** tell about an unconfirmed description, open questions, and conflicts that are open or not checked. They never block a copy or a download, and they go to the file only when the user ticks the box.
 - **A new notice replaces the last one of its type**, and an open dialog makes room for it. All notices go through `src/lib/notify.ts`.
 - **The font is Noto Sans**, served by the app. Segoe UI draws the hook of "Į" so thin that the letter looks cut.

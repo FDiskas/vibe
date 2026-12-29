@@ -1,8 +1,8 @@
+import { Reasons } from "@/features/costs/cost-view";
 import {
   CircleAlertIcon,
   ClockIcon,
   Loader2Icon,
-  RotateCcwIcon,
   CircleStopIcon,
   SettingsIcon,
 } from "lucide-react";
@@ -13,7 +13,7 @@ import { useEvolu } from "@/db/evolu";
 import type { JobLog } from "@/db/rows";
 import { AiErrorReport } from "@/features/ai/ai-error-report";
 import { adviseOnAiError } from "@/features/ai/explain-ai-error";
-import { useRequestJob } from "@/features/ai/use-request-job";
+import { Generate } from "@/features/routing/generate";
 import { formatElapsed } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import type { JobKind } from "@/shared/statuses";
@@ -116,9 +116,9 @@ interface JobStatusProps {
 
 /** Shows real progress of a job, or its problem with a retry button. A stopped job never restarts by itself. */
 export const JobStatus = ({ jobs, kind, targetId = null }: JobStatusProps) => {
-  const requestJob = useRequestJob();
   const { job, view, isActive, now } = useJob(jobs, kind, targetId);
-  if (!job || !view || view.state === "done") return null;
+  if (!job || !view) return null;
+  if (view.state === "done") return <Reasons job={job} />;
   if (isActive) return <ActiveJob job={job} view={view} now={now} />;
   const { title, text } = describeProblem(job, view);
   const { ideaId } = job;
@@ -132,14 +132,7 @@ export const JobStatus = ({ jobs, kind, targetId = null }: JobStatusProps) => {
         {error && <AiErrorReport error={error} />}
         <div className="mt-1 flex flex-wrap gap-2">
           {ideaId && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => requestJob({ kind, ideaId, targetId })}
-            >
-              <RotateCcwIcon />
-              Bandyti dar kartą
-            </Button>
+            <Generate kind={kind} ideaId={ideaId} targetId={targetId} label="Bandyti dar kartą" />
           )}
           {error && adviseOnAiError(error).isFixedInSettings && (
             <Button type="button" variant="ghost" onClick={() => navigate(settingsPath("ai"))}>

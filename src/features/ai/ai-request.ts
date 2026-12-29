@@ -14,6 +14,9 @@ export interface AiCredential {
 }
 
 export interface AiImage {
+  readonly attachmentId: string;
+  readonly byteSize: number;
+  readonly sha256: string;
   readonly mimeType: string;
   readonly base64: string;
 }
@@ -22,6 +25,8 @@ export interface CompletionRequest {
   readonly credential: AiCredential;
   readonly model: string;
   readonly capabilities: ModelCapabilities;
+  readonly maxTokens?: number;
+  readonly withoutReasoning?: boolean;
   readonly system: string;
   readonly user: string;
   readonly images: ReadonlyArray<AiImage>;

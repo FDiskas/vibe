@@ -64,6 +64,14 @@ const openAnalysis = async (page: Page): Promise<void> => {
 };
 
 const discuss = async (page: Page): Promise<void> => {
+  await section(page, "Fono darbų logai");
+  await section(page, "Vidinis DI kontekstas");
+  const imageButton = button(page, /Generuoti · Vaizdo/);
+  await page
+    .getByLabel("Generuoti · Vaizdo aprašymas · pakopa vienam kartui")
+    .selectOption("cheap");
+  await imageButton.click();
+  await page.getByRole("dialog").getByText("Baigta", { exact: true }).first().waitFor();
   await button(page, "Aptarti idėją").click();
   await page
     .getByText(/praėjo/)
@@ -77,9 +85,13 @@ const discuss = async (page: Page): Promise<void> => {
       .first()
       .innerText(),
   );
-  await page.getByText("Idėja verta dėmesio").waitFor();
-  const { imageCount } = stack.ai.requests.at(-1)!;
-  check("3 discussion answers and receives the image", imageCount === 1, `${imageCount} image`);
+  await page.getByRole("dialog").getByText("Idėja verta dėmesio").waitFor();
+  const { imageCount } = stack.ai.requests.find((r) => r.task === "image_description")!;
+  check(
+    "3 discussion answers and receives the image",
+    imageCount === 1 && stack.ai.requests.at(-1)?.user.includes("Blue calendar") === true,
+    `${imageCount} image`,
+  );
   await capture(page, "idea-1-idea");
 };
 
@@ -150,16 +162,22 @@ const consistencyRequests = () =>
 
 const answerQuestions = async (page: Page): Promise<void> => {
   await button(page, /Į „Klausimai/).click();
-  await page.getByText(/Prasidėjo DI darbas/).waitFor();
-  check("2 a move tells that AI work started", true);
+  await button(page, "Paklausti dar").waitFor();
+  check(
+    "Moving to questions makes no request",
+    !stack.ai.requests.some((r) => r.task === "next_question"),
+  );
+  await button(page, "Paklausti dar").click();
   await page.getByText(QUESTION_TITLES[0]!).first().waitFor();
   await typeInEditor(page, "Atsakykite arba klauskite", "Tik nariai.");
   await button(page, "Siųsti").click();
+  await button(page, "Generuoti atsakymą").click();
   await page.getByText("Supratau.").waitFor();
   await capture(page, "idea-2-questions");
   stack.ai.plantConflict = true;
   const stopWatching = await watchDialog(page);
   await button(page, "Priimti").click();
+  await button(page, "Paklausti dar").click();
   await page.getByText(QUESTION_TITLES[1]!).first().waitFor();
   await page.waitForTimeout(1500);
   const framesGone = await stopWatching();
@@ -192,15 +210,20 @@ const answerQuestions = async (page: Page): Promise<void> => {
   await button(page, "Tai ne prieštaravimas").click();
   await section(page, "Klausimai");
   await button(page, "Priimti").click();
+  await page.locator('[data-question-status="resolved"]').nth(1).waitFor();
+  await button(page, "Tikrinti prieštaravimus").click();
+  await page.getByText("Atvirų prieštaravimų nėra").waitFor();
+  await page.getByRole("combobox", { name: "Būsena" }).click();
+  await page.getByRole("option", { name: "Paruošta" }).click();
   await page.getByRole("combobox", { name: "Būsena" }).filter({ hasText: "Paruošta" }).waitFor();
-  check("3 the idea moves to Paruošta without help", true);
+  check("3 the idea moves to Paruošta after manual review", true);
 };
 
 const exportText = async (page: Page): Promise<void> => {
   await section(page, "Tikslus aprašymas");
   const prepared = page.getByText("Paruoštas tikslus aprašymas");
-  if (!(await prepared.isVisible()))
-    await prepared.waitFor({ timeout: 5000 }).catch(() => button(page, /^Paruošti/).click());
+  await button(page, /^Paruošti/).click();
+  await prepared.waitFor();
   await capture(page, "idea-3-ready");
   await button(page, "Patvirtinti").click();
   await page.getByText("Aprašymas patvirtintas ir atitinka").waitFor();
@@ -351,6 +374,7 @@ await runWithStack({ name: "flow", portOffset: 0 }, async (started) => {
   stack = started;
   const { page } = await newDevice(stack.browser, "first");
   await page.goto(stack.url);
+  await button(page, "Pradėti be DI").waitFor();
   await capture(page, "onboarding");
   await button(page, "Pradėti be DI").click();
   await configureAi(page);

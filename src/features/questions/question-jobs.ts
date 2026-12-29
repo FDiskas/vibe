@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { loadIdeaRows, loadQuestionComments } from "@/db/queries";
 import type { QuestionId } from "@/db/schema";
-import { buildIdeaContext, describeThread } from "@/features/ai/idea-context";
-import { loadIdeaImages } from "@/features/attachments/ai-images";
+import { describeThread } from "@/features/ai/idea-context";
+import { focusedContext } from "@/features/routing/context";
+import { newTopics } from "./batch-job";
 import { loadIdea } from "@/features/board/idea-store";
-import { changeIdeaStatus } from "@/features/board/status-flow";
+
 import { mergeGlossary } from "@/features/glossary/glossary-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
-import { shouldMoveToReady } from "./question-flow";
+
 import { addQuestion, updateQuestionSuggestion } from "./question-store";
 
 const DOMAIN_MODELING_RULES = `Rules for the product discussion:
@@ -35,28 +36,22 @@ const nextQuestionSchema = z.object({
 });
 
 export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
-  const [idea, questions, glossary, reports, images] = await Promise.all([
+  const [idea, questions, glossary, reports] = await Promise.all([
     loadIdea(db, ideaId),
     loadIdeaRows(db, "question", ideaId),
     loadIdeaRows(db, "glossaryTerm", ideaId),
     loadIdeaRows(db, "analysisReport", ideaId),
-    loadIdeaImages(db, ideaId),
   ]);
   if (!idea) return;
-  const otherTopics = questions
-    .filter(({ status }) => status !== "resolved")
-    .map(({ status, title }) => `- ${title} (${status})`)
-    .join("\n");
   const blockers = reports.at(-1)?.blockersMarkdown;
 
   const answer = await ask({
     name: "next_question",
-    images,
+    check: ({ question }) => (question ? newTopics(questions, [question]) : null),
     schema: nextQuestionSchema,
     instructions: `Find the ONE most important open question about this product. Do not repeat or reopen a topic that a decision already closes, also when it closes the topic indirectly. Do not repeat the questions listed as open or cancelled. Return null when the remaining details do not change the product in a serious way.\n\n${DOMAIN_MODELING_RULES}`,
     context: [
-      buildIdeaContext({ idea, questions, glossary }),
-      ...(otherTopics ? [`## Open and cancelled questions\n\n${otherTopics}`] : []),
+      await focusedContext(db, idea, questions, glossary),
       ...(blockers ? [`## Blockers from the feasibility analysis\n\n${blockers}`] : []),
     ].join("\n\n"),
   });
@@ -70,19 +65,6 @@ export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
     });
     return;
   }
-  // The user may have moved the card or added a question while the AI was working.
-  const [currentIdea, currentQuestions] = await Promise.all([
-    loadIdea(db, ideaId),
-    loadIdeaRows(db, "question", ideaId),
-  ]);
-  const isReady =
-    currentIdea !== null &&
-    shouldMoveToReady({
-      ideaStatus: currentIdea.status,
-      openQuestions: currentQuestions.filter(({ status }) => status === "open").length,
-      aiFoundNoQuestion: true,
-    });
-  if (isReady) await changeIdeaStatus(db, ideaId, "ready");
 };
 
 const questionReplySchema = z.object({
@@ -113,11 +95,13 @@ export const replyToQuestion: JobHandler = async ({ db, ideaId, targetId, ask })
     schema: questionReplySchema,
     instructions: `Answer the user's last comment about the current question. Update the suggested decision when the discussion changes it. Judge the meaning of the comment in context, not its wording: when it makes the question worthless because the feature will not exist, give a cancelReason and no decision. A meaningful restriction is still a decision.\n\n${DOMAIN_MODELING_RULES}`,
     context: [
-      buildIdeaContext({
+      await focusedContext(
+        db,
         idea,
-        questions: questions.filter(({ id }) => id !== questionId),
+        questions,
         glossary,
-      }),
+        question.title + " " + comments.at(-1)?.bodyMarkdown,
+      ),
       `## Current question\n\n### ${question.title}\n\n${question.bodyMarkdown}`,
       `## Current suggested decision\n\n${question.suggestedDecisionMarkdown ?? "(none)"}`,
       describeThread(comments),

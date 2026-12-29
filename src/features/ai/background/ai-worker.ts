@@ -1,3 +1,4 @@
+import type { Completion } from "../providers/completion";
 import type { CompletionRequest } from "../ai-request";
 
 export interface AiRun {
@@ -7,14 +8,26 @@ export interface AiRun {
   readonly request: CompletionRequest;
 }
 
+interface Measurement {
+  readonly id: string;
+  readonly at: string;
+  readonly rawResponse?: string;
+  readonly responseMs: number;
+}
+
 export type AiOutcome =
-  | { readonly kind: "answer"; readonly text: string; readonly responseMs: number }
-  | {
+  | (Measurement & {
+      readonly kind: "answer";
+      readonly text: string;
+      readonly truncated?: boolean;
+      readonly usage?: Completion["usage"];
+      readonly model?: string;
+    })
+  | (Measurement & {
       readonly kind: "error";
       readonly name: string;
       readonly message: string;
-      readonly responseMs: number;
-    }
+    })
   /** The browser stopped the worker before the answer arrived. */
   | { readonly kind: "lost" }
   /** The job was forgotten, also from another tab, or it sent a newer request. */
@@ -33,7 +46,10 @@ export interface RunRecordStore {
   remove(jobId: string): Promise<void>;
 }
 
-export type AskProvider = (request: CompletionRequest, signal: AbortSignal) => Promise<string>;
+export type AskProvider = (
+  request: CompletionRequest,
+  signal: AbortSignal,
+) => Promise<string | Completion>;
 
 export interface AiWorker {
   /** Sends a request once. The same request of the same job joins the first one or gets its answer. */
@@ -57,18 +73,35 @@ const untilCancelled = (signal: AbortSignal): Promise<AiOutcome> =>
     signal.addEventListener("abort", () => resolve(CANCELLED), { once: true });
   });
 
-const measure = async (
+export const measure = async (
   ask: AskProvider,
   request: CompletionRequest,
   signal: AbortSignal,
 ): Promise<AiOutcome> => {
   const startedAt = Date.now();
+  const meta = { id: crypto.randomUUID(), at: new Date(startedAt).toISOString() };
   try {
-    const text = await ask(request, signal);
-    return { kind: "answer", text, responseMs: Date.now() - startedAt };
+    const result = await ask(request, signal);
+    return {
+      ...meta,
+      kind: "answer",
+      ...(typeof result === "string" ? { text: result } : result),
+      responseMs: Date.now() - startedAt,
+    };
   } catch (error) {
     const { name, message } = error instanceof Error ? error : new Error(String(error));
-    return { kind: "error", name, message, responseMs: Date.now() - startedAt };
+    const rawResponse =
+      error instanceof Error && "rawResponse" in error && typeof error.rawResponse === "string"
+        ? error.rawResponse
+        : "";
+    return {
+      ...meta,
+      kind: "error",
+      name,
+      message,
+      rawResponse,
+      responseMs: Date.now() - startedAt,
+    };
   }
 };
 

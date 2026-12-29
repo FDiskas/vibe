@@ -1,3 +1,4 @@
+import { explicitConflicts } from "@/features/consistency/rules";
 import { describe, expect, test } from "bun:test";
 import { planConflicts } from "@/features/consistency/conflict-plan";
 import { buildConsistencyContext, parseSource } from "@/features/consistency/consistency-context";
@@ -116,4 +117,20 @@ describe("the last check", () => {
     expect(changedDecisionIds(questions, [job])).toEqual(["new"]);
     expect(changedDecisionIds(questions, [])).toEqual([]);
   });
+});
+
+test("conflicting assignments are detected before model review", () => {
+  const conflicts = explicitConflicts(
+    "Paskyra: taip",
+    [buildQuestion({ decisionMarkdown: "Paskyra: ne" })],
+    [],
+  );
+  expect(conflicts).toEqual([
+    {
+      statementA: "Paskyra: taip",
+      statementB: "Paskyra: ne",
+      sourceA: "description",
+      sourceB: "question:question-1",
+    },
+  ]);
 });

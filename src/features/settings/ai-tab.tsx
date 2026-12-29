@@ -1,3 +1,5 @@
+import { PolicySettings } from "@/features/routing/policy-settings";
+import { ModelSettings } from "@/features/local/model-settings";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -193,6 +195,8 @@ export const AiTab = () => {
           </SelectContent>
         </Select>
       </SettingsBlock>
+      <ModelSettings />
+      <PolicySettings />
     </SettingsGrid>
   );
 };

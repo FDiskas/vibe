@@ -1,6 +1,6 @@
 import type { Attachment, Idea, JobLog } from "@/db/rows";
 import { STORAGE_WARNING_RATIO } from "@/shared/limits";
-import { JOB_KINDS, type JobKind } from "@/shared/statuses";
+import { JOB_KINDS } from "@/shared/statuses";
 
 type StoredFile = Pick<Attachment, "ideaId" | "sha256" | "byteSize">;
 
@@ -66,7 +66,7 @@ const VISIBLE_ID_CHARS = 4;
 export const maskAccountId = (id: string): string => `${id.slice(0, VISIBLE_ID_CHARS)}••••••••`;
 
 export interface JobStats {
-  readonly kind: JobKind;
+  readonly kind: JobLog["jobKind"];
   readonly runs: number;
   readonly failures: number;
   readonly averageDurationMs: number | null;
@@ -75,7 +75,7 @@ export interface JobStats {
 
 type FinishedJob = Pick<JobLog, "jobKind" | "status" | "durationMs" | "contextChars">;
 
-const summarizeJobs = (kind: JobKind, jobs: ReadonlyArray<FinishedJob>): JobStats => {
+const summarizeJobs = (kind: JobLog["jobKind"], jobs: ReadonlyArray<FinishedJob>): JobStats => {
   const durations = jobs.flatMap(({ durationMs }) => (durationMs === null ? [] : [durationMs]));
   return {
     kind,
@@ -90,9 +90,11 @@ const summarizeJobs = (kind: JobKind, jobs: ReadonlyArray<FinishedJob>): JobStat
 };
 
 export const jobStatsByKind = (jobs: ReadonlyArray<FinishedJob>): JobStats[] =>
-  JOB_KINDS.map((kind) =>
-    summarizeJobs(
-      kind,
-      jobs.filter(({ jobKind }) => jobKind === kind),
-    ),
-  ).filter(({ runs }) => runs > 0);
+  ([...JOB_KINDS, "replay"] as const)
+    .map((kind) =>
+      summarizeJobs(
+        kind,
+        jobs.filter(({ jobKind }) => jobKind === kind),
+      ),
+    )
+    .filter(({ runs }) => runs > 0);

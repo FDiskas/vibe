@@ -1,20 +1,29 @@
+import type { Completion } from "./providers/completion";
+import { redact } from "@/features/debug-log/redact";
 import type { AiCredential, CompletionRequest, ModelListing } from "./ai-request";
 import { listModels } from "./providers/model-listing";
 import { toProviderError } from "./providers/provider-error";
 
 /**
  * Sends one request from this browser straight to the provider, so the key never
- * reaches the app server. The provider libraries are large and load on first use.
+ * reaches the app server. The completion client loads on first use.
  */
 export const askProvider = async (
   request: CompletionRequest,
   signal?: AbortSignal,
-): Promise<string> => {
+): Promise<Completion> => {
+  const { secret } = request.credential;
+  let rawResponse = "";
   try {
     const { completeRequest } = await import("./providers/completion");
-    return await completeRequest(request, signal);
+    const result = await completeRequest(request, signal, (body) => {
+      rawResponse = redact(body, [secret]);
+    });
+    return { ...result, rawResponse };
   } catch (error) {
-    throw toProviderError(error, request.credential.secret);
+    const failure = toProviderError(error, secret);
+    failure.rawResponse = rawResponse;
+    throw failure;
   }
 };
 

@@ -60,10 +60,23 @@ export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 export const JOB_STATUSES = ["queued", "running", "done", "failed", "stuck", "cancelled"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
+export const INTERNAL_KINDS = [
+  "embeddings",
+  "glossary",
+  "title",
+  "summary",
+  "duplicate",
+  "topics",
+  "image-description",
+  "pre-check",
+] as const;
 export const JOB_KINDS = [
+  ...INTERNAL_KINDS,
+  "suggestion",
   "idea-discussion",
   "idea-reply",
   "question-generation",
+  "question-batch",
   "question-reply",
   "consistency",
   "precise-description",

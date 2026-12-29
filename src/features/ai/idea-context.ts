@@ -17,8 +17,8 @@ export const resolvedQuestions = <Q extends DecidedQuestion>(questions: Readonly
 
 const describeDecisions = (questions: ReadonlyArray<DecidedQuestion>): string =>
   resolvedQuestions(questions)
-    .map(({ title, decisionMarkdown }) => `### ${title}\n\n${decisionMarkdown}`)
-    .join("\n\n");
+    .map(({ title, decisionMarkdown }) => `- ${title}: ${decisionMarkdown?.replace(/\s+/g, " ")}`)
+    .join("\n");
 
 export const describeGlossary = (terms: ReadonlyArray<ContextTerm>): string =>
   terms.map(({ term, definitionMarkdown }) => `- **${term}**: ${definitionMarkdown}`).join("\n");
@@ -44,6 +44,7 @@ export const describeThread = (
   section(
     "Discussion",
     comments
+      .slice(-6)
       .map(
         ({ author, bodyMarkdown }) => `**${author === "ai" ? "Amber" : "User"}:** ${bodyMarkdown}`,
       )

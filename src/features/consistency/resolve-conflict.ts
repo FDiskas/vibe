@@ -2,6 +2,7 @@ import type { Db } from "@/db/evolu";
 import type { Conflict, Question } from "@/db/rows";
 import type { GlossaryTermId } from "@/db/schema";
 import { addQuestion, decideQuestion } from "@/features/questions/question-store";
+import { reviewReason } from "./conflict-plan";
 import { setConflictStatus } from "./conflict-store";
 import { parseSource } from "./consistency-context";
 
@@ -28,6 +29,7 @@ export const chooseWinner = async (
     readonly winner: ConflictSide;
   },
 ): Promise<void> => {
+  if (reviewReason(conflict)) return;
   const { winning, winningSource, losingSource } = sidesOf(conflict, winner);
   setConflictStatus(db, conflict.id, "dismissed");
   const loser = parseSource(losingSource);

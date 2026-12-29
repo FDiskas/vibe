@@ -1,13 +1,12 @@
 import type { Db } from "@/db/evolu";
 import { loadIdeaRows, loadQuestionComments } from "@/db/queries";
-import type { Idea, Question } from "@/db/rows";
+import type { Question } from "@/db/rows";
 import type { IdeaId, QuestionId } from "@/db/schema";
 import { lastPosition, nowIso, toFlag } from "@/db/values";
 import { loadIdea, markPromptStale } from "@/features/board/idea-store";
 import { forgetDismissedConflicts } from "@/features/consistency/conflict-store";
-import { enqueueJob } from "@/features/jobs/job-runner";
-import type { DecisionSource, IdeaStatus } from "@/shared/statuses";
-import { acceptedMarkChanges, findAcceptedComment, nextQuestionStep } from "./question-flow";
+import type { DecisionSource } from "@/shared/statuses";
+import { acceptedMarkChanges, findAcceptedComment } from "./question-flow";
 
 export interface NewQuestion {
   readonly title: string;
@@ -50,31 +49,6 @@ const markAcceptedComment = async (
   }
 };
 
-/** From these statuses on, a changed decision needs a new precise description. */
-const HAS_PRECISE_DESCRIPTION = new Set<IdeaStatus>(["ready", "analyzing", "implementing", "done"]);
-
-/** Prepares the next step after an answer: a new question or a new description. */
-const continueAfterAnswer = async (
-  db: Db,
-  { id: ideaId, status }: Pick<Idea, "id" | "status">,
-): Promise<void> => {
-  const questions = await loadIdeaRows(db, "question", ideaId);
-  if (nextQuestionStep(status, questions) === "generate-question") {
-    void enqueueJob(db, {
-      kind: "question-generation",
-      ideaId,
-      targetId: null,
-    });
-  }
-  if (HAS_PRECISE_DESCRIPTION.has(status)) {
-    void enqueueJob(db, {
-      kind: "precise-description",
-      ideaId,
-      targetId: null,
-    });
-  }
-};
-
 export interface Decision {
   readonly markdown: string;
   readonly source: DecisionSource;
@@ -111,7 +85,6 @@ export const decideQuestion = async (
   const idea = await loadIdea(db, question.ideaId);
   if (!idea) return;
   markPromptStale(db, idea);
-  await continueAfterAnswer(db, idea);
 };
 
 export const cancelQuestion = async (db: Db, question: Question): Promise<void> => {
@@ -126,7 +99,6 @@ export const cancelQuestion = async (db: Db, question: Question): Promise<void> 
   const idea = await loadIdea(db, question.ideaId);
   if (!idea) return;
   if (question.status === "resolved") markPromptStale(db, idea);
-  await continueAfterAnswer(db, idea);
 };
 
 export const reopenQuestion = async (db: Db, question: Question): Promise<void> => {

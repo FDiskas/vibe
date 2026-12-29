@@ -1,9 +1,17 @@
+import { isSpendLimit, announceLimit } from "@/features/jobs/quota";
+import { cancelJobs } from "@/features/jobs/job-runner";
+import { useEvolu } from "@/db/evolu";
+import { loadAllRows } from "@/db/queries";
 import { useMutation } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleXIcon, Loader2Icon, PlugZapIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { AiErrorReport } from "@/features/ai/ai-error-report";
-import { askProvider } from "@/features/ai/ask-provider";
+import type { CompletionRequest } from "@/features/ai/ai-request";
+import { executeCall } from "@/features/ai/execute-call";
+import { makeEntry } from "@/features/debug-log/entry";
+import { record } from "@/features/debug-log/store";
+import { useSettings, useCredentials } from "./setting-store";
 import { describeError } from "@/lib/api";
 import { formatElapsed } from "@/lib/format";
 import { sanitizeSecrets } from "@/shared/sanitize";
@@ -20,31 +28,64 @@ const TEST_OUTPUT = {
   },
 };
 
-const testConnection = async ({ credential, model, capabilities }: AiSetup): Promise<number> => {
-  const startedAt = Date.now();
-  const text = await askProvider({
-    credential,
-    model,
-    capabilities,
-    system: "This is a connection test.",
-    user: 'Answer with this JSON object only: {"answer":"OK"}',
-    images: [],
-    webSearch: false,
-    output: TEST_OUTPUT,
-  });
-  if (text.trim() === "") throw new Error("The model returned an empty answer.");
-  return Date.now() - startedAt;
-};
+const testRequest = ({ credential, model, capabilities }: AiSetup): CompletionRequest => ({
+  maxTokens: 128,
+  credential,
+  model,
+  capabilities,
+  system: "This is a connection test.",
+  user: 'Answer with this JSON object only: {"answer":"OK"}',
+  images: [],
+  webSearch: false,
+  output: TEST_OUTPUT,
+});
 
 export const ConnectionTest = ({ setup }: { readonly setup: AiSetup }) => {
-  const test = useMutation({ mutationFn: testConnection });
+  const db = useEvolu();
+  const { rates } = useSettings();
+  const credentials = useCredentials();
+  const test = useMutation({
+    mutationFn: async () => {
+      const request = testRequest(setup);
+      const result = await executeCall(request, {
+        tier: "main",
+        rates,
+        signal: new AbortController().signal,
+      });
+      const error =
+        result.error ??
+        (!result.response.trim() && new Error("The model returned an empty answer."));
+      await record(
+        db.appOwner.id,
+        makeEntry(
+          { ideaId: null, ideaTitle: "", jobKind: "connection-test" },
+          request,
+          result,
+          error
+            ? { status: "failed", error: error.message, validation: "not-checked" }
+            : { status: "success", validation: "not-checked" },
+          credentials.map((c) => c.secret),
+        ),
+      );
+      if (error) throw error;
+      return result.call.ms;
+    },
+    retry: false,
+    onError: async (error) => {
+      const { name, message } = describeError(error);
+      if (isSpendLimit(name, message)) {
+        cancelJobs(db, await loadAllRows(db, "jobLog"));
+        announceLimit(sanitizeSecrets(message, [setup.credential.secret]));
+      }
+    },
+  });
   const failure = test.isError ? describeError(test.error) : null;
   return (
     <div className="grid min-w-0 gap-3">
       <Button
         className="justify-self-start"
         disabled={test.isPending}
-        onClick={() => test.mutate(setup)}
+        onClick={() => test.mutate()}
       >
         {test.isPending ? <Loader2Icon className="motion-safe:animate-spin" /> : <PlugZapIcon />}
         Tikrinti ryšį

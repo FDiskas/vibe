@@ -141,23 +141,34 @@ const lookAtStatusList = async (page: Page): Promise<void> => {
     for (const status of ["Atšaukta", "Idėja", "Įgyvendinama"]) {
       await page.getByRole("combobox", { name: "Būsena" }).click();
       await page.getByRole("option", { name: status }).click();
-      await page.getByRole("option").first().waitFor({ state: "detached" });
+      await page
+        .locator("[role=listbox]")
+        .getByRole("option")
+        .first()
+        .waitFor({ state: "detached" });
       await page.getByRole("combobox", { name: "Būsena" }).click();
       await page.waitForTimeout(ANIMATION_MS);
-      const hidden = await page.getByRole("option").evaluateAll((options) =>
-        options
-          .filter((option) => {
-            const { left, top, bottom } = option.getBoundingClientRect();
-            return [top + 2, bottom - 2].some(
-              (y) => !option.contains(document.elementFromPoint(left + 20, y)),
-            );
-          })
-          .map(({ textContent }) => textContent),
-      );
+      const hidden = await page
+        .locator("[role=listbox]")
+        .getByRole("option")
+        .evaluateAll((options) =>
+          options
+            .filter((option) => {
+              const { left, top, bottom } = option.getBoundingClientRect();
+              return [top + 2, bottom - 2].some(
+                (y) => !option.contains(document.elementFromPoint(left + 20, y)),
+              );
+            })
+            .map(({ textContent }) => textContent),
+        );
       const size = `${viewport.width}x${viewport.height}`;
       check(`4 ${size}: the whole list shows at „${status}“`, hidden.length === 0, hidden);
       await page.keyboard.press("Escape");
-      await page.getByRole("option").first().waitFor({ state: "detached" });
+      await page
+        .locator("[role=listbox]")
+        .getByRole("option")
+        .first()
+        .waitFor({ state: "detached" });
     }
   }
   await page.setViewportSize(DESKTOP);

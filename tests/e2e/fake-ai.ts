@@ -14,17 +14,21 @@ export interface FakeAi {
   readonly url: string;
   /** User messages by task name, to prove what each request contains. */
   readonly requests: Array<{
+    readonly model: string;
+    readonly system: string;
     readonly task: string;
     readonly user: string;
     readonly imageCount: number;
   }>;
   failNext(message: string): void;
+  nextAnswer?: string | undefined;
   delayMs: number;
   plantConflict: boolean;
   stop(): Promise<void>;
 }
 
 interface ChatBody {
+  readonly model: string;
   readonly stream?: boolean;
   readonly messages: ReadonlyArray<{
     readonly role: string;
@@ -34,6 +38,7 @@ interface ChatBody {
 
 const TASK_MARKERS: Record<string, string> = {
   idea_discussion: "proposedDescription",
+  image_description: "Describe the reference images",
   next_question: 'suggestedDecision":{"type":"string","description":"The recommended',
   question_reply: "cancelReason",
   consistency_check: "affectedLabels",
@@ -78,6 +83,8 @@ export const startFakeAi = (port: number): FakeAi => {
 
   const answer = (task: string): unknown => {
     switch (task) {
+      case "image_description":
+        return { notes: ["Blue calendar with time slots"] };
       case "idea_discussion":
         return {
           reply: "Idėja verta dėmesio. Panašių produktų netikrinau.",
@@ -131,6 +138,8 @@ export const startFakeAi = (port: number): FakeAi => {
     const task =
       Object.entries(TASK_MARKERS).find(([, marker]) => system.includes(marker))?.[0] ?? "plain";
     fake.requests.push({
+      model: body.model,
+      system,
       task,
       user: users.map(({ content }) => textOf(content)).join("\n"),
       imageCount: users
@@ -146,14 +155,21 @@ export const startFakeAi = (port: number): FakeAi => {
         { status: HTTP_BAD_REQUEST },
       );
     }
-    const result = answer(task);
+    const result = fake.nextAnswer ?? answer(task);
+    fake.nextAnswer = undefined;
     const text = typeof result === "string" ? result : JSON.stringify(result);
     if (body.stream) return toStream(text);
     return Response.json({
       id: "1",
       object: "chat.completion",
       created: 1,
-      model: "fake",
+      model: body.model,
+      usage: {
+        prompt_tokens: 1200,
+        completion_tokens: 320,
+        prompt_tokens_details: { cached_tokens: 512 },
+        completion_tokens_details: { reasoning_tokens: 40 },
+      },
       choices: [
         {
           index: 0,

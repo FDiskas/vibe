@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
-import { buildIdeaContext, describeThread } from "@/features/ai/idea-context";
-import { loadIdeaImages } from "@/features/attachments/ai-images";
+import { describeThread } from "@/features/ai/idea-context";
+import { focusedContext } from "@/features/routing/context";
 import { loadIdea } from "@/features/board/idea-store";
 import type { JobContext, JobHandler } from "@/features/jobs/job-runner";
 import { offerProposal } from "@/features/proposals/proposal-store";
@@ -22,13 +22,12 @@ const discuss = async (
   { db, ideaId, ask }: JobContext,
   { instructions, webSearch }: { readonly instructions: string; readonly webSearch: boolean },
 ): Promise<void> => {
-  const [idea, questions, glossary, comments, proposals, images] = await Promise.all([
+  const [idea, questions, glossary, comments, proposals] = await Promise.all([
     loadIdea(db, ideaId),
     loadIdeaRows(db, "question", ideaId),
     loadIdeaRows(db, "glossaryTerm", ideaId),
     loadIdeaRows(db, "ideaComment", ideaId),
     loadIdeaRows(db, "proposal", ideaId),
-    loadIdeaImages(db, ideaId),
   ]);
   if (!idea) return;
   const rejected = proposals
@@ -39,11 +38,11 @@ const discuss = async (
   const { reply, proposedDescription } = await ask({
     name: "idea_discussion",
     schema: discussionSchema,
-    images,
+
     webSearch,
     instructions: `${instructions}\n${PROPOSAL_RULE}`,
     context: [
-      buildIdeaContext({ idea, questions, glossary }),
+      await focusedContext(db, idea, questions, glossary, comments.at(-1)?.bodyMarkdown),
       describeThread(comments),
       ...(rejected ? [`## Rejected description proposals\n\n${rejected}`] : []),
     ].join("\n\n"),

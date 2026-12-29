@@ -1,3 +1,5 @@
+import { SpendStats } from "@/features/costs/spend-stats";
+import { DebugLog } from "@/features/debug-log/debug-log";
 import { useQuery } from "@tanstack/react-query";
 import {
   EyeIcon,
@@ -246,7 +248,7 @@ const AiUsageBlock = () => {
       {stats.length === 0 ? (
         <EmptyState icon={SparklesIcon} title="DI darbų dar nebuvo" />
       ) : (
-        <Table>
+        <Table className="max-sm:[&_thead]:hidden max-sm:[&_tr]:grid max-sm:[&_tr]:grid-cols-2 max-sm:[&_td]:text-left max-sm:[&_td]:whitespace-normal max-sm:[&_td:first-child]:col-span-2 max-sm:[&_td:first-child]:font-medium">
           <TableHeader>
             <TableRow>
               <TableHead>Darbas</TableHead>
@@ -260,12 +262,22 @@ const AiUsageBlock = () => {
             {stats.map(({ kind, runs, failures, averageDurationMs, contextChars }) => (
               <TableRow key={kind}>
                 <TableCell>{JOB_KIND_LABELS[kind].name}</TableCell>
-                <TableCell className="text-right">{formatNumber(runs)}</TableCell>
-                <TableCell className="text-right">{formatNumber(failures)}</TableCell>
                 <TableCell className="text-right">
+                  <span className="sm:hidden">Kartai · </span>
+                  {formatNumber(runs)}
+                </TableCell>
+                <TableCell className="text-right">
+                  <span className="sm:hidden">Nepavyko · </span>
+                  {formatNumber(failures)}
+                </TableCell>
+                <TableCell className="text-right">
+                  <span className="sm:hidden">Vid. · </span>
                   {averageDurationMs === null ? "–" : formatElapsed(averageDurationMs)}
                 </TableCell>
-                <TableCell className="text-right">{formatNumber(contextChars)}</TableCell>
+                <TableCell className="text-right">
+                  <span className="sm:hidden">Simb. · </span>
+                  {formatNumber(contextChars)}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -277,6 +289,8 @@ const AiUsageBlock = () => {
 
 export const StatsTab = () => (
   <SettingsGrid>
+    <DebugLog />
+    <SpendStats />
     <StorageBlock />
     <SyncBlock />
     <CountsBlock />

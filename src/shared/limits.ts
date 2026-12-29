@@ -21,6 +21,6 @@ export const PAIRING_MAX_PENDING = 5000;
 /** The server receives nothing larger than one pairing envelope. */
 export const MAX_REQUEST_BYTES = 8 * KIB;
 export const MAX_AI_IMAGES = 3;
-export const AI_IMAGE_MAX_DIMENSION = 1568;
+export const AI_IMAGE_MAX_DIMENSION = 1024;
 export const CONFIG_REQUEST_TIMEOUT_MS = 3 * SECOND_MS;
 export const UPDATE_CHECK_INTERVAL_MS = 5 * MINUTE_MS;

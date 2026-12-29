@@ -1,6 +1,7 @@
 import { sanitizeSecrets } from "@/shared/sanitize";
 
 export class ProviderError extends Error {
+  rawResponse?: string;
   readonly status: number | null;
 
   constructor(name: string, message: string, status: number | null = null) {

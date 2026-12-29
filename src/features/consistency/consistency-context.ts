@@ -17,6 +17,7 @@ export interface ConsistencyContext {
   readonly text: string;
   /** Maps the short labels in the text to stored sources. */
   readonly sources: ReadonlyMap<string, string>;
+  readonly passages: ReadonlyMap<string, string>;
 }
 
 /**
@@ -29,20 +30,24 @@ export const buildConsistencyContext = ({
   glossary,
 }: ConsistencyInput): ConsistencyContext => {
   const sources = new Map([["D", DESCRIPTION_SOURCE]]);
+  const passages = new Map([["D", idea.descriptionMarkdown]]);
   const questionLines = resolvedQuestions(questions).map(
     ({ id, title, decisionMarkdown }, index) => {
       const label = `Q${index + 1}`;
       sources.set(label, `${QUESTION_PREFIX}${id}`);
+      passages.set(label, decisionMarkdown ?? "");
       return `[${label}] ${title}\nDecision: ${decisionMarkdown}`;
     },
   );
   const termLines = glossary.map(({ id, term, definitionMarkdown }, index) => {
     const label = `G${index + 1}`;
     sources.set(label, `${GLOSSARY_PREFIX}${id}`);
+    passages.set(label, `${term}: ${definitionMarkdown}`);
     return `[${label}] ${term}: ${definitionMarkdown}`;
   });
   return {
     sources,
+    passages,
     text: [`[D] Description:\n${idea.descriptionMarkdown}`, ...questionLines, ...termLines].join(
       "\n\n",
     ),

@@ -1,3 +1,6 @@
+import { generateBatch } from "@/features/questions/batch-job";
+import { internalJob } from "@/features/routing/internal-jobs";
+import { suggest } from "@/features/questions/suggestion-job";
 import { analyzeIdea } from "@/features/analysis/analysis-job";
 import { consistencyJob } from "@/features/consistency/consistency-job";
 import { regenerateExport } from "@/features/export/regeneration-job";
@@ -7,8 +10,18 @@ import { generateQuestion, replyToQuestion } from "@/features/questions/question
 import type { JobHandlers } from "./job-runner";
 
 export const jobHandlers: JobHandlers = {
+  embeddings: internalJob,
+  glossary: internalJob,
+  title: internalJob,
+  summary: internalJob,
+  duplicate: internalJob,
+  topics: internalJob,
+  "image-description": internalJob,
+  "pre-check": internalJob,
+  suggestion: suggest,
   "idea-discussion": discussIdea,
   "idea-reply": replyToIdea,
+  "question-batch": generateBatch,
   "question-generation": generateQuestion,
   "question-reply": replyToQuestion,
   consistency: consistencyJob,

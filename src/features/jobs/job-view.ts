@@ -3,12 +3,23 @@ import type { ErrorDescription } from "@/lib/api";
 import { JOB_SLOW_AFTER_MS, JOB_STUCK_AFTER_MS } from "@/shared/limits";
 import type { JobKind } from "@/shared/statuses";
 
-export const JOB_KIND_LABELS: Record<JobKind, { active: string; name: string }> = {
+export const JOB_KIND_LABELS: Record<JobLog["jobKind"], { active: string; name: string }> = {
+  replay: { active: "Pakartojama užklausa", name: "Užklausos pakartojimas" },
+  embeddings: { active: "Amber lygina sprendimus", name: "Sprendimų panašumas" },
+  glossary: { active: "Amber renka terminus", name: "Terminų rinkimas" },
+  title: { active: "Amber kuria antraštę", name: "Vidinė antraštė" },
+  summary: { active: "Amber trumpina tekstą", name: "Vidinė santrauka" },
+  duplicate: { active: "Amber ieško pasikartojimų", name: "Pasikartojimai" },
+  topics: { active: "Amber žymi temas", name: "Temų žymėjimas" },
+  "image-description": { active: "Amber aprašo vaizdą", name: "Vaizdo aprašymas" },
+  "pre-check": { active: "Amber peržiūri pakeitimus", name: "Pirminė patikra" },
+  suggestion: { active: "Amber siūlo sprendimą", name: "Siūlomas sprendimas" },
   "idea-discussion": {
     active: "Amber analizuoja idėją",
     name: "Idėjos aptarimas",
   },
   "idea-reply": { active: "Amber rašo atsakymą", name: "Atsakymas apie idėją" },
+  "question-batch": { active: "Amber ruošia klausimus", name: "Klausimų rinkinys" },
   "question-generation": {
     active: "Amber ruošia kitą klausimą",
     name: "Klausimo ruošimas",
@@ -85,7 +96,7 @@ export const jobErrorOf = ({
   errorMessage ? { name: errorName ?? "Error", message: errorMessage } : null;
 
 export interface ActiveJob {
-  readonly kind: JobKind;
+  readonly kind: JobLog["jobKind"];
   readonly state: "waiting" | "running";
 }
 

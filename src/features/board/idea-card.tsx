@@ -57,6 +57,9 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
           <p className="line-clamp-3 text-sm break-words text-muted-foreground">{excerpt}</p>
         )}
         <div className="flex flex-wrap gap-1.5 empty:hidden">
+          <span className="self-center text-xs text-muted-foreground tabular-nums">
+            DI · {summary.cost}
+          </span>
           <IdeaJobBadge jobs={unfinishedJobs} />
           <CountBadge icon={CircleHelpIcon} count={openQuestions} label="Atviri klausimai" />
           <CountBadge icon={TriangleAlertIcon} count={openConflicts} label="Prieštaravimai" />

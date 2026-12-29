@@ -1,6 +1,9 @@
 import { ProviderError } from "./provider-error";
 
 interface JsonRequest {
+  readonly onBody?: ((body: string) => void) | undefined;
+  readonly body?: object;
+  readonly signal?: AbortSignal | undefined;
   readonly url: string;
   readonly headers: Record<string, string>;
 }
@@ -23,12 +26,25 @@ const parseJson = (text: string): unknown => {
 };
 
 /** Redirects are refused so that an endpoint cannot forward the key to another host. */
-export const requestJson = async ({ url, headers }: JsonRequest): Promise<unknown> => {
+export const requestJson = async ({
+  onBody,
+  url,
+  headers,
+  body,
+  signal,
+}: JsonRequest): Promise<unknown> => {
   const response = await fetch(url, {
-    headers: { accept: "application/json", ...headers },
+    signal: signal ?? null,
+    ...(body && { method: "POST", body: JSON.stringify(body) }),
+    headers: {
+      ...(body && { "content-type": "application/json" }),
+      accept: "application/json",
+      ...headers,
+    },
     redirect: "error",
   });
   const text = await response.text();
+  onBody?.(text);
   const payload = parseJson(text);
   if (!response.ok) {
     const fallback = text.trim() || response.statusText;

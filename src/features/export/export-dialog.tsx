@@ -1,11 +1,5 @@
 import { zipSync } from "fflate";
-import {
-  DownloadIcon,
-  FileOutputIcon,
-  RefreshCwIcon,
-  ShieldCheckIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { DownloadIcon, FileOutputIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { MarkdownView } from "@/components/markdown/markdown-view";
@@ -32,10 +26,9 @@ import type {
   Proposal,
   Question,
 } from "@/db/rows";
-import { useRequestJob } from "@/features/ai/use-request-job";
+import { Generate } from "@/features/routing/generate";
 import { isIdeaImage, loadAttachmentBlob } from "@/features/attachments/attachment-store";
 import { consistencyStateOf } from "@/features/consistency/consistency-freshness";
-import { enqueueJob } from "@/features/jobs/job-runner";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { isPreciseConfirmed } from "@/features/proposals/proposal-store";
 import { useAiSetup } from "@/features/settings/setting-store";
@@ -84,7 +77,7 @@ export interface ExportDialogProps {
 const ExportContent = (props: ExportDialogProps) => {
   const { idea, questions, glossary, conflicts, attachments, proposals, jobs } = props;
   const db = useEvolu();
-  const requestJob = useRequestJob();
+
   const setup = useAiSetup();
   const [includesWarnings, setIncludesWarnings] = useState(false);
   const [includesImages, setIncludesImages] = useState(false);
@@ -118,14 +111,6 @@ const ExportContent = (props: ExportDialogProps) => {
   };
 
   const regenerate = (): void => {
-    if (setup) {
-      void enqueueJob(db, {
-        kind: "export-regeneration",
-        ideaId: idea.id,
-        targetId: null,
-      });
-      return;
-    }
     discardAcceptedPrompt(db, idea.id);
     notifyInfo("Eksportas atnaujintas", {
       description: "Prieštaravimai nepatikrinti, nes DI dar nenustatytas.",
@@ -157,15 +142,12 @@ const ExportContent = (props: ExportDialogProps) => {
               Įtraukti įspėjimus į failą
             </Label>
             {consistency !== "fresh" && (
-              <Button
-                variant="outline"
-                className="text-foreground"
+              <Generate
+                kind="consistency"
+                ideaId={idea.id}
+                label="Tikrinti prieštaravimus"
                 disabled={check.isActive}
-                onClick={() => requestJob({ kind: "consistency", ideaId: idea.id, targetId: null })}
-              >
-                <ShieldCheckIcon />
-                Tikrinti prieštaravimus
-              </Button>
+              />
             )}
           </AlertDescription>
         </Alert>
@@ -186,15 +168,24 @@ const ExportContent = (props: ExportDialogProps) => {
         </Label>
       )}
       <DialogFooter className="flex-wrap">
-        <Button
-          variant="ghost"
-          className="sm:mr-auto"
-          disabled={regeneration.isActive}
-          onClick={regenerate}
-        >
-          <RefreshCwIcon />
-          Sugeneruoti iš naujo
-        </Button>
+        {setup ? (
+          <Generate
+            kind="export-regeneration"
+            ideaId={idea.id}
+            label="Sugeneruoti iš naujo"
+            disabled={regeneration.isActive}
+          />
+        ) : (
+          <Button
+            variant="ghost"
+            className="sm:mr-auto"
+            disabled={regeneration.isActive}
+            onClick={regenerate}
+          >
+            <RefreshCwIcon />
+            Sugeneruoti iš naujo
+          </Button>
+        )}
         <Button variant="outline" onClick={download}>
           <DownloadIcon />
           Atsisiųsti {includesImages ? ".zip" : ".md"}

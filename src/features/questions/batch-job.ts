@@ -1,0 +1,47 @@
+import { z } from "zod";
+import { loadIdeaRows } from "@/db/queries";
+import { loadIdea } from "@/features/board/idea-store";
+import type { JobHandler } from "@/features/jobs/job-runner";
+import { focusedContext } from "@/features/routing/context";
+import { normalizeText } from "@/lib/text";
+import { addQuestion } from "./question-store";
+
+const batch = z.object({ questions: z.array(z.object({ title: z.string(), body: z.string() })) });
+export function newTopics(
+  existing: readonly { title: string }[],
+  proposed: readonly { title: string }[],
+) {
+  if (proposed.length > 10) return "Return at most ten questions.";
+  const seen = new Set(existing.map((q) => normalizeText(q.title)));
+  for (const { title } of proposed) {
+    const key = normalizeText(title);
+    if (!key || seen.has(key)) return "Omit empty or repeated topics: " + title;
+    seen.add(key);
+  }
+  return null;
+}
+export const generateBatch: JobHandler = async ({ db, ideaId, ask }) => {
+  const idea = await loadIdea(db, ideaId);
+  if (!idea) return;
+  const [questions, terms, reports] = await Promise.all([
+    loadIdeaRows(db, "question", ideaId),
+    loadIdeaRows(db, "glossaryTerm", ideaId),
+    loadIdeaRows(db, "analysisReport", ideaId),
+  ]);
+  const answer = await ask({
+    name: "question_batch",
+    schema: batch,
+    instructions:
+      "Ask up to ten distinct high-impact product questions in priority order. Never reopen covered topics or invent filler. Each title is a short question. Give concrete options and an edge case in one concise sentence in body. No implementation or prompt-engineering questions.",
+    context:
+      (await focusedContext(db, idea, questions, terms)) +
+      "\n" +
+      (reports.at(-1)?.blockersMarkdown ?? ""),
+    check: (result) => newTopics(questions, result.questions),
+  });
+  const current = await loadIdeaRows(db, "question", ideaId);
+  for (const { title, body } of answer.questions) {
+    if (!newTopics(current, [{ title }]))
+      await addQuestion(db, ideaId, { title, bodyMarkdown: body });
+  }
+};

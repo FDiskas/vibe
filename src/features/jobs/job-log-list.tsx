@@ -1,3 +1,4 @@
+import { CallCosts } from "@/features/costs/cost-view";
 import { ScrollTextIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -68,6 +69,7 @@ const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number 
         <Metric label="Išvestis" value={formatChars(job.outputChars)} />
         <Metric label="Atsako laikas" value={describeResponseTime(job, view, now)} />
       </dl>
+      <CallCosts job={job} />
       {error && <OriginalError error={error} />}
       {isJobActive(view) && (
         <div className="-ml-3">

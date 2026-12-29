@@ -1,8 +1,7 @@
-import { CheckIcon, ClipboardCheckIcon, SparklesIcon } from "lucide-react";
+import { CheckIcon, ClipboardCheckIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { Button } from "@/components/ui/button";
 import type { Idea, JobLog, Proposal, Question } from "@/db/rows";
-import { useRequestJob } from "@/features/ai/use-request-job";
+import { Generate } from "@/features/routing/generate";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { ProposalPanel } from "./proposal-panel";
 import { isPreciseConfirmed, pendingProposal } from "./proposal-store";
@@ -15,7 +14,6 @@ interface PreciseSectionProps {
 }
 
 export const PreciseSection = ({ idea, questions, proposals, jobs }: PreciseSectionProps) => {
-  const requestJob = useRequestJob();
   const { isActive, isVisible } = useJob(jobs, "precise-description");
   const proposal = pendingProposal(proposals, "precise");
   const isConfirmed = isPreciseConfirmed(proposals, questions);
@@ -41,21 +39,12 @@ export const PreciseSection = ({ idea, questions, proposals, jobs }: PreciseSect
           }
         />
       )}
-      <Button
-        variant="outline"
-        className="justify-self-start"
+      <Generate
+        kind="precise-description"
+        ideaId={idea.id}
+        label={proposal || isConfirmed ? "Paruošti iš naujo" : "Paruošti"}
         disabled={isActive}
-        onClick={() =>
-          requestJob({
-            kind: "precise-description",
-            ideaId: idea.id,
-            targetId: null,
-          })
-        }
-      >
-        <SparklesIcon />
-        {proposal || isConfirmed ? "Paruošti iš naujo" : "Paruošti"}
-      </Button>
+      />
     </div>
   );
 };

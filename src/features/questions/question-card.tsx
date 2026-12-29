@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useEvolu } from "@/db/evolu";
 import type { Attachment, Comment, JobLog, Question } from "@/db/rows";
-import { useRequestJob } from "@/features/ai/use-request-job";
+import { Generate } from "@/features/routing/generate";
 import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { CommentComposer } from "@/features/comments/comment-composer";
 import { CommentThread } from "@/features/comments/comment-thread";
@@ -42,7 +42,7 @@ interface QuestionCardProps {
 
 const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionCardProps) => {
   const db = useEvolu();
-  const requestJob = useRequestJob();
+
   const attachFiles = useAttachFiles();
   const reply = useJob(jobs, "question-reply", question.id);
   const { id: questionId, ideaId } = question;
@@ -54,7 +54,6 @@ const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionC
       bodyMarkdown,
     });
     void attachFiles(files, { ideaId, ownerKind: "comment", attachedToId: id });
-    void requestJob({ kind: "question-reply", ideaId, targetId: questionId });
   };
 
   return (
@@ -64,6 +63,23 @@ const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionC
       {question.status === "open" && (
         <>
           <SuggestedDecision question={question} />
+          <JobStatus jobs={jobs} kind="suggestion" targetId={questionId} />
+          <Generate
+            kind="suggestion"
+            ideaId={ideaId}
+            targetId={questionId}
+            label="Siūlyti sprendimą"
+            disabled={reply.isActive}
+          />
+          {comments.at(-1)?.author === "user" && (
+            <Generate
+              kind="question-reply"
+              ideaId={ideaId}
+              targetId={questionId}
+              label="Generuoti atsakymą"
+              disabled={reply.isActive}
+            />
+          )}
           <CommentComposer
             draftName={`question-comment.${questionId}`}
             label="Atsakykite arba klauskite"

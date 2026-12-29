@@ -1,10 +1,9 @@
-import { MessagesSquareIcon, SparklesIcon } from "lucide-react";
+import { MessagesSquareIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
 import { useIdeaRows } from "@/db/queries";
 import type { Attachment, Idea, JobLog, Proposal } from "@/db/rows";
-import { useRequestJob } from "@/features/ai/use-request-job";
+import { Generate } from "@/features/routing/generate";
 import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { CommentComposer } from "@/features/comments/comment-composer";
 import { CommentThread } from "@/features/comments/comment-thread";
@@ -27,7 +26,7 @@ export const DiscussionSection = ({
 }: DiscussionSectionProps) => {
   const db = useEvolu();
   const comments = useIdeaRows("ideaComment", idea.id);
-  const requestJob = useRequestJob();
+
   const attachFiles = useAttachFiles();
   const discussion = useJob(jobs, "idea-discussion");
   const reply = useJob(jobs, "idea-reply");
@@ -48,7 +47,6 @@ export const DiscussionSection = ({
       ownerKind: "comment",
       attachedToId: id,
     });
-    void requestJob({ kind: "idea-reply", ideaId: idea.id, targetId: null });
   };
 
   return (
@@ -57,7 +55,9 @@ export const DiscussionSection = ({
         <EmptyState icon={MessagesSquareIcon} title="Paklauskite Amber, ar idėja verta dėmesio" />
       )}
       <CommentThread comments={comments} attachments={attachments} />
-      {latest.job && <JobStatus jobs={jobs} kind={latest.job.jobKind} />}
+      {latest.job && (
+        <JobStatus jobs={jobs} kind={latest === reply ? "idea-reply" : "idea-discussion"} />
+      )}
       {proposal && (
         <ProposalPanel
           key={proposal.id}
@@ -69,21 +69,16 @@ export const DiscussionSection = ({
       )}
       {/* The problem above has its own button that starts the discussion again. */}
       {!canRetryDiscussion && (
-        <Button
-          variant={comments.length === 0 ? "default" : "outline"}
-          className="justify-self-start"
+        <Generate
+          kind="idea-discussion"
+          ideaId={idea.id}
+          label="Aptarti idėją"
+          primary={!comments.length}
           disabled={isBusy}
-          onClick={() =>
-            requestJob({
-              kind: "idea-discussion",
-              ideaId: idea.id,
-              targetId: null,
-            })
-          }
-        >
-          <SparklesIcon />
-          Aptarti idėją
-        </Button>
+        />
+      )}
+      {comments.at(-1)?.author === "user" && (
+        <Generate kind="idea-reply" ideaId={idea.id} label="Generuoti atsakymą" disabled={isBusy} />
       )}
       <CommentComposer
         draftName={`idea-comment.${idea.id}`}

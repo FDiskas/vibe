@@ -10,6 +10,7 @@ export const IDEA_SECTIONS = [
   "analysis",
   "implementation",
   "verification",
+  "tools",
   "logs",
 ] as const;
 export type IdeaSection = (typeof IDEA_SECTIONS)[number];

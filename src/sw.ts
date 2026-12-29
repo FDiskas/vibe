@@ -37,7 +37,7 @@ const precache = async (): Promise<void> => {
 };
 
 const isOld = (cacheName: string): boolean =>
-  cacheName !== CACHE_NAME && cacheName !== RUN_RECORD_CACHE;
+  cacheName.startsWith("vibe-") && cacheName !== CACHE_NAME && cacheName !== RUN_RECORD_CACHE;
 
 const activate = async (): Promise<void> => {
   const names = await caches.keys();
@@ -49,7 +49,11 @@ const activate = async (): Promise<void> => {
 const respond = async (request: Request): Promise<Response> => {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request.mode === "navigate" ? APP_SHELL : request);
-  return cached ?? fetch(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok && new URL(request.url).pathname.startsWith("/inference/"))
+    await cache.put(request, response.clone());
+  return response;
 };
 
 self.addEventListener("install", (event) => {

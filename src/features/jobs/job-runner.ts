@@ -1,11 +1,14 @@
+import { isSpendLimit, announceLimit } from "./quota";
+import type { Route } from "@/features/routing/policy";
 import type { Db } from "@/db/evolu";
 import { loadAllRows } from "@/db/queries";
+import { loadIdea } from "@/features/board/idea-store";
 import type { JobLog } from "@/db/rows";
 import type { IdeaId, JobLogId } from "@/db/schema";
 import { nowIso, toNumber } from "@/db/values";
 import { forgetInBackground } from "@/features/ai/background/ask-in-background";
 import type { AiTask } from "@/features/ai/run-ai-task";
-import { loadAiSetup, type AiSetup } from "@/features/settings/setting-store";
+import { readSettings, loadAiSetup, type AiSetup } from "@/features/settings/setting-store";
 import { queryClient } from "@/lib/api";
 import { getDeviceId } from "@/lib/device";
 import { JOB_STUCK_AFTER_MS } from "@/shared/limits";
@@ -26,7 +29,6 @@ export interface JobContext extends JobRequest {
   readonly db: Db;
   readonly setup: AiSetup;
   readonly ask: <Schema extends z.ZodObject>(task: AiTask<Schema>) => Promise<z.infer<Schema>>;
-  readonly enqueue: (request: JobRequest) => void;
 }
 
 /**
@@ -36,14 +38,10 @@ export interface JobContext extends JobRequest {
 export type JobHandler = (context: JobContext) => Promise<void>;
 export type JobHandlers = Record<JobKind, JobHandler>;
 
-/** These jobs check the newest data, so a request during a run needs one more run after it. */
-const REPEATABLE_KINDS = new Set<JobKind>(["consistency", "precise-description"]);
-
 const LOCK_PREFIX = "vibe-job:";
 /** Jobs that this tab runs, or that it takes over when the tab that runs them closes. */
 const ownJobs = new Map<JobLogId, AbortController>();
 const activeKeys = new Set<string>();
-const repeatRequests = new Map<string, JobRequest>();
 
 let handlers: JobHandlers | null = null;
 
@@ -83,7 +81,8 @@ const startTimeOf = ({ startedAt }: JobLog): number => {
   return Date.now() - earlier < JOB_STUCK_AFTER_MS ? earlier : Date.now();
 };
 
-const toUsageColumns = ({ contextChars, outputChars, responseMs }: JobUsage) => ({
+const toUsageColumns = ({ contextChars, outputChars, responseMs, calls }: JobUsage) => ({
+  callsJson: JSON.stringify(calls),
   contextChars: toNumber(contextChars),
   outputChars: toNumber(outputChars),
   responseMs: responseMs === null ? null : toNumber(responseMs),
@@ -91,20 +90,38 @@ const toUsageColumns = ({ contextChars, outputChars, responseMs }: JobUsage) => 
 
 const runHandler = async (db: Db, job: JobLog, abort: AbortController): Promise<void> => {
   const { id, jobKind: kind, ideaId, targetId } = job;
+  if (kind === "replay") return;
   const { signal } = abort;
-  const setup = await loadAiSetup(db);
+  const api = await loadAiSetup(db);
+  const route = JSON.parse(job.routeJson!) as Route;
+  const { rates } = readSettings(await loadAllRows(db, "setting"));
+  const setup: AiSetup = api ?? {
+    credential: { provider: "custom", secret: "", baseUrl: null },
+    capabilities: { vision: true, webSearch: false, structuredOutput: false },
+    language: "en",
+    model: "",
+  };
+  if (!api) route.provider = null;
+  if (!api && route.tier !== "local") throw new Error("Nustatykite DI tiekėją.");
   const handler = handlers?.[kind];
   if (!handler) throw new Error(`No handler is registered for ${kind}.`);
-  if (!setup || !ideaId) throw new Error("The AI settings or the idea of this job are gone.");
+  if (!ideaId) throw new Error("The AI settings or the idea of this job are gone.");
   await handler({
     kind,
     ideaId,
     targetId,
     db,
     setup,
-    enqueue: (next) => void enqueueJob(db, next),
+
     ask: createJobAsk({
       jobId: id,
+      owner: db.appOwner.id,
+      ideaTitle: (await loadIdea(db, ideaId))?.title ?? "",
+      secrets: (await loadAllRows(db, "credential")).map((c) => c.secret),
+      kind,
+      ideaId,
+      route,
+      rates,
       setup,
       signal,
       onUsage: (usage) => db.update("jobLog", { id, ...toUsageColumns(usage) }),
@@ -128,7 +145,8 @@ const executeJob = async (db: Db, job: JobLog, abort: AbortController): Promise<
 
   try {
     // Only a job that did not start yet needs the network. The answer of another one can be here.
-    if (job.status === "queued") await waitUntilOnline(signal);
+    if (job.status === "queued" && JSON.parse(job.routeJson!).tier !== "local")
+      await waitUntilOnline(signal);
     startedAt = startTimeOf(job);
     stuckTimer = setTimeout(
       () => abort.abort(new JobStuckError()),
@@ -145,7 +163,15 @@ const executeJob = async (db: Db, job: JobLog, abort: AbortController): Promise<
     // Another tab can stop the request before this tab reads the changed row.
     if (error instanceof JobCancelledError) abort.abort(error);
     const secret = (await loadAiSetup(db))?.credential.secret ?? "";
-    finish(toJobFailure(signal.aborted ? signal.reason : error, secret));
+    const failure = toJobFailure(signal.aborted ? signal.reason : error, secret);
+    finish(failure);
+    if (failure.errorMessage && isSpendLimit(failure.errorName ?? "", failure.errorMessage)) {
+      cancelJobs(
+        db,
+        (await loadAllRows(db, "jobLog")).filter((j) => j.id !== id),
+      );
+      announceLimit(failure.errorMessage);
+    }
   } finally {
     clearTimeout(stuckTimer);
   }
@@ -153,8 +179,6 @@ const executeJob = async (db: Db, job: JobLog, abort: AbortController): Promise<
   await loadJob(db, id);
   await forgetInBackground(id);
 };
-
-const isCancelled = ({ reason }: AbortSignal): boolean => reason instanceof JobCancelledError;
 
 /** The browser lock lets only one tab run a job. Another tab gets it when the first one closes. */
 const runJob = async (db: Db, id: JobLogId, request: JobRequest): Promise<void> => {
@@ -178,23 +202,19 @@ const runJob = async (db: Db, id: JobLogId, request: JobRequest): Promise<void> 
     ownJobs.delete(id);
     activeKeys.delete(key);
   }
-
-  const repeat = repeatRequests.get(key);
-  repeatRequests.delete(key);
-  if (repeat && !isCancelled(abort.signal)) void enqueueJob(db, repeat);
 };
 
 /**
  * Starts a background job and records it. Offline, the job waits in the queue
  * and continues when the network returns. Returns false when AI is not set up.
  */
-export const enqueueJob = async (db: Db, request: JobRequest): Promise<boolean> => {
-  if (!(await loadAiSetup(db))) return false;
+export const enqueueJob = async (
+  db: Db,
+  request: JobRequest & { route: Route },
+): Promise<boolean> => {
+  if (request.route.tier !== "local" && !(await loadAiSetup(db))) return false;
   const key = jobKey(request);
-  if (activeKeys.has(key)) {
-    if (REPEATABLE_KINDS.has(request.kind)) repeatRequests.set(key, request);
-    return true;
-  }
+  if (activeKeys.has(key)) return true;
   activeKeys.add(key);
   try {
     const attempt = (await countAttempts(db, request)) + 1;
@@ -202,6 +222,7 @@ export const enqueueJob = async (db: Db, request: JobRequest): Promise<boolean> 
       ideaId: request.ideaId,
       targetId: request.targetId,
       jobKind: request.kind,
+      routeJson: JSON.stringify(request.route),
       deviceId: getDeviceId(),
       attempt: toNumber(attempt),
       status: "queued",
@@ -232,6 +253,7 @@ export const superviseJobs = (db: Db, jobs: ReadonlyArray<JobLog>): void => {
     const abort = ownJobs.get(id);
     if (status === "cancelled") abort?.abort(new JobCancelledError());
     const isMine = job.deviceId === deviceId && isJobUnfinished({ status });
-    if (isMine && !abort && ideaId) void runJob(db, id, { kind, ideaId, targetId });
+    if (kind !== "replay" && isMine && !abort && ideaId && job.routeJson)
+      void runJob(db, id, { kind, ideaId, targetId });
   }
 };

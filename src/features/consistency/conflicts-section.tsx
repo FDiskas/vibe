@@ -4,9 +4,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
 import type { Conflict, GlossaryTerm, Idea, JobLog, Question } from "@/db/rows";
-import { useRequestJob } from "@/features/ai/use-request-job";
+import { Generate } from "@/features/routing/generate";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { notifyWithUndo } from "@/lib/notify";
+import { reviewReason } from "./conflict-plan";
 import { setConflictStatus } from "./conflict-store";
 import { parseSource } from "./consistency-context";
 import { consistencyStateOf, type ConsistencyState } from "./consistency-freshness";
@@ -45,7 +46,7 @@ const useSourceNames =
 export const ConflictsSection = (props: ConflictsSectionProps) => {
   const { idea, conflicts, questions, glossary, jobs } = props;
   const db = useEvolu();
-  const requestJob = useRequestJob();
+
   const nameSource = useSourceNames(props);
   // Older checks were started by one question, but each check covers the whole idea.
   const checks = jobs
@@ -61,55 +62,60 @@ export const ConflictsSection = (props: ConflictsSectionProps) => {
       {open.length === 0 && !check.isVisible && (
         <EmptyState icon={ShieldCheckIcon} title={NO_CONFLICT_TITLES[state]} />
       )}
-      {open.map((conflict) => (
-        <Alert key={conflict.id} className="bg-warning text-warning-foreground">
-          <TriangleAlertIcon />
-          <AlertTitle>Teiginiai prieštarauja vienas kitam</AlertTitle>
-          <AlertDescription className="grid gap-3 text-warning-foreground">
-            {(["A", "B"] as const).map((side) => (
-              <div key={side} className="grid gap-1">
-                <p className="font-medium break-words">{conflict[`statement${side}`]}</p>
-                <p className="text-xs">{nameSource(conflict[`source${side}`])}</p>
+      {open.map((conflict) => {
+        const review = reviewReason(conflict);
+        return (
+          <Alert key={conflict.id} className="bg-warning text-warning-foreground">
+            <TriangleAlertIcon />
+            <AlertTitle>
+              {review ? "Galimas prieštaravimas" : "Teiginiai prieštarauja vienas kitam"}
+            </AlertTitle>
+            <AlertDescription className="grid gap-3 text-warning-foreground">
+              {review && <p>{review}</p>}
+              {(["A", "B"] as const).map((side) => (
+                <div key={side} className="grid gap-1">
+                  <p className="font-medium break-words">{conflict[`statement${side}`]}</p>
+                  <p className="text-xs">{nameSource(conflict[`source${side}`])}</p>
+                  {!review && (
+                    <Button
+                      variant="outline"
+                      className="justify-self-start text-foreground"
+                      onClick={() => chooseWinner(db, { conflict, questions, winner: side })}
+                    >
+                      <CheckIcon />
+                      Teisingas šis
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <div className="flex flex-wrap gap-2">
+                <Button variant="ghost" onClick={() => turnIntoQuestion(db, conflict)}>
+                  <CircleHelpIcon />
+                  Kurti klausimą
+                </Button>
                 <Button
-                  variant="outline"
-                  className="justify-self-start text-foreground"
-                  onClick={() => chooseWinner(db, { conflict, questions, winner: side })}
+                  variant="ghost"
+                  onClick={() => {
+                    setConflictStatus(db, conflict.id, "dismissed");
+                    notifyWithUndo("Prieštaravimas atmestas", () =>
+                      setConflictStatus(db, conflict.id, "open"),
+                    );
+                  }}
                 >
-                  <CheckIcon />
-                  Teisingas šis
+                  <XIcon />
+                  Tai ne prieštaravimas
                 </Button>
               </div>
-            ))}
-            <div className="flex flex-wrap gap-2">
-              <Button variant="ghost" onClick={() => turnIntoQuestion(db, conflict)}>
-                <CircleHelpIcon />
-                Kurti klausimą
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setConflictStatus(db, conflict.id, "dismissed");
-                  notifyWithUndo("Prieštaravimas atmestas", () =>
-                    setConflictStatus(db, conflict.id, "open"),
-                  );
-                }}
-              >
-                <XIcon />
-                Tai ne prieštaravimas
-              </Button>
-            </div>
-          </AlertDescription>
-        </Alert>
-      ))}
-      <Button
-        variant="outline"
-        className="justify-self-start"
+            </AlertDescription>
+          </Alert>
+        );
+      })}
+      <Generate
+        kind="consistency"
+        ideaId={idea.id}
+        label="Tikrinti prieštaravimus"
         disabled={check.isActive}
-        onClick={() => requestJob({ kind: "consistency", ideaId: idea.id, targetId: null })}
-      >
-        <ShieldCheckIcon />
-        Tikrinti prieštaravimus
-      </Button>
+      />
     </div>
   );
 };

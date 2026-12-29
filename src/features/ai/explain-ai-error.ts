@@ -17,6 +17,11 @@ const SLOW_DOWN =
 /** The first match wins, so a precise reason stands before the status that several reasons share. */
 const RULES: ReadonlyArray<AdviceRule> = [
   {
+    pattern: /OutputLimitError/,
+    text: "Šio modelio išvesties limito neužteko. DI nustatymuose pasirinkite kitą modelį.",
+    isFixedInSettings: true,
+  },
+  {
     pattern: /InvalidAiAnswerError/,
     text: "Modelis du kartus atsakė netinkamu formatu. Bandykite dar kartą arba pasirinkite kitą modelį.",
     isFixedInSettings: true,

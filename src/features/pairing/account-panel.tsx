@@ -8,6 +8,7 @@ import { useAppOwners, useEvolu, useEvoluApp } from "@/db/evolu";
 import { confirm } from "@/lib/confirm";
 import { formatDateTime } from "@/lib/format";
 import { notifyError } from "@/lib/notify";
+import { clearLog } from "@/features/debug-log/store";
 
 const VISIBLE_ID_CHARS = 8;
 
@@ -64,6 +65,7 @@ export const AccountList = () => {
     });
     if (!isConfirmed) return;
     const removed = await app.remove(id);
+    if (removed.ok) await clearLog(id).catch(() => notifyError("Nepavyko išvalyti DI žurnalo."));
     if (!removed.ok)
       notifyError("Paskyros pašalinti nepavyko", {
         description: removed.error.type,

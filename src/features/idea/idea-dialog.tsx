@@ -1,3 +1,5 @@
+import { IdeaCosts } from "@/features/costs/cost-view";
+import { InternalTools } from "@/features/routing/internal-tools";
 import {
   BookOpenIcon,
   CircleHelpIcon,
@@ -9,6 +11,7 @@ import {
   MicroscopeIcon,
   ScrollTextIcon,
   SearchXIcon,
+  CpuIcon,
   TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -116,6 +119,7 @@ const useSections = (idea: Idea) => {
         : null,
       content: <VerificationSection {...rows} items={items} />,
     },
+    tools: { title: "Vidinis DI kontekstas", icon: CpuIcon, content: <InternalTools {...rows} /> },
     logs: {
       title: "Fono darbų logai",
       icon: ScrollTextIcon,
@@ -177,6 +181,7 @@ const IdeaDetail = ({
     <>
       <IdeaHeader {...rows} onMove={(status) => moveIdea(idea.id, { status, beforeId: null })} />
       <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <IdeaCosts jobs={rows.jobs} questions={rows.questions} />
         <SectionList key={idea.status} idea={idea} views={views} hasConflicts={hasConflicts} />
       </div>
     </>

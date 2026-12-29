@@ -3,7 +3,8 @@ import path from "node:path";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const REVALIDATE = "no-cache";
 /** These paths keep their name between builds, so browsers must always ask for a newer copy. */
-const STABLE_NAMES = /^\/(?:index\.html|sw\.js|build\.json|manifest\.webmanifest|icons\/.*)$/;
+const STABLE_NAMES =
+  /^\/(?:index\.html|sw\.js|build\.json|manifest\.webmanifest|icons\/.*|inference\/.*)$/;
 
 export const loadBuildId = async (distDir: string): Promise<string> => {
   const file = Bun.file(path.join(distDir, "build.json"));

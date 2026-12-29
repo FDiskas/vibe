@@ -85,7 +85,9 @@ export const askInBackground = async (
   const run: AiRun = {
     jobId,
     request,
-    requestKey: await hashText(`${request.system}\n${request.user}`),
+    requestKey: await hashText(
+      JSON.stringify({ ...request, credential: { ...request.credential, secret: undefined } }),
+    ),
   };
   const worker = await findServiceWorker(jobId);
   signal.throwIfAborted();

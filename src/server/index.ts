@@ -53,6 +53,7 @@ const startDevelopment = async () => {
     import("../../build/evolu-assets"),
   ]);
   const assets = await buildEvoluAssets();
+  const { inferenceAssets } = await import("../../build/inference");
   return Bun.serve({
     port: config.port,
     maxRequestBodySize: MAX_REQUEST_BYTES,
@@ -65,6 +66,10 @@ const startDevelopment = async () => {
         const asset = assets.get(name);
         return asset ? new Response(asset) : new Response("Not found", { status: 404 });
       },
+      "/inference/:name": async (request: Bun.BunRequest) =>
+        new Response((await inferenceAssets()).get(request.params.name!), {
+          headers: { "cache-control": "no-store" },
+        }),
       "/*": page,
     },
   });

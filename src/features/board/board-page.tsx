@@ -105,7 +105,7 @@ export const BoardPage = () => {
             </BoardColumn>
           ))}
         </div>
-        <ScrollBar orientation="horizontal" />
+        <ScrollBar className="max-sm:hidden" orientation="horizontal" />
       </ScrollArea>
       <DragOverlay>
         {dragged && (

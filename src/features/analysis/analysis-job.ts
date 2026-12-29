@@ -4,7 +4,7 @@ import { toFlag } from "@/db/values";
 import { resolvedQuestions } from "@/features/ai/idea-context";
 import { isIdeaImage } from "@/features/attachments/attachment-store";
 import { loadIdea } from "@/features/board/idea-store";
-import { changeIdeaStatus } from "@/features/board/status-flow";
+import { moveIdeaToStatus } from "@/features/board/idea-store";
 import { buildExport } from "@/features/export/build-export";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import { SELF_CONTAINED_RULES } from "@/features/proposals/precise-description-job";
@@ -89,6 +89,6 @@ export const analyzeIdea: JobHandler = async ({ db, ideaId, ask, setup }) => {
   }
   const current = await loadIdea(db, ideaId);
   if (analysis.blockers.length > 0 && current?.status === "analyzing") {
-    await changeIdeaStatus(db, ideaId, "questions");
+    await moveIdeaToStatus(db, ideaId, "questions");
   }
 };

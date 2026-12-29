@@ -1,3 +1,4 @@
+import { TIERS } from "@/features/routing/policy";
 import { createIdFromString } from "@evolu/common";
 import { useMemo } from "react";
 import { z } from "zod";
@@ -21,6 +22,15 @@ export type AnswerLanguage = keyof typeof ANSWER_LANGUAGES;
 
 /** Every synced setting with the value used until the user picks one. */
 const settingSchemas = {
+  policy: z.record(z.string(), z.enum(TIERS)).catch({}),
+  cheapModels: z.record(z.string(), z.string()).catch({}),
+  budget: z.number().nonnegative().catch(0),
+  rates: z
+    .record(
+      z.string(),
+      z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]),
+    )
+    .catch({}),
   theme: z.enum(THEMES).catch("system"),
   answerLanguage: z.enum(["lt", "en"]).catch("lt"),
   providerId: z.enum(PROVIDER_IDS).nullable().catch(null),

@@ -1,3 +1,4 @@
+import { inferenceAssets } from "./inference";
 import { cp, rm } from "node:fs/promises";
 import path from "node:path";
 import tailwind from "bun-plugin-tailwind";
@@ -95,6 +96,8 @@ await Promise.all([
   addHeadLinks(),
 ]);
 await buildServiceWorker();
+for (const [name, file] of await inferenceAssets())
+  await Bun.write(path.join(outdir, "inference", name), file);
 await Bun.write(path.join(outdir, "build.json"), JSON.stringify({ buildId }));
 
 const KIB = 1024;
