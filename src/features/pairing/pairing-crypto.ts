@@ -11,7 +11,6 @@ const BASE64_URL = { alphabet: "base64url", omitPadding: true } as const;
 
 const payloadSchema = z.object({
   mnemonic: z.string(),
-  accessToken: z.string().nullable(),
 });
 export type PairingPayload = z.infer<typeof payloadSchema>;
 

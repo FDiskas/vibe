@@ -1,5 +1,5 @@
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { DraftNote } from "@/components/draft-note";
 import { MarkdownEditor } from "@/components/markdown/markdown-editor";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,12 @@ import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { useDraft } from "@/lib/use-draft";
 import { createIdea } from "./idea-store";
 
-export const NewIdeaDialog = () => {
+interface NewIdeaDialogProps {
+  /** The button that opens the dialog. */
+  readonly trigger: ReactElement;
+}
+
+export const NewIdeaDialog = ({ trigger }: NewIdeaDialogProps) => {
   const db = useEvolu();
   const ideas = useAllRows("idea");
   const attachFiles = useAttachFiles();
@@ -51,12 +56,7 @@ export const NewIdeaDialog = () => {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger asChild>
-        <Button>
-          <PlusIcon />
-          Nauja idėja
-        </Button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-2xl">
         <form
           className="grid min-w-0 gap-4"

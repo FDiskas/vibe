@@ -8,13 +8,15 @@ import { openaiCompatibleText } from "@tanstack/ai-openai/compatible";
 import { webSearchTool as openAiSearchTool } from "@tanstack/ai-openai/tools";
 import { createOpenRouterText } from "@tanstack/ai-openrouter";
 import { webSearchTool as openRouterSearchTool } from "@tanstack/ai-openrouter/tools";
-import type { CompletionRequest } from "@/shared/ai-contract";
-import type { KeyProviderId } from "@/shared/providers";
+import type { ProviderId } from "@/shared/providers";
+import type { CompletionRequest } from "../ai-request";
 import { ProviderError } from "./provider-error";
 
 const MAX_SEARCHES = 6;
 /** Local servers such as Ollama need no key, but the client library rejects an empty one. */
 const NO_KEY_PLACEHOLDER = "none";
+/** The libraries refuse to run in a browser by default. Here the key belongs to the person using it. */
+const IN_BROWSER = { dangerouslyAllowBrowser: true } as const;
 
 /** The user picks models at run time, so ids go beyond the literal types of the library. */
 type ModelOf<Factory extends (model: never, ...rest: never[]) => unknown> = Parameters<Factory>[0];
@@ -25,14 +27,22 @@ interface ChatSetup {
   readonly modelOptions?: Record<string, unknown>;
 }
 
-const setups: Record<KeyProviderId, (request: CompletionRequest) => ChatSetup> = {
+const setups: Record<ProviderId, (request: CompletionRequest) => ChatSetup> = {
   openai: ({ model, credential }) => ({
-    adapter: createOpenaiChat(model as ModelOf<typeof createOpenaiChat>, credential.secret),
+    adapter: createOpenaiChat(
+      model as ModelOf<typeof createOpenaiChat>,
+      credential.secret,
+      IN_BROWSER,
+    ),
     searchTools: [openAiSearchTool({ type: "web_search" })],
     modelOptions: { store: false },
   }),
   anthropic: ({ model, credential }) => ({
-    adapter: createAnthropicChat(model as (typeof ANTHROPIC_MODELS)[number], credential.secret),
+    adapter: createAnthropicChat(model as (typeof ANTHROPIC_MODELS)[number], credential.secret, {
+      ...IN_BROWSER,
+      // Otherwise the library presents a subscription token as if Claude Code sent it.
+      auth: "api-key",
+    }),
     searchTools: [
       anthropicSearchTool({
         type: "web_search_20250305",
@@ -53,7 +63,7 @@ const setups: Record<KeyProviderId, (request: CompletionRequest) => ChatSetup> =
     adapter: openaiCompatibleText(model, {
       baseURL: credential.baseUrl ?? "",
       apiKey: credential.secret || NO_KEY_PLACEHOLDER,
-      fetchOptions: { redirect: "error" },
+      ...IN_BROWSER,
     }),
     searchTools: [],
   }),
@@ -88,12 +98,12 @@ const collectText = async (stream: AsyncIterable<StreamChunk>): Promise<string> 
   return text;
 };
 
-export const completeWithApi = (
-  provider: KeyProviderId,
+export const completeRequest = async (
   request: CompletionRequest,
   signal: AbortSignal | undefined,
 ): Promise<string> => {
-  const { adapter, searchTools, modelOptions } = setups[provider](request);
+  signal?.throwIfAborted();
+  const { adapter, searchTools, modelOptions } = setups[request.credential.provider](request);
   const abortController = new AbortController();
   signal?.addEventListener("abort", () => abortController.abort(signal.reason), { once: true });
 
@@ -101,6 +111,8 @@ export const completeWithApi = (
     adapter,
     threadId: crypto.randomUUID(),
     stream: true as const,
+    // The library would write raw provider errors, which can hold the key, to the console.
+    debug: false,
     abortController,
     systemPrompts: [request.system],
     messages: [

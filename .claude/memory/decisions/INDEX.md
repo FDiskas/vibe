@@ -1,2 +1,2 @@
 - [stack-decisions](stack-decisions.md) — Bun only, cn package, secrets sync via Evolu, Dokploy; these win over the spec. tags: vite, tailwind, spec
-- [ai-access](ai-access.md) — subscription CLIs next to API keys, terms caveat, why not ai-react. tags: claude, codex, gemini, agy, oauth, tanstack
+- [ai-access](ai-access.md) — AI runs in the browser (jobs in the service worker) with own keys; why no subscriptions and no AI on the server. tags: claude, background, chatgpt, openrouter, oauth, cors, tanstack

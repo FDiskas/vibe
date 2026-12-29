@@ -11,10 +11,12 @@
     "lint": "oxlint",
     "fmt": "bun fmt src build tests",
     "test": "bun test",
-    "e2e": "bun run --parallel --no-exit-on-error e2e:flow e2e:devices e2e:editor",
+    "e2e": "bun run --parallel --no-exit-on-error e2e:flow e2e:devices e2e:editor e2e:sign-in e2e:background",
     "e2e:flow": "bun tests/e2e/flow.ts",
     "e2e:devices": "bun tests/e2e/devices.ts",
     "e2e:editor": "bun tests/e2e/editor-and-update.ts",
+    "e2e:sign-in": "bun tests/e2e/sign-in.ts",
+    "e2e:background": "bun tests/e2e/background-jobs.ts",
     "verify": "bun run --parallel --no-exit-on-error typecheck lint test build"
   },
   "dependencies": {

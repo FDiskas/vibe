@@ -1,8 +1,6 @@
 import type { JobLog } from "@/db/rows";
 
 const EXPLANATIONS: ReadonlyArray<readonly [pattern: RegExp, text: string]> = [
-  [/UNAUTHORIZED/, "Serveris prašo prieigos rakto. Įveskite jį nustatymuose."],
-  [/ClientDisabled/, "DI prenumerata serveryje išjungta. Pasirinkite kitą tiekėją nustatymuose."],
   [
     /\b(?:401|403)\b|invalid.*(?:key|token)|sign(?:ed)? ?-?(?:in|out)|log ?in/i,
     "DI tiekėjas nepriėmė prisijungimo. Patikrinkite jį nustatymuose.",

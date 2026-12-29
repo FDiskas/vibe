@@ -15,6 +15,7 @@ updated: 2026-12-29
 - Another browser can join by scanning a short QR code.
 - Workers must update by themselves on every deployment.
 - Deployment is Dokploy with a custom Evolu relay.
+- The app is public, for many unknown users. The server does as little as possible: files and pairing codes only.
 
 ### Why
 The owner asked for each point after the spec was written. The spec still says that keys must never be in Evolu data, so a reader of the spec alone would "fix" correct code.

@@ -7,13 +7,13 @@ import {
   encryptPayload,
   readPairingCode,
 } from "@/features/pairing/pairing-crypto";
-import { assertAllowedEndpoint } from "@/server/ai/endpoint-guard";
 import { loadConfig } from "@/server/config";
 import { createPairingStore } from "@/server/pairing-store";
+import { createSecurityHeaders } from "@/server/security-headers";
 import { PAIRING_TTL_MS } from "@/shared/limits";
 
 describe("pairing", () => {
-  const payload = { mnemonic: "vienas du trys", accessToken: "raktas" };
+  const payload = { mnemonic: "vienas du trys" };
 
   test("the link is short and gives the code back", () => {
     const code = createPairingCode();
@@ -46,20 +46,6 @@ describe("pairing", () => {
   });
 });
 
-describe("custom endpoint", () => {
-  test.each([
-    "http://127.0.0.1:1234",
-    "http://169.254.169.254/latest",
-    "http://[::1]/",
-    "file:///etc/passwd",
-  ])("blocks %s", (url) => {
-    expect(assertAllowedEndpoint(url, false)).rejects.toThrow();
-  });
-  test("allows a private address when the owner turned it on", () => {
-    expect(assertAllowedEndpoint("http://127.0.0.1:1234", true)).resolves.toBeUndefined();
-  });
-});
-
 describe("loadConfig", () => {
   test("changes an https relay address to a secure socket", () => {
     expect(loadConfig({ EVOLU_RELAY_URL: "https://relay.a.lt" }).relayUrl).toBe(
@@ -69,11 +55,19 @@ describe("loadConfig", () => {
   test("works without any variable", () => {
     expect(loadConfig({})).toMatchObject({
       relayUrl: null,
-      accessToken: null,
       port: 3000,
     });
   });
   test("explains a wrong value", () => {
     expect(() => loadConfig({ EVOLU_RELAY_URL: "relay" })).toThrow("ws://");
   });
+});
+
+test("the page may call AI providers and the relay, but runs only its own code", () => {
+  const policy = createSecurityHeaders({ port: 1, relayUrl: "wss://relay.a.lt/" })[
+    "content-security-policy"
+  ]!;
+  expect(policy).toContain("connect-src 'self' https: http://localhost:*");
+  expect(policy).toContain("wss://relay.a.lt");
+  expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval';");
 });

@@ -28,6 +28,12 @@ export const formatBytes = (bytes: number): string => {
   return `${decimalFormat.format(bytes / BYTES_PER_UNIT ** unit)} ${BYTE_UNITS[unit]}`;
 };
 
+/** Shows a short duration with tenths of a second, for example 0,8 s. */
+export const formatResponseTime = (milliseconds: number): string =>
+  milliseconds < SECONDS_PER_MINUTE * MS_PER_SECOND
+    ? `${decimalFormat.format(milliseconds / MS_PER_SECOND)} s`
+    : formatElapsed(milliseconds);
+
 /** Shows a duration as minutes and seconds, for example 0:42. */
 export const formatElapsed = (milliseconds: number): string => {
   const seconds = Math.max(0, Math.floor(milliseconds / MS_PER_SECOND));

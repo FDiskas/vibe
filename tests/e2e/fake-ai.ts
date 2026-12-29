@@ -57,6 +57,21 @@ const toStream = (text: string): Response =>
     },
   );
 
+/** The app calls the provider from the page, so the provider must allow other origins. */
+const allowBrowser = (response: Response): Response => {
+  response.headers.set("access-control-allow-origin", "*");
+  return response;
+};
+const answerPreflight = (request: Request): Response => {
+  const requested = request.headers.get("access-control-request-headers") ?? "";
+  return allowBrowser(
+    new Response(null, { headers: { "access-control-allow-headers": requested } }),
+  );
+};
+
+const listModels = () =>
+  Response.json({ object: "list", data: [{ id: "fake-model", object: "model" }] });
+
 export const startFakeAi = (port: number): FakeAi => {
   let failure: string | null = null;
   let askedQuestions = 0;
@@ -152,12 +167,11 @@ export const startFakeAi = (port: number): FakeAi => {
   const server = Bun.serve({
     port,
     routes: {
-      "/v1/models": () =>
-        Response.json({
-          object: "list",
-          data: [{ id: "fake-model", object: "model" }],
-        }),
-      "/v1/chat/completions": complete,
+      "/v1/models": { GET: () => allowBrowser(listModels()), OPTIONS: answerPreflight },
+      "/v1/chat/completions": {
+        POST: async (request) => allowBrowser(await complete(request)),
+        OPTIONS: answerPreflight,
+      },
     },
   });
   const fake: FakeAi = {

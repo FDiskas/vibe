@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { EvoluAppProvider, type App } from "@/db/evolu";
 import { AttachDialog } from "@/features/attachments/attach-dialog";
 import { queryClient } from "@/lib/api";
-import type { PublicConfig } from "@/shared/ai-contract";
+import type { PublicConfig } from "@/shared/api-contract";
 import { AppShell, BoardSkeleton } from "./app-shell";
 import { DatabaseAlert } from "./database-alert";
 import { ErrorBoundary } from "./error-boundary";

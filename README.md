@@ -4,7 +4,8 @@ A local-first board that turns a raw idea into a precise product description for
 
 - Ideas live in the browser (Evolu, SQLite). The board works without a network.
 - Devices sync through an Evolu relay, which sees only encrypted data.
-- The app server (Bun) serves the page, forwards AI requests and hands over pairing codes. It stores no ideas and no keys.
+- AI requests go from the browser straight to the provider, with the user's own key.
+- The app server (Bun) only serves files and hands over pairing codes. It gets no ideas and no keys, so many people can use one small server.
 
 ## Start
 
@@ -35,23 +36,20 @@ docker compose up --build
 
 This starts the app on port 3000 and the relay on port 4000. If a port is taken, set `APP_PORT` or `RELAY_PORT` in `.env`. After a change of `RELAY_PORT`, change `EVOLU_RELAY_URL` too, because the browser uses that address.
 
-Two volumes hold data:
-
-- `evolu-relay-data`: the encrypted database of the relay.
-- `ai-client-home`: the sign-in of the AI client programs.
+The `evolu-relay-data` volume holds the encrypted database of the relay. The app itself stores nothing on the server.
 
 ## Dokploy
 
 1. Create a **Compose** service from this repository. Set the compose path to `docker-compose.dokploy.yml`.
-2. In **Environment**, set:
-   - `EVOLU_RELAY_URL=wss://relay.example.com`
-   - `APP_ACCESS_TOKEN`: a long random text, for example from `openssl rand -base64 32`
+2. In **Environment**, set `EVOLU_RELAY_URL=wss://relay.example.com`.
 3. In **Domains**, add one domain for `app` (port 3000) and one for `evolu-relay` (port 4000). Turn on HTTPS for both.
 4. Deploy.
 
+Anyone who opens the address can make an account. Each account may keep up to `EVOLU_RELAY_MAX_OWNER_BYTES` on the relay (1 GiB by default), so choose a value that fits your disk.
+
 If your relay already runs somewhere else, delete the `evolu-relay` service from the file and set `EVOLU_RELAY_URL` to the address of your relay.
 
-HTTPS is required outside `localhost`. The browser database, the service worker and the clipboard work only on a secure page, and a secure page can connect only to a `wss://` relay. Any other reverse proxy works too when it passes WebSocket connections to the relay and does not cut AI answers, which can take minutes.
+HTTPS is required outside `localhost`. The browser database, the service worker and the clipboard work only on a secure page, and a secure page can connect only to a `wss://` relay. Any other reverse proxy works too when it passes WebSocket connections to the relay.
 
 ### Updates
 
@@ -59,40 +57,28 @@ Every build has a new id. The Evolu workers and the service worker cache carry i
 
 ## AI providers
 
-Choose one in **Nustatymai → DI**.
+Each user connects their own account in **Nustatymai → DI**. The browser sends AI requests straight to the provider, so the app server never sees a key or an answer.
 
 | Provider | Sign-in | Cost |
 | --- | --- | --- |
-| Claude subscription | Official `claude` program on the server | Your Claude plan |
-| ChatGPT subscription | Official `codex` program on the server | Your ChatGPT plan |
-| Gemini subscription | Official `agy` (Antigravity) program on the server | Your Google AI Pro or Ultra plan |
-| OpenRouter | OAuth or API key | Per use |
-| Anthropic, OpenAI, Gemini | API key | Per use |
-| OpenAI-compatible | Address and optional key | Depends on the server |
+| OpenRouter (Claude, GPT, Gemini and others) | Allow access in the window that opens. The key arrives by itself | OpenRouter credits |
+| Anthropic, OpenAI, Google Gemini | Create a key in the window that opens and paste it | Per use, at the provider |
+| OpenAI-compatible | Address and optional key | Depends on the service |
 
-### Subscription sign-in
+An OpenAI-compatible service must allow requests from other websites (CORS). For Ollama on your own computer, set `OLLAMA_ORIGINS` to the address of this app. The address must start with `https://`, `http://localhost` or `http://127.0.0.1`.
 
-The subscription options work only when `APP_ACCESS_TOKEN` is set, because they use your personal plan. Sign in once in the terminal of the app container (in Dokploy: **Terminal**):
+### Why there are no subscriptions
 
-```bash
-claude auth login
-codex login --device-auth
-agy login --no-browser
-```
-
-The sign-in stays in the `ai-client-home` volume. For Claude you can instead set `CLAUDE_CODE_OAUTH_TOKEN` to the result of `claude setup-token`.
-
-`agy` prints a link. Open it on any device, sign in with a personal Google account and paste the code back. Without the image, install `agy` 1.6 or later yourself.
-
-The app runs the unmodified programs and never reads their tokens. Use this only for yourself: do not let other people work through your subscription, and check that the current terms of your plan allow this use.
+- [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) and [Google](https://antigravity.google/terms) do not let other apps use a subscription login, also when it stays on the user's device.
+- [OpenAI](https://developers.openai.com/siwc/token-sharing-open-source) allows it only when the app runs on the user's own computer. A hosted app must complete OpenAI's interest form first.
 
 ### Keys
 
-- API keys and the OpenRouter token are rows in the Evolu database, so they sync to your devices with end-to-end encryption.
-- The browser sends a key to the app server with each AI request. The server uses it once and does not store or log it.
+- Keys are rows in the Evolu database of the browser. They sync to the user's other devices with end-to-end encryption, so the relay cannot read them.
 - Keys are not part of exports, backups or job logs.
 - Evolu keeps the history of deleted rows. To stop a key for certain, revoke it at the provider.
 - The recovery phrase opens everything, including the keys. Keep it like a password.
+- The security policy lets the page run only its own scripts. It allows connections to any `https` address, because users can enter their own AI service.
 
 ## More devices
 
@@ -112,8 +98,9 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 
 | Folder | Content |
 | --- | --- |
-| `src/shared` | Facts used by both sides: statuses, limits, providers, the API contract, secret removal |
-| `src/server` | Bun server, oRPC router, AI adapters, pairing store |
+| `src/shared` | Common facts: statuses, limits, providers, the API contract, secret removal |
+| `src/server` | Bun server, oRPC router, pairing store |
+| `src/features/ai` | AI requests from the browser, with one adapter for each provider |
 | `src/db` | Evolu schema and queries |
 | `src/features/<domain>` | One folder per domain, with its logic, store and components |
 | `src/app` | Shell, routes, theme, update handling |
@@ -127,8 +114,11 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 
 ## Design choices
 
-- **AI jobs run in the open tab.** They are stored as `jobLog` rows. After a reload, an unfinished job shows as interrupted and waits for the user. Nothing restarts by itself.
-- **`@tanstack/ai` runs on the server, without `@tanstack/ai-react`.** The React hooks keep a chat in the memory of a component. Here an answer must be saved, synced and visible on another device, so Evolu already holds that state.
+- **AI jobs run in the service worker, outside the page.** They are stored as `jobLog` rows. A reload does not cancel a request and does not send it again: the page runs the job from its start, and the worker returns the running or stored answer. The worker keeps the answer on the device, without the key, until a page collects it.
+- **The browser limits background work.** After the last tab closes, the browser can stop the worker, usually within minutes. Such a job shows as interrupted and waits for the user, because a new request can cost money.
+- **Stopping a job** changes its `jobLog` row, so it works from any tab or device. "Sustabdyti DI darbus" in the header stops all jobs.
+- **`bun run dev` has no service worker.** There, requests run in the page, and a reload interrupts them.
+- **`@tanstack/ai` runs without `@tanstack/ai-react`.** The React hooks keep a chat in the memory of a component. Here an answer must be saved, synced and visible on another device, so Evolu already holds that state.
 - **The consistency check** receives the description, the questions with decisions and the glossary, never the discussions.
 - **The export** is built from data by code, not written by AI. "Sugeneruoti iš naujo" builds it again and runs the consistency check. An accepted correction from the analysis replaces only the description part, and it is dropped when the description or a decision changes.
 - **A finding that is imported again** after it was marked done goes back to waiting. A rejected finding stays rejected.

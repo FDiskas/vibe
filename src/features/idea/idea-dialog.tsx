@@ -12,7 +12,7 @@ import {
   TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { boardPath, navigate } from "@/app/router";
 import { EmptyState } from "@/components/empty-state";
 import {
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAllRows, useIdeaRows } from "@/db/queries";
 import type { Idea } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
@@ -145,7 +146,10 @@ const SectionList = ({
                 {count > 0 && <Badge variant="secondary">{count}</Badge>}
               </span>
             </AccordionTrigger>
-            <AccordionContent className="min-w-0">{content}</AccordionContent>
+            <AccordionContent className="min-w-0">
+              {/* A section that still loads its rows must not hide the whole dialog. */}
+              <Suspense fallback={<Skeleton className="h-24 w-full" />}>{content}</Suspense>
+            </AccordionContent>
           </AccordionItem>
         );
       })}

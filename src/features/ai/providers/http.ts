@@ -22,7 +22,7 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-/** Redirects are refused so that a custom endpoint cannot forward a request to a private host. */
+/** Redirects are refused so that an endpoint cannot forward the key to another host. */
 export const requestJson = async ({ url, headers }: JsonRequest): Promise<unknown> => {
   const response = await fetch(url, {
     headers: { accept: "application/json", ...headers },

@@ -13,8 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useEvolu } from "@/db/evolu";
-import { useQuestionComments } from "@/db/queries";
-import type { Attachment, JobLog, Question } from "@/db/rows";
+import type { Attachment, Comment, JobLog, Question } from "@/db/rows";
 import { useRequestJob } from "@/features/ai/use-request-job";
 import { useAttachFiles } from "@/features/attachments/use-attachments";
 import { CommentComposer } from "@/features/comments/comment-composer";
@@ -36,13 +35,13 @@ const STATUS_LABELS = {
 
 interface QuestionCardProps {
   readonly question: Question;
+  readonly comments: ReadonlyArray<Comment>;
   readonly jobs: ReadonlyArray<JobLog>;
   readonly attachments: ReadonlyArray<Attachment>;
 }
 
-const QuestionDiscussion = ({ question, jobs, attachments }: QuestionCardProps) => {
+const QuestionDiscussion = ({ question, comments, jobs, attachments }: QuestionCardProps) => {
   const db = useEvolu();
-  const comments = useQuestionComments(question.id);
   const requestJob = useRequestJob();
   const attachFiles = useAttachFiles();
   const reply = useJob(jobs, "question-reply", question.id);
@@ -103,7 +102,7 @@ const QuestionActions = ({ question }: Pick<QuestionCardProps, "question">) => {
   );
 };
 
-export const QuestionCard = ({ question, jobs, attachments }: QuestionCardProps) => {
+export const QuestionCard = ({ question, comments, jobs, attachments }: QuestionCardProps) => {
   const [isOpen, setIsOpen] = useState(question.status === "open");
   const [lastStatus, setLastStatus] = useState(question.status);
   if (lastStatus !== question.status) {
@@ -141,7 +140,12 @@ export const QuestionCard = ({ question, jobs, attachments }: QuestionCardProps)
                 <MarkdownView markdown={question.decisionMarkdown} />
               </div>
             )}
-            <QuestionDiscussion question={question} jobs={jobs} attachments={attachments} />
+            <QuestionDiscussion
+              question={question}
+              comments={comments}
+              jobs={jobs}
+              attachments={attachments}
+            />
             {question.status !== "cancelled" && <ManualDecision question={question} />}
             <QuestionActions question={question} />
           </CardContent>

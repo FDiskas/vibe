@@ -2,14 +2,15 @@ import { useMutation } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleXIcon, Loader2Icon, PlugZapIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { api, describeError } from "@/lib/api";
+import { askProvider } from "@/features/ai/ask-provider";
+import { describeError } from "@/lib/api";
 import { formatElapsed } from "@/lib/format";
 import { sanitizeSecrets } from "@/shared/sanitize";
 import type { AiSetup } from "./setting-store";
 
 const testConnection = async ({ credential, model, capabilities }: AiSetup): Promise<number> => {
   const startedAt = Date.now();
-  const { text } = await api.ai.complete({
+  const text = await askProvider({
     credential,
     model,
     capabilities,

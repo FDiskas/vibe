@@ -8,6 +8,7 @@ const outdir = path.resolve(process.env.DIST_DIR ?? path.join(root, "dist"));
 const buildId = process.env.VIBE_BUILD_ID;
 if (!buildId) throw new Error("Start the build with `bun run build`, which sets VIBE_BUILD_ID.");
 
+const NODE_ENV_DEFINE = { "process.env.NODE_ENV": JSON.stringify("production") };
 const NOT_PRECACHED = /(?:\.map|build\.json|sw\.js)$/;
 
 const buildApp = () =>
@@ -23,7 +24,7 @@ const buildApp = () =>
       chunk: "assets/[name]-[hash].[ext]",
       asset: "assets/[name]-[hash].[ext]",
     },
-    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    define: NODE_ENV_DEFINE,
     plugins: [tailwind, evoluAssetsPlugin],
   });
 
@@ -52,16 +53,36 @@ const listPrecachedUrls = async (): Promise<string[]> => {
     .map((file) => `/${file.replaceAll("\\", "/")}`);
 };
 
+/** A service worker cannot import modules on demand, so its provider libraries are one classic script. */
+const buildProviderScript = async (): Promise<string> => {
+  const { outputs } = await Bun.build({
+    entrypoints: [path.join(root, "src/features/ai/background/provider-script.ts")],
+    outdir,
+    target: "browser",
+    format: "iife",
+    minify: true,
+    naming: "assets/[name]-[hash].[ext]",
+    define: NODE_ENV_DEFINE,
+  });
+  return `/assets/${path.basename(outputs[0]!.path)}`;
+};
+
 const buildServiceWorker = async (): Promise<void> => {
+  // The list is read first, because the browser keeps scripts of the worker outside this cache.
+  const precachedUrls = await listPrecachedUrls();
+  const providerScript = await buildProviderScript();
   await Bun.build({
     entrypoints: [path.join(root, "src/sw.ts")],
     outdir,
     target: "browser",
+    format: "iife",
     minify: true,
     naming: "[name].[ext]",
     define: {
+      ...NODE_ENV_DEFINE,
       __BUILD_ID__: JSON.stringify(buildId),
-      __PRECACHE__: JSON.stringify(await listPrecachedUrls()),
+      __PRECACHE__: JSON.stringify(precachedUrls),
+      __PROVIDER_SCRIPT__: JSON.stringify(providerScript),
     },
   });
 };

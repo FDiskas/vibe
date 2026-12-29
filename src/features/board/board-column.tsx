@@ -9,10 +9,12 @@ import { IDEA_STATUS_ICONS } from "./status-icons";
 interface BoardColumnProps {
   readonly status: IdeaStatus;
   readonly count: number;
+  /** A control at the end of the header. */
+  readonly action?: ReactNode;
   readonly children: ReactNode;
 }
 
-export const BoardColumn = ({ status, count, children }: BoardColumnProps) => {
+export const BoardColumn = ({ status, count, action, children }: BoardColumnProps) => {
   const { setNodeRef, isOver } = useDroppable({
     id: `column:${status}`,
     data: { status, beforeId: null },
@@ -35,6 +37,7 @@ export const BoardColumn = ({ status, count, children }: BoardColumnProps) => {
         <Badge variant="secondary" className="ml-auto tabular-nums" aria-label={`Idėjų: ${count}`}>
           {count}
         </Badge>
+        {action}
       </header>
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block">
         <ul className="grid gap-2 p-2 pt-0">{children}</ul>

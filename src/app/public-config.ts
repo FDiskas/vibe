@@ -2,12 +2,11 @@ import { createContext, useContext } from "react";
 import { api } from "@/lib/api";
 import { LOCAL_KEYS } from "@/lib/local-keys";
 import { readLocal, writeLocal } from "@/lib/local-store";
-import { publicConfigSchema, type PublicConfig } from "@/shared/ai-contract";
+import { publicConfigSchema, type PublicConfig } from "@/shared/api-contract";
 import { CONFIG_REQUEST_TIMEOUT_MS } from "@/shared/limits";
 
 const OFFLINE_CONFIG: PublicConfig = {
   relayUrl: null,
-  accessTokenRequired: false,
   buildId: "",
 };
 

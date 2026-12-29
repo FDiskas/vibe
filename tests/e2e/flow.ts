@@ -4,21 +4,17 @@ import type { Page } from "playwright";
 import { createImage } from "./create-image";
 import { PLANTED_CONFLICT, QUESTION_TITLES } from "./fake-ai";
 import { check, createCamera, newDevice, outDir } from "./harness";
-import { button, giveAccessToken, section, typeInEditor } from "./page-actions";
-import { ACCESS_TOKEN, runWithStack, type Stack } from "./stack";
+import { button, section, typeInEditor, watchDialog } from "./page-actions";
+import { runWithStack, type Stack } from "./stack";
 
 const SECRET_KEY = "sk-e2e-SECRET-1234567890abcdef";
 const TITLE = "Laiko rezervacija";
+const SLOW_ANSWER_MS = 8000;
 const capture = await createCamera();
 let stack: Stack;
 
 const configureAi = async (page: Page): Promise<void> => {
   await page.goto(`${stack.url}/settings/ai`);
-  await page.getByLabel("Serverio prieigos raktas").first().fill(ACCESS_TOKEN);
-  await page.getByRole("button", { name: "Įrašyti" }).first().click();
-  await page.getByText("Prieigos raktas priimtas").waitFor();
-  const isStillAsking = page.getByRole("dialog");
-  if (await isStillAsking.isVisible()) await page.keyboard.press("Escape");
   await page.locator("#provider").click();
   await page.getByRole("option", { name: /suderinamas/i }).click();
   await page.getByLabel("Adresas").fill(stack.ai.url);
@@ -58,6 +54,15 @@ const createIdea = async (page: Page): Promise<void> => {
     .waitFor();
 };
 
+/** A section loads its own data when it opens for the first time. */
+const openAnalysis = async (page: Page): Promise<void> => {
+  const stopWatching = await watchDialog(page);
+  await section(page, "Analizė");
+  await button(page, "Pradėti").waitFor();
+  const framesGone = await stopWatching();
+  check("opening a section does not reload the window", framesGone === 0, `${framesGone} frames`);
+};
+
 const discuss = async (page: Page): Promise<void> => {
   await button(page, "Aptarti idėją").click();
   await page
@@ -76,6 +81,34 @@ const discuss = async (page: Page): Promise<void> => {
   const { imageCount } = stack.ai.requests.at(-1)!;
   check("3 discussion answers and receives the image", imageCount === 1, `${imageCount} image`);
   await capture(page, "idea-1-idea");
+};
+
+/** The answer is slow here, so the board is open while the job still runs. */
+const watchBoardIndicator = async (page: Page): Promise<void> => {
+  const originalDelayMs = stack.ai.delayMs;
+  stack.ai.delayMs = SLOW_ANSWER_MS;
+  await button(page, "Aptarti idėją").click();
+  await page
+    .getByText(/praėjo/)
+    .first()
+    .waitFor();
+  await page.keyboard.press("Escape");
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: TITLE }) });
+  const indicator = card.getByText("Amber analizuoja idėją");
+  await indicator.waitFor();
+  await capture(page, "board-ai-working");
+  await indicator.waitFor({ state: "detached", timeout: 2 * SLOW_ANSWER_MS });
+  check("the board shows AI work on a card only while it runs", true);
+  stack.ai.delayMs = originalDelayMs;
+  await page.getByRole("link", { name: TITLE }).click();
+};
+
+const openFromPlaceholder = async (page: Page): Promise<void> => {
+  await page.goto(stack.url);
+  await page.getByRole("listitem").getByRole("button", { name: "Nauja idėja" }).click();
+  await page.getByLabel("Pavadinimas").waitFor();
+  check("the empty card opens the new idea dialog", true);
+  await page.keyboard.press("Escape");
 };
 
 const forceFailure = async (page: Page): Promise<void> => {
@@ -115,9 +148,12 @@ const answerQuestions = async (page: Page): Promise<void> => {
   await page.getByText("Supratau.").waitFor();
   await capture(page, "idea-2-questions");
   stack.ai.plantConflict = true;
+  const stopWatching = await watchDialog(page);
   await button(page, "Priimti").click();
   await page.getByText(QUESTION_TITLES[1]!).first().waitFor();
   await page.waitForTimeout(1500);
+  const framesGone = await stopWatching();
+  check("a new question does not reload the window", framesGone === 0, `${framesGone} frames`);
   const checks = stack.ai.requests.filter(({ task }) => task === "consistency_check");
   const isClean =
     checks.length > 0 &&
@@ -282,7 +318,6 @@ const restoreBackup = async (): Promise<void> => {
   await page.goto(`${stack.url}/settings/stats`);
   await page.getByText("eskizas.png").waitFor();
   await page.goto(stack.url);
-  await giveAccessToken(page);
   await page.getByRole("link", { name: TITLE }).click();
   const image = page.getByRole("img", { name: /klaida/ }).first();
   await image.waitFor();
@@ -297,8 +332,11 @@ await runWithStack({ name: "flow", portOffset: 0 }, async (started) => {
   await capture(page, "onboarding");
   await button(page, "Pradėti be DI").click();
   await configureAi(page);
+  await openFromPlaceholder(page);
   await createIdea(page);
+  await openAnalysis(page);
   await discuss(page);
+  await watchBoardIndicator(page);
   await forceFailure(page);
   await answerQuestions(page);
   await exportText(page);

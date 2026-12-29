@@ -3,11 +3,11 @@ import { contentIdOf, findUnusedHashes } from "@/features/attachments/attachment
 import {
   AttachmentDamagedError,
   countChunks,
-  hashBytes,
   joinChunks,
   splitIntoChunks,
 } from "@/features/attachments/chunks";
 import { fitWithin } from "@/features/attachments/image-tools";
+import { hashBytes } from "@/lib/hash";
 import { ATTACHMENT_CHUNK_BYTES } from "@/shared/limits";
 import { asId } from "./builders";
 

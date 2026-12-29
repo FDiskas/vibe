@@ -4,7 +4,7 @@ import { UPDATE_CHECK_INTERVAL_MS } from "@/shared/limits";
 
 const isBusy = (): boolean => queryClient.isMutating() > 0;
 
-/** Unsent text is safe in drafts, but a running AI job would be lost by a reload. */
+/** Unsent text is safe in drafts. An AI job ends first, because a new worker does not know its request. */
 const reloadWhenFree = (): void => {
   if (!isBusy()) {
     location.reload();
@@ -32,7 +32,8 @@ export const registerServiceWorker = async (): Promise<void> => {
     isUpdate = true;
   });
   const registration = await navigator.serviceWorker.register("/sw.js", {
-    updateViaCache: "none",
+    // The worker file is always checked. Its scripts have a new name in each build.
+    updateViaCache: "imports",
   });
   const check = (): void => {
     // A failed check only means there is no network now, and the next check repeats it.

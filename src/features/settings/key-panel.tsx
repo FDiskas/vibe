@@ -1,16 +1,16 @@
-import { startOpenRouterPkceLogin } from "@tanstack/ai-openrouter/pkce";
-import { CheckIcon, ExternalLinkIcon, KeyRoundIcon, LogInIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, KeyRoundIcon, LogInIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { settingsPath } from "@/app/router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEvolu } from "@/db/evolu";
 import type { Credential } from "@/db/rows";
 import { confirm } from "@/lib/confirm";
-import { PROVIDERS, type KeyProviderId } from "@/shared/providers";
+import { PROVIDERS, type ProviderId } from "@/shared/providers";
+import { beginOpenRouterSignIn } from "./open-router-sign-in";
 import { deleteCredential, saveCredential } from "./setting-store";
+import { openKeyPage } from "./sign-in-window";
 
 const VISIBLE_KEY_CHARS = 4;
 const MIN_MASKED_LENGTH = 12;
@@ -20,17 +20,11 @@ export const maskSecret = (secret: string): string =>
   secret.length < MIN_MASKED_LENGTH ? "••••••••" : `••••••••${secret.slice(-VISIBLE_KEY_CHARS)}`;
 
 interface KeyPanelProps {
-  readonly provider: KeyProviderId;
+  readonly provider: ProviderId;
   readonly credential: Credential | null;
 }
 
-const StoredKey = ({
-  provider,
-  credential,
-}: {
-  provider: KeyProviderId;
-  credential: Credential;
-}) => {
+const StoredKey = ({ provider, credential }: { provider: ProviderId; credential: Credential }) => {
   const db = useEvolu();
   const { secret, authKind } = credential;
   const { label } = PROVIDERS[provider];
@@ -61,9 +55,37 @@ const StoredKey = ({
   );
 };
 
+interface SignInProps {
+  readonly provider: ProviderId;
+  readonly isConnected: boolean;
+}
+
+/** Every provider starts in its own window. Only some of them can give the key to the app directly. */
+const SignIn = ({ provider, isConnected }: SignInProps) => {
+  const { label, keyUrl, signIn } = PROVIDERS[provider];
+  if (!keyUrl) return null;
+  const isAutomatic = signIn === "openrouter";
+  return (
+    <div className="grid justify-items-start gap-2">
+      <Button
+        variant={isConnected ? "outline" : "default"}
+        onClick={() => (isAutomatic ? void beginOpenRouterSignIn() : openKeyPage(keyUrl))}
+      >
+        <LogInIcon />
+        Prisijungti per {label}
+      </Button>
+      <p className="text-sm text-muted-foreground">
+        {isAutomatic
+          ? "Atsidariusiame lange leiskite prieigą. Raktas įsirašys pats."
+          : "Atsidariusiame lange sukurkite raktą ir įklijuokite jį čia."}
+      </p>
+    </div>
+  );
+};
+
 export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
   const db = useEvolu();
-  const { keyUrl, supportsOAuth, needsBaseUrl } = PROVIDERS[provider];
+  const { needsBaseUrl } = PROVIDERS[provider];
   const [secret, setSecret] = useState("");
   const [baseUrl, setBaseUrl] = useState(credential?.baseUrl ?? "");
   const isUrlValid = !needsBaseUrl || URL.canParse(baseUrl.trim());
@@ -83,20 +105,7 @@ export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
   return (
     <div className="grid min-w-0 gap-4">
       {credential && <StoredKey provider={provider} credential={credential} />}
-      {supportsOAuth && (
-        <Button
-          variant={credential ? "outline" : "default"}
-          className="justify-self-start"
-          onClick={() =>
-            startOpenRouterPkceLogin({
-              callbackUrl: `${location.origin}${settingsPath("ai")}`,
-            })
-          }
-        >
-          <LogInIcon />
-          Prisijungti per {PROVIDERS[provider].label}
-        </Button>
-      )}
+      <SignIn provider={provider} isConnected={credential !== null} />
       <form
         className="grid gap-3"
         onSubmit={(event) => {
@@ -116,6 +125,9 @@ export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
               aria-invalid={baseUrl !== "" && !isUrlValid}
               onChange={(event) => setBaseUrl(event.target.value)}
             />
+            <p className="text-sm text-muted-foreground">
+              Ši paslauga turi leisti užklausas iš naršyklės (CORS).
+            </p>
           </div>
         )}
         <div className="grid gap-2">
@@ -128,20 +140,15 @@ export const KeyPanel = ({ provider, credential }: KeyPanelProps) => {
             onChange={(event) => setSecret(event.target.value)}
           />
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="outline" disabled={!hasInput || !isUrlValid}>
-            <KeyRoundIcon />
-            Įrašyti
-          </Button>
-          {keyUrl && (
-            <Button variant="ghost" asChild>
-              <a href={keyUrl} target="_blank" rel="noopener noreferrer">
-                <ExternalLinkIcon />
-                Gauti raktą
-              </a>
-            </Button>
-          )}
-        </div>
+        <Button
+          type="submit"
+          variant="outline"
+          className="justify-self-start"
+          disabled={!hasInput || !isUrlValid}
+        >
+          <KeyRoundIcon />
+          Įrašyti
+        </Button>
       </form>
     </div>
   );

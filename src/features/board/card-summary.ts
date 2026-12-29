@@ -1,10 +1,14 @@
-import type { Attachment, Conflict, Question, VerificationItem } from "@/db/rows";
+import type { Attachment, Conflict, JobLog, Question, VerificationItem } from "@/db/rows";
+import type { IdeaId } from "@/db/schema";
+import { isJobUnfinished } from "@/features/jobs/job-view";
 
 export interface CardSummary {
   readonly openQuestions: number;
   readonly openConflicts: number;
   readonly waitingItems: number;
   readonly thumbnail: Attachment | null;
+  /** AI work on the idea itself or on any of its questions. */
+  readonly unfinishedJobs: ReadonlyArray<JobLog>;
 }
 
 export interface BoardRows {
@@ -12,6 +16,7 @@ export interface BoardRows {
   readonly conflicts: ReadonlyArray<Conflict>;
   readonly items: ReadonlyArray<VerificationItem>;
   readonly attachments: ReadonlyArray<Attachment>;
+  readonly jobs: ReadonlyArray<JobLog>;
 }
 
 const countByIdea = (rows: ReadonlyArray<{ readonly ideaId: string }>): Map<string, number> => {
@@ -26,10 +31,12 @@ export const summarizeCards = ({
   conflicts,
   items,
   attachments,
+  jobs,
 }: BoardRows): ((ideaId: string) => CardSummary) => {
   const openQuestions = countByIdea(questions.filter(({ status }) => status === "open"));
   const openConflicts = countByIdea(conflicts.filter(({ status }) => status === "open"));
   const waitingItems = countByIdea(items.filter(({ status }) => status === "waiting"));
+  const unfinishedJobs = Map.groupBy(jobs.filter(isJobUnfinished), ({ ideaId }) => ideaId);
   return (ideaId) => {
     const image = attachments.find(
       (attachment) => attachment.ideaId === ideaId && attachment.ownerKind === "description",
@@ -39,6 +46,7 @@ export const summarizeCards = ({
       openConflicts: openConflicts.get(ideaId) ?? 0,
       waitingItems: waitingItems.get(ideaId) ?? 0,
       thumbnail: attachments.find(({ id }) => id === image?.thumbnailAttachmentId) ?? image ?? null,
+      unfinishedJobs: unfinishedJobs.get(ideaId as IdeaId) ?? [],
     };
   };
 };

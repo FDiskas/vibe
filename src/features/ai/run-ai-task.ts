@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { api, describeError } from "@/lib/api";
-import type { AiImage, CompletionRequest } from "@/shared/ai-contract";
+import { describeError } from "@/lib/api";
 import { ANSWER_LANGUAGES, type AiSetup } from "@/features/settings/setting-store";
+import type { AiImage, CompletionRequest } from "./ai-request";
 import { extractJson } from "./extract-json";
 
 export interface AiTask<Schema extends z.ZodObject> {
@@ -15,8 +15,8 @@ export interface AiTask<Schema extends z.ZodObject> {
 
 export interface AiCallOptions {
   readonly setup: AiSetup;
-  readonly signal: AbortSignal;
-  readonly onContextSent: (chars: number) => void;
+  /** Sends one request and returns the text of the answer. */
+  readonly complete: (request: CompletionRequest) => Promise<string>;
 }
 
 const LANGUAGE_RULES = {
@@ -45,7 +45,7 @@ const toRequest = <Schema extends z.ZodObject>(
     capabilities: setup.capabilities,
     system: buildSystemPrompt(instructions, setup, jsonSchema),
     user: context,
-    images: setup.capabilities.vision ? [...images] : [],
+    images: setup.capabilities.vision ? images : [],
     webSearch: webSearch && setup.capabilities.webSearch,
     output: { name, schema: jsonSchema },
   };
@@ -66,9 +66,9 @@ const validate = <Schema extends z.ZodObject>(
 const INVALID_OUTPUT = /structured-output/;
 
 /** Sends one request. A provider-side format failure counts as an invalid answer, not as a crash. */
-const requestText = async (request: CompletionRequest, { signal }: AiCallOptions) => {
+const requestText = async (request: CompletionRequest, { complete }: AiCallOptions) => {
   try {
-    return (await api.ai.complete(request, { signal })).text;
+    return await complete(request);
   } catch (error) {
     if (INVALID_OUTPUT.test(describeError(error).name)) return "";
     throw error;
@@ -85,12 +85,10 @@ export const runAiTask = async <Schema extends z.ZodObject>(
   options: AiCallOptions,
 ): Promise<z.infer<Schema>> => {
   const request = toRequest(task, options.setup);
-  options.onContextSent(request.system.length + request.user.length);
   const first = validate(task.schema, await requestText(request, options));
   if ("value" in first) return first.value;
 
   const correction = `${request.user}\n\n---\nYour previous answer was invalid. Correct it:\n${first.problem}`;
-  options.onContextSent(request.system.length + correction.length);
   const second = validate(
     task.schema,
     await requestText({ ...request, user: correction }, options),

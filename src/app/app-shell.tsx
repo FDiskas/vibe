@@ -1,9 +1,9 @@
 import { Suspense, useEffect } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useEvolu, useEvoluApp } from "@/db/evolu";
+import { useEvoluApp } from "@/db/evolu";
 import { BoardPage } from "@/features/board/board-page";
 import { IdeaDialog } from "@/features/idea/idea-dialog";
-import { markInterruptedJobs } from "@/features/jobs/job-runner";
+import { JobSupervisor } from "@/features/jobs/stop-all-jobs";
 import { OnboardingDialog } from "@/features/onboarding/onboarding-dialog";
 import { describeJoinError, joinAccount } from "@/features/pairing/join-account";
 import { takePendingCode } from "@/features/pairing/pending-code";
@@ -11,7 +11,6 @@ import { useSettings } from "@/features/settings/setting-store";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { confirm } from "@/lib/confirm";
 import { toast } from "sonner";
-import { AccessTokenDialog } from "./access-token-dialog";
 import { AppHeader } from "./app-header";
 import { useRoute } from "./router";
 import { rememberTheme } from "./theme";
@@ -22,7 +21,7 @@ export const BoardSkeleton = () => (
   <div role="status" aria-label="Įkeliama" className="flex h-dvh flex-col overflow-hidden">
     <div className="flex h-14 items-center justify-between border-b px-3">
       <Skeleton className="h-6 w-32" />
-      <Skeleton className="h-11 w-36" />
+      <Skeleton className="size-11" />
     </div>
     <div className="flex flex-1 gap-3 p-3">
       {Array.from({ length: SKELETON_COLUMNS }, (_, index) => (
@@ -32,12 +31,10 @@ export const BoardSkeleton = () => (
   </div>
 );
 
-/** Keeps work that belongs to the open account running while its pages change. */
-const useAccountEffects = (): void => {
-  const db = useEvolu();
+/** The next start shows the theme of the open account before its data loads. */
+const useRememberedTheme = (): void => {
   const { theme } = useSettings();
   useEffect(() => rememberTheme(theme), [theme]);
-  useEffect(() => void markInterruptedJobs(db), [db]);
 };
 
 /** This browser already has an account, so a scanned link opens another one only after a question. */
@@ -61,7 +58,7 @@ const useScannedCode = (): void => {
 
 export const AppShell = () => {
   const route = useRoute();
-  useAccountEffects();
+  useRememberedTheme();
   useScannedCode();
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -75,7 +72,7 @@ export const AppShell = () => {
         </Suspense>
       )}
       <OnboardingDialog />
-      <AccessTokenDialog page={route.page} />
+      <JobSupervisor />
     </div>
   );
 };

@@ -4,9 +4,10 @@ import { loadAllRows, loadChunks } from "@/db/queries";
 import type { Attachment } from "@/db/rows";
 import type { AttachmentId, IdeaId } from "@/db/schema";
 import { toFlag, toNumber } from "@/db/values";
+import { hashBytes } from "@/lib/hash";
 import { THUMBNAIL_MAX_DIMENSION } from "@/shared/limits";
 import type { AttachmentOwnerKind } from "@/shared/statuses";
-import { countChunks, hashBytes, joinChunks, splitIntoChunks } from "./chunks";
+import { countChunks, joinChunks, splitIntoChunks } from "./chunks";
 import { canResize, isImage, readImageSize, resizeImage, type ImageSize } from "./image-tools";
 
 export interface AttachmentOwner {

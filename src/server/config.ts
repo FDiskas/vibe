@@ -19,15 +19,11 @@ const toWebSocketUrl = (value: string | null, context: z.RefinementCtx): string 
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
   EVOLU_RELAY_URL: optionalText.transform(toWebSocketUrl),
-  APP_ACCESS_TOKEN: optionalText,
-  ALLOW_PRIVATE_AI_ENDPOINTS: z.stringbool().default(false),
 });
 
 export interface ServerConfig {
   readonly port: number;
   readonly relayUrl: string | null;
-  readonly accessToken: string | null;
-  readonly allowPrivateAiEndpoints: boolean;
 }
 
 export const loadConfig = (environment: Record<string, string | undefined>): ServerConfig => {
@@ -38,7 +34,5 @@ export const loadConfig = (environment: Record<string, string | undefined>): Ser
   return {
     port: parsed.data.PORT,
     relayUrl: parsed.data.EVOLU_RELAY_URL,
-    accessToken: parsed.data.APP_ACCESS_TOKEN,
-    allowPrivateAiEndpoints: parsed.data.ALLOW_PRIVATE_AI_ENDPOINTS,
   };
 };

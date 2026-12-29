@@ -10,9 +10,7 @@ import {
   type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { LightbulbIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { EmptyState } from "@/components/empty-state";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Card } from "@/components/ui/card";
 import { useAllRows } from "@/db/queries";
@@ -24,6 +22,7 @@ import { BoardColumn } from "./board-column";
 import { summarizeCards, type CardSummary } from "./card-summary";
 import { IdeaCard, IdeaCardContent } from "./idea-card";
 import type { BoardTarget } from "./idea-store";
+import { NewIdeaIconButton, NewIdeaPlaceholder } from "./new-idea-buttons";
 import { useDeleteIdea, useMoveIdea } from "./use-idea-actions";
 
 const MOUSE_DRAG_DISTANCE_PX = 8;
@@ -44,6 +43,7 @@ export const BoardPage = () => {
   const conflicts = useAllRows("conflict");
   const items = useAllRows("verificationItem");
   const attachments = useAllRows("attachment");
+  const jobs = useAllRows("jobLog");
   const [draggedId, setDraggedId] = useState<IdeaId | null>(null);
   const moveIdea = useMoveIdea(ideas);
   const deleteIdea = useDeleteIdea();
@@ -56,8 +56,8 @@ export const BoardPage = () => {
 
   const summaryOf = useMemo(
     (): ((ideaId: string) => CardSummary) =>
-      summarizeCards({ questions, conflicts, items, attachments }),
-    [questions, conflicts, items, attachments],
+      summarizeCards({ questions, conflicts, items, attachments, jobs }),
+    [questions, conflicts, items, attachments, jobs],
   );
   const columns = useMemo(() => {
     const groups = Map.groupBy(ideas.toSorted(comparePositions), ({ status }) => status);
@@ -82,7 +82,12 @@ export const BoardPage = () => {
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!h-full">
         <div className="flex h-full w-max gap-3 p-3 pb-5">
           {IDEA_STATUSES.map((status) => (
-            <BoardColumn key={status} status={status} count={columns(status).length}>
+            <BoardColumn
+              key={status}
+              status={status}
+              count={columns(status).length}
+              action={status === "idea" && <NewIdeaIconButton />}
+            >
               {columns(status).map((idea) => (
                 <IdeaCard
                   key={idea.id}
@@ -92,9 +97,9 @@ export const BoardPage = () => {
                   onDelete={() => deleteIdea(idea.id)}
                 />
               ))}
-              {status === "idea" && ideas.length === 0 && (
+              {status === "idea" && (
                 <li>
-                  <EmptyState icon={LightbulbIcon} title="Čia atsiras pirmoji jūsų idėja" />
+                  <NewIdeaPlaceholder />
                 </li>
               )}
             </BoardColumn>

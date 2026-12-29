@@ -15,8 +15,9 @@ Test accounts that reach a real relay stay there. The e2e stack starts its own r
 
 ### How to apply
 - In a manual check, always set `EVOLU_RELAY_URL` to a test relay.
-- An open modal dialog hides the page from `getByRole`. If a visible link is "not found", look for the access token dialog first.
-- The 502 of a forced AI failure and a refused relay connection are expected console errors.
+- An open modal dialog hides the page from `getByRole`. If a visible link is "not found", look for the welcome dialog first.
+- The 400 or 401 of a forced AI failure and a refused relay connection are expected console errors.
 - Run `bun run e2e` after a change in stores, sync, pairing or the service worker. Unit tests do not run Evolu in a browser.
+- Do not restart the relay container to simulate an outage. Docker Desktop can leave its port open but dead, also for a new container. `tests/e2e/relay.ts` cuts the connection with a proxy instead.
 
 Related: [[evolu-gotchas]]

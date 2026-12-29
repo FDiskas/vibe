@@ -6,11 +6,6 @@ services:
       - "3000"
     environment:
       EVOLU_RELAY_URL: ${EVOLU_RELAY_URL:?set it to the public address of the relay, such as wss://relay.example.com}
-      APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:?set a long random text, such as the output of openssl rand -base64 32}
-      ALLOW_PRIVATE_AI_ENDPOINTS: ${ALLOW_PRIVATE_AI_ENDPOINTS:-false}
-      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
-    volumes:
-      - ai-client-home:/home/bun
     logging:
       driver: local
     restart: unless-stopped
@@ -29,5 +24,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  ai-client-home:
   evolu-relay-data:

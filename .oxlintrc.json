@@ -11,7 +11,7 @@
     "jsx-a11y/no-autofocus": "off",
     // Alerts, status lines and the QR code are not plain output or img elements.
     "jsx-a11y/prefer-tag-over-role": "off",
-    "eslint/no-underscore-dangle": ["warn", { "allow": ["__BUILD_ID__", "__PRECACHE__"] }],
+    "eslint/no-underscore-dangle": ["warn", { "allow": ["__BUILD_ID__", "__PRECACHE__", "__PROVIDER_SCRIPT__"] }],
     "max-lines": ["error", { "max": 400, "skipBlankLines": true, "skipComments": true }]
   },
   "overrides": [

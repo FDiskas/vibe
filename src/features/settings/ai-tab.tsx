@@ -1,5 +1,3 @@
-import { completeOpenRouterPkceFromUrl } from "@tanstack/ai-openrouter/pkce";
-import { useEffect } from "react";
 import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
 import {
@@ -13,24 +11,19 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useEvolu, type Db } from "@/db/evolu";
-import { api } from "@/lib/api";
-import { LOCAL_KEYS } from "@/lib/local-keys";
-import { useLocalValue } from "@/lib/local-store";
+import { listProviderModels } from "@/features/ai/ask-provider";
+import { describeError } from "@/lib/api";
 import {
-  CLIENT_PROVIDER_IDS,
   defaultCapabilities,
-  isClientProvider,
   PROVIDER_IDS,
   PROVIDERS,
   type ModelCapabilities,
   type ProviderId,
 } from "@/shared/providers";
-import { usePublicConfig } from "@/app/public-config";
-import { AccessTokenForm } from "./access-token-form";
-import { ClientPanel } from "./client-panel";
 import { ConnectionTest } from "./connection-test";
 import { KeyPanel } from "./key-panel";
 import { ModelPicker } from "./model-picker";
+import { beginOpenRouterSignIn, useOpenRouterSignIn } from "./open-router-sign-in";
 import {
   ANSWER_LANGUAGES,
   resolveAiSetup,
@@ -59,70 +52,65 @@ const selectModel = (db: Db, provider: ProviderId): void => {
   });
 };
 
+/** The model list knows better than a guess what the chosen model can do. */
 const learnCapabilities = async (db: Db, secret: string): Promise<void> => {
   const { defaultModel } = PROVIDERS.openrouter;
-  const models = await api.ai.listModels({
-    provider: "openrouter",
-    secret,
-    baseUrl: null,
-  });
+  const models = await listProviderModels({ provider: "openrouter", secret, baseUrl: null });
   const known = models.find(({ id }) => id === defaultModel);
   if (known) saveSettings(db, { modelCapabilities: known.capabilities });
 };
 
-/** Finishes the OpenRouter sign-in when the browser comes back with a code. */
-const useOpenRouterReturn = (): void => {
-  const db = useEvolu();
-  useEffect(() => {
-    if (!new URLSearchParams(location.search).has("code")) return;
-    completeOpenRouterPkceFromUrl()
-      .then((secret) => {
-        if (!secret) return;
-        saveCredential(db, {
-          provider: "openrouter",
-          secret,
-          baseUrl: null,
-          authKind: "oauth",
-        });
-        selectModel(db, "openrouter");
-        toast.success("Prisijungta per OpenRouter");
-        return learnCapabilities(db, secret);
-      })
-      .catch((error: unknown) =>
-        toast.error("Prisijungti nepavyko. Bandykite dar kartą.", {
-          description: error instanceof Error ? error.message : String(error),
-        }),
-      );
-  }, [db]);
+const connectOpenRouter = (db: Db, secret: string): void => {
+  saveCredential(db, { provider: "openrouter", secret, baseUrl: null, authKind: "oauth" });
+  selectModel(db, "openrouter");
+  toast.success("Prisijungta per OpenRouter");
+  learnCapabilities(db, secret).catch((error: unknown) =>
+    toast.error("Nepavyko gauti modelio galimybių.", {
+      description: describeError(error).message,
+    }),
+  );
 };
 
-const ProviderSelect = ({ provider }: { readonly provider: ProviderId | null }) => {
+const reportSignInFailure = (error: unknown): void => {
+  toast.error("Prisijungti nepavyko. Bandykite dar kartą.", {
+    description: describeError(error).message,
+  });
+};
+
+const PROVIDER_GROUPS = [
+  { signIn: "openrouter", label: "Claude, GPT ir Gemini vienu prisijungimu" },
+  { signIn: "key", label: "Su savo raktu" },
+] as const;
+
+interface ProviderSelectProps {
+  readonly provider: ProviderId | null;
+  readonly connected: ReadonlySet<ProviderId>;
+}
+
+const ProviderSelect = ({ provider, connected }: ProviderSelectProps) => {
   const db = useEvolu();
-  const keyProviders = PROVIDER_IDS.filter((id) => !isClientProvider(id));
+  const pick = (id: ProviderId): void => {
+    selectModel(db, id);
+    if (PROVIDERS[id].signIn === "openrouter" && !connected.has(id)) void beginOpenRouterSignIn();
+  };
   return (
     <div className="grid gap-2">
       <Label htmlFor="provider">Tiekėjas</Label>
-      <Select value={provider ?? ""} onValueChange={(id) => selectModel(db, id as ProviderId)}>
+      <Select value={provider ?? ""} onValueChange={(id) => pick(id as ProviderId)}>
         <SelectTrigger id="provider" className="w-full">
           <SelectValue placeholder="Pasirinkite" />
         </SelectTrigger>
         <SelectContent>
-          <SelectGroup>
-            <SelectLabel>Per DI programą (prenumerata)</SelectLabel>
-            {CLIENT_PROVIDER_IDS.map((id) => (
-              <SelectItem key={id} value={id}>
-                {PROVIDERS[id].label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-          <SelectGroup>
-            <SelectLabel>Per API (mokama už naudojimą)</SelectLabel>
-            {keyProviders.map((id) => (
-              <SelectItem key={id} value={id}>
-                {PROVIDERS[id].label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
+          {PROVIDER_GROUPS.map(({ signIn, label }) => (
+            <SelectGroup key={signIn}>
+              <SelectLabel>{label}</SelectLabel>
+              {PROVIDER_IDS.filter((id) => PROVIDERS[id].signIn === signIn).map((id) => (
+                <SelectItem key={id} value={id}>
+                  {PROVIDERS[id].label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          ))}
         </SelectContent>
       </Select>
     </div>
@@ -133,48 +121,38 @@ export const AiTab = () => {
   const db = useEvolu();
   const settings = useSettings();
   const credentials = useCredentials();
-  const { accessTokenRequired } = usePublicConfig();
-  const accessToken = useLocalValue(LOCAL_KEYS.accessToken);
-  useOpenRouterReturn();
+  useOpenRouterSignIn({
+    onKey: (secret) => connectOpenRouter(db, secret),
+    onError: reportSignInFailure,
+  });
 
   const { providerId, modelId, answerLanguage } = settings;
   const setup = resolveAiSetup(settings, credentials);
   const credential = credentials.find(({ provider }) => provider === providerId) ?? null;
   const capabilities =
     settings.modelCapabilities ?? (providerId && defaultCapabilities(providerId, modelId));
-  const canListModels =
-    providerId !== null && (isClientProvider(providerId) || credential !== null);
 
   return (
     <div className="grid min-w-0 gap-4">
-      {accessTokenRequired && (
-        <SettingsBlock
-          title="Serverio prieiga"
-          info="Šis serveris leidžia naudoti DI tik žinantiems raktą. Jis lieka tik šiame įrenginyje."
-        >
-          {accessToken && <p className="text-sm text-muted-foreground">Raktas įrašytas.</p>}
-          <AccessTokenForm />
-        </SettingsBlock>
-      )}
       <SettingsBlock
         title="DI tiekėjas"
-        info="Raktai sinchronizuojami tarp jūsų įrenginių visiškai užšifruoti. Serveris juos gauna tik užklausos metu ir nesaugo. Jie niekada nepatenka į logus, eksportus ir atsargines kopijas."
+        info="Raktai yra tik jūsų įrenginiuose, o tarp jų keliauja užšifruoti. Naršyklė kreipiasi tiesiai į DI tiekėją, tad šios programėlės serveris raktų negauna. Jie nepatenka į eksportus ir atsargines kopijas."
       >
-        <ProviderSelect provider={providerId} />
-        {providerId !== null &&
-          (isClientProvider(providerId) ? (
-            <ClientPanel provider={providerId} />
-          ) : (
-            <KeyPanel key={providerId} provider={providerId} credential={credential} />
-          ))}
+        <ProviderSelect
+          provider={providerId}
+          connected={new Set(credentials.map(({ provider }) => provider))}
+        />
+        {providerId !== null && (
+          <KeyPanel key={providerId} provider={providerId} credential={credential} />
+        )}
       </SettingsBlock>
-      {canListModels && (
+      {providerId !== null && credential !== null && (
         <SettingsBlock title="Modelis">
           <ModelPicker
             credential={{
               provider: providerId,
-              secret: credential?.secret ?? "",
-              baseUrl: credential?.baseUrl ?? null,
+              secret: credential.secret ?? "",
+              baseUrl: credential.baseUrl,
             }}
             model={modelId}
             onPick={(model, picked) =>

@@ -1,4 +1,3 @@
-import type { ProviderErrorData } from "@/shared/provider-error";
 import { sanitizeSecrets } from "@/shared/sanitize";
 
 export class ProviderError extends Error {
@@ -18,15 +17,10 @@ const describeCause = (error: Error): string => {
   return `${error.message}${cause}`;
 };
 
-export const toProviderErrorData = (
-  error: unknown,
-  secrets: ReadonlyArray<string>,
-): ProviderErrorData => {
+/** Keeps the real cause of a failed AI call, but never the key. */
+export const toProviderError = (error: unknown, secret: string): ProviderError => {
   const known = error instanceof Error ? error : new Error(String(error));
   const status = "status" in known && typeof known.status === "number" ? known.status : null;
-  return {
-    name: known.name,
-    message: sanitizeSecrets(describeCause(known), secrets).slice(0, MAX_ERROR_CHARS),
-    status,
-  };
+  const message = sanitizeSecrets(describeCause(known), [secret]).slice(0, MAX_ERROR_CHARS);
+  return new ProviderError(known.name, message, status);
 };

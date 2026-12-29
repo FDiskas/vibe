@@ -1,16 +1,15 @@
 import path from "node:path";
-import { $ } from "bun";
 import type { Browser } from "playwright";
 import { startFakeAi, type FakeAi } from "./fake-ai";
 import { check, openBrowser, outDir, problems, results } from "./harness";
+import { createRelay } from "./relay";
+import { waitUntilReady } from "./wait-until-ready";
 
 const FIRST_PORT = 3100;
 const PORTS_PER_STACK = 10;
-const RELAY_IMAGE = "docker.io/evoluhq/relay:4.3.7";
-const START_TIMEOUT_MS = 20_000;
-export const ACCESS_TOKEN = "e2e-access-token";
-/** The browser itself logs the answer to a forced failure and an unreachable relay. */
-const EXPECTED_PROBLEMS = /502 \(Bad Gateway\)|ERR_CONNECTION_REFUSED|ERR_EMPTY_RESPONSE/;
+/** The browser itself logs the answer to a forced failure, an unreachable relay and a lost network. */
+const EXPECTED_PROBLEMS =
+  /400 \(Bad Request\)|401 \(Unauthorized\)|ERR_CONNECTION_REFUSED|ERR_INTERNET_DISCONNECTED|ERR_EMPTY_RESPONSE/;
 
 export interface Stack {
   readonly url: string;
@@ -28,26 +27,11 @@ interface StackOptions {
   readonly portOffset: number;
 }
 
-const waitUntilReady = async (url: string): Promise<void> => {
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (
-      await fetch(`${url}/health`).then(
-        ({ ok }) => ok,
-        () => false,
-      )
-    )
-      return;
-    await Bun.sleep(100);
-  }
-  throw new Error(`${url} did not start`);
-};
-
 const startStack = async ({ name, portOffset }: StackOptions) => {
   const port = FIRST_PORT + portOffset * PORTS_PER_STACK;
-  const [aiPort, relayPort] = [port + 1, port + 2];
+  const [aiPort, relayPort, containerPort] = [port + 1, port + 2, port + 3];
   const url = `http://localhost:${port}`;
-  const relay = `vibe-e2e-${name}`;
+  const relay = createRelay({ name: `vibe-e2e-${name}`, port: relayPort, containerPort });
   let log = "";
 
   const startServer = (distDir?: string) => {
@@ -57,8 +41,6 @@ const startStack = async ({ name, portOffset }: StackOptions) => {
         NODE_ENV: "production",
         PORT: String(port),
         EVOLU_RELAY_URL: `ws://localhost:${relayPort}`,
-        APP_ACCESS_TOKEN: ACCESS_TOKEN,
-        ALLOW_PRIVATE_AI_ENDPOINTS: "true",
         ...(distDir && { DIST_DIR: distDir }),
       },
       stdout: "ignore",
@@ -74,24 +56,12 @@ const startStack = async ({ name, portOffset }: StackOptions) => {
     return { stop };
   };
 
-  const startRelay = async (): Promise<void> => {
-    await $`docker run -d --rm --name ${relay} -p ${relayPort}:4000 ${RELAY_IMAGE}`.quiet();
-    await waitUntilReady(`http://localhost:${relayPort}`).catch(async (error: unknown) => {
-      const relayLog = await $`docker logs ${relay}`.quiet().nothrow();
-      throw new Error(`${String(error)}\n${relayLog.stdout}${relayLog.stderr}`);
-    });
-  };
-  const stopRelay = async (): Promise<void> => {
-    await $`docker rm -f ${relay}`.quiet().nothrow();
-  };
-
   const ai = startFakeAi(aiPort);
   let server = startServer();
   const browser = await openBrowser();
-  const stop = () => Promise.all([browser.close(), server.stop(), ai.stop(), stopRelay()]);
+  const stop = () => Promise.all([browser.close(), server.stop(), ai.stop(), relay.remove()]);
   try {
-    await stopRelay(); // An interrupted run may have left its relay behind.
-    await Promise.all([startRelay(), waitUntilReady(url)]);
+    await Promise.all([relay.connect(), waitUntilReady(url)]);
   } catch (error) {
     await stop();
     throw error;
@@ -100,8 +70,8 @@ const startStack = async ({ name, portOffset }: StackOptions) => {
     url,
     ai,
     browser,
-    startRelay,
-    stopRelay,
+    startRelay: relay.connect,
+    stopRelay: relay.disconnect,
     deploy: async (distDir) => {
       await server.stop();
       server = startServer(distDir);

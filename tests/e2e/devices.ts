@@ -2,7 +2,7 @@
 import type { Page } from "playwright";
 import { createImage } from "./create-image";
 import { check, createCamera, newDevice, PHONE } from "./harness";
-import { button, createIdeaNamed, giveAccessToken, section } from "./page-actions";
+import { button, createIdeaNamed, section } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const TITLE = "Bendra idėja";
@@ -20,7 +20,6 @@ const prepareFirst = async ({ browser, url }: Stack): Promise<Page> => {
   const { page } = await newDevice(browser, "first");
   await page.goto(url);
   await button(page, "Pradėti be DI").click();
-  await giveAccessToken(page);
   await createIdeaNamed(page, TITLE);
   await page.getByRole("link", { name: TITLE }).click();
   await page
@@ -58,7 +57,6 @@ const restoreOnSecond = async ({ browser, url }: Stack, mnemonic: string): Promi
   await button(page, "Jau turiu paskyrą").click();
   await page.getByLabel(/Atkūrimo frazė/).fill(mnemonic);
   await button(page, "Atverti paskyrą").click();
-  await giveAccessToken(page);
   await page.getByRole("link", { name: TITLE }).click({ timeout: SYNC_TIMEOUT });
   await section(page, "Aprašymas");
   await page
@@ -96,11 +94,7 @@ const pairPhone = async ({ browser, url }: Stack, owner: Page): Promise<void> =>
     .getByRole("img", { name: /eskizas/ })
     .first()
     .waitFor({ timeout: SYNC_TIMEOUT });
-  check(
-    "QR link opens the account on a phone, without the token question",
-    true,
-    `${link.length} characters`,
-  );
+  check("QR link opens the account on a phone", true, `${link.length} characters`);
   check("QR link leaves no code in the address", !page.url().includes("#p="));
   const { page: late } = await newDevice(browser, "reused link");
   await late.goto(link);

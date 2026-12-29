@@ -1,15 +1,14 @@
 import { createIdFromString } from "@evolu/common";
 import { useMemo } from "react";
 import { z } from "zod";
-import { capabilitiesSchema, type AiCredential } from "@/shared/ai-contract";
 import {
   defaultCapabilities,
-  isClientProvider,
   PROVIDER_IDS,
   type ModelCapabilities,
   type ProviderId,
 } from "@/shared/providers";
 import type { Db } from "@/db/evolu";
+import { capabilitiesSchema, type AiCredential } from "@/features/ai/ai-request";
 import { loadAllRows, useAllRows } from "@/db/queries";
 import type { Credential, Setting } from "@/db/rows";
 import { toFlag } from "@/db/values";
@@ -102,16 +101,10 @@ export const resolveAiSetup = (
   credentials: ReadonlyArray<Credential>,
 ): AiSetup | null => {
   const { providerId: provider, modelId: model, modelCapabilities, answerLanguage } = settings;
-  if (provider === null) return null;
   const stored = credentials.find((credential) => credential.provider === provider);
-  const isClient = isClientProvider(provider);
-  if (!isClient && (!stored || !model)) return null;
+  if (provider === null || !stored || !model) return null;
   return {
-    credential: {
-      provider,
-      secret: stored?.secret ?? "",
-      baseUrl: stored?.baseUrl ?? null,
-    },
+    credential: { provider, secret: stored.secret ?? "", baseUrl: stored.baseUrl },
     model,
     capabilities: modelCapabilities ?? defaultCapabilities(provider, model),
     language: answerLanguage,

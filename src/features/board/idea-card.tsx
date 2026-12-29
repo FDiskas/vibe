@@ -11,6 +11,7 @@ import { AttachmentImage } from "@/features/attachments/attachment-gallery";
 import { toPlainText } from "@/lib/text";
 import type { IdeaStatus } from "@/shared/statuses";
 import type { CardSummary } from "./card-summary";
+import { IdeaJobBadge } from "./idea-job-badge";
 import { IdeaMenu } from "./idea-menu";
 
 const CountBadge = ({
@@ -37,7 +38,7 @@ interface IdeaCardContentProps {
 
 export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
   const excerpt = useMemo(() => toPlainText(idea.descriptionMarkdown), [idea.descriptionMarkdown]);
-  const { openQuestions, openConflicts, waitingItems, thumbnail } = summary;
+  const { openQuestions, openConflicts, waitingItems, thumbnail, unfinishedJobs } = summary;
   return (
     <>
       {thumbnail && (
@@ -57,6 +58,7 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
           <p className="line-clamp-3 text-sm break-words text-muted-foreground">{excerpt}</p>
         )}
         <div className="flex flex-wrap gap-1.5 empty:hidden">
+          <IdeaJobBadge jobs={unfinishedJobs} />
           <CountBadge icon={CircleHelpIcon} count={openQuestions} label="Atviri klausimai" />
           <CountBadge icon={TriangleAlertIcon} count={openConflicts} label="Prieštaravimai" />
           <CountBadge icon={ListChecksIcon} count={waitingItems} label="Laukia patikros" />

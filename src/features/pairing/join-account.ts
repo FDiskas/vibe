@@ -1,7 +1,5 @@
 import { MnemonicFromString, mnemonicToOwnerSecret } from "@evolu/common";
 import type { App } from "@/db/evolu";
-import { LOCAL_KEYS } from "@/lib/local-keys";
-import { writeLocal } from "@/lib/local-store";
 import { claimPairing } from "./pairing-client";
 import { readPairingCode } from "./pairing-crypto";
 
@@ -24,7 +22,6 @@ const joinWithCode = async (app: App, code: string): Promise<void> => {
       "Kodas nebegalioja arba jau panaudotas. Sukurkite naują kitame įrenginyje.",
     );
   }
-  if (payload.accessToken) writeLocal(LOCAL_KEYS.accessToken, payload.accessToken);
   await openAccount(app, payload.mnemonic);
 };
 

@@ -1,19 +1,10 @@
+import { hashBytes } from "@/lib/hash";
 import { ATTACHMENT_CHUNK_BYTES } from "@/shared/limits";
 
 export interface FileChunk {
   readonly index: number;
   readonly dataBase64: string;
 }
-
-const HEX_RADIX = 16;
-const HEX_BYTE_LENGTH = 2;
-
-export const hashBytes = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(digest, (byte) => byte.toString(HEX_RADIX).padStart(HEX_BYTE_LENGTH, "0")).join(
-    "",
-  );
-};
 
 export const countChunks = (byteSize: number): number =>
   Math.max(1, Math.ceil(byteSize / ATTACHMENT_CHUNK_BYTES));

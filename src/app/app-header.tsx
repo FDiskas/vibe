@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, LightbulbIcon, SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { NewIdeaDialog } from "@/features/board/new-idea-dialog";
+import { StopAllJobsButton } from "@/features/jobs/stop-all-jobs";
 import { Link } from "./link";
 import { boardPath, settingsPath, type Route } from "./router";
 import { SyncIndicator } from "./sync-indicator";
@@ -21,16 +21,14 @@ export const AppHeader = ({ page }: Pick<Route, "page">) => (
       </h1>
     )}
     <div className="ml-auto flex items-center gap-1">
+      <StopAllJobsButton />
       <SyncIndicator />
       {page === "board" && (
-        <>
-          <Button variant="ghost" size="icon" asChild>
-            <Link href={settingsPath("ai")} aria-label="Nustatymai">
-              <SettingsIcon />
-            </Link>
-          </Button>
-          <NewIdeaDialog />
-        </>
+        <Button variant="ghost" size="icon" asChild>
+          <Link href={settingsPath("ai")} aria-label="Nustatymai">
+            <SettingsIcon />
+          </Link>
+        </Button>
       )}
     </div>
   </header>

@@ -3,7 +3,7 @@ const REDACTED = "[paslėpta]";
 const SECRET_PATTERNS: ReadonlyArray<readonly [pattern: RegExp, replacement: string]> = [
   [/\b(Bearer|Basic)\s+[\w.~+/=-]+/gi, `$1 ${REDACTED}`],
   [
-    /("?(?:authorization|x-api-key|x-goog-api-key|x-app-access-token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|code_verifier|token|secret|password)"?\s*[:=]\s*)(?!"?(?:Bearer|Basic)\b)("[^"]*"|'[^']*'|[^\s,;&}\]]+)/gi,
+    /("?(?:authorization|x-api-key|x-goog-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|code_verifier|token|secret|password)"?\s*[:=]\s*)(?!"?(?:Bearer|Basic)\b)("[^"]*"|'[^']*'|[^\s,;&}\]]+)/gi,
     `$1${REDACTED}`,
   ],
   [/\b(?:sk|pk|rk)-[\w-]{8,}/g, REDACTED],

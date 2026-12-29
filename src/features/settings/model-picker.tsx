@@ -7,8 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiQuery, describeError } from "@/lib/api";
-import type { AiCredential } from "@/shared/ai-contract";
+import type { AiCredential } from "@/features/ai/ai-request";
+import { listProviderModels } from "@/features/ai/ask-provider";
+import { describeError } from "@/lib/api";
 import { defaultCapabilities, type ModelCapabilities } from "@/shared/providers";
 
 const VISIBLE_MODELS = 60;
@@ -25,7 +26,8 @@ export const ModelPicker = ({ credential, model, onPick }: ModelPickerProps) => 
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const { data, isFetching, error } = useQuery({
-    ...apiQuery.ai.listModels.queryOptions({ input: credential }),
+    queryKey: ["models", credential],
+    queryFn: () => listProviderModels(credential),
     enabled: isOpen,
     staleTime: LIST_FRESH_MS,
   });
@@ -56,7 +58,7 @@ export const ModelPicker = ({ credential, model, onPick }: ModelPickerProps) => 
             aria-labelledby="model-label"
             className="min-w-0 justify-between"
           >
-            <span className="truncate">{model || "Numatytasis"}</span>
+            <span className="truncate">{model || "Pasirinkite"}</span>
             <ChevronsUpDownIcon className="opacity-50" />
           </Button>
         </PopoverTrigger>

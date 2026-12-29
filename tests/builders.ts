@@ -110,6 +110,8 @@ export const buildJob = (changes: Partial<JobLog> = {}): JobLog =>
     finishedAt: null,
     durationMs: null,
     contextChars: null,
+    outputChars: null,
+    responseMs: null,
     errorName: null,
     errorMessage: null,
     note: null,

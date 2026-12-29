@@ -1,6 +1,9 @@
 import type { ServerConfig } from "./config";
 
-/** API keys live in the browser database, so the page may load only its own code. */
+/** AI requests go to the provider that the user picks, or to a program on the user's own computer. */
+const AI_SOURCES = "https: http://localhost:* http://127.0.0.1:*";
+
+/** API keys live in the browser database, so the page may run only its own code. */
 export const createSecurityHeaders = ({ relayUrl }: ServerConfig): Record<string, string> => ({
   "content-security-policy": [
     "default-src 'self'",
@@ -8,7 +11,7 @@ export const createSecurityHeaders = ({ relayUrl }: ServerConfig): Record<string
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self' data:",
-    `connect-src 'self' https://openrouter.ai${relayUrl ? ` ${new URL(relayUrl).origin}` : ""}`,
+    `connect-src 'self' ${AI_SOURCES}${relayUrl ? ` ${new URL(relayUrl).origin}` : ""}`,
     "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",

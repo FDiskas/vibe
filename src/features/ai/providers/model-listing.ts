@@ -1,7 +1,6 @@
 import { z } from "zod";
-import type { AiCredential, ModelListing } from "@/shared/ai-contract";
-import { defaultCapabilities, isClientProvider, type KeyProviderId } from "@/shared/providers";
-import { listClientModels } from "./client-completion";
+import { defaultCapabilities, type ProviderId } from "@/shared/providers";
+import type { AiCredential, ModelListing } from "../ai-request";
 import { requestJson } from "./http";
 
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -37,7 +36,7 @@ const openRouterSchema = z.object({
 const OPENAI_CHAT_MODEL = /^(?:gpt-|o\d)/;
 const OPENAI_OTHER_MODEL = /audio|realtime|image|tts|transcribe|instruct|search|embedding/;
 
-const toListing = (provider: KeyProviderId, id: string, label = id): ModelListing => ({
+const toListing = (provider: ProviderId, id: string, label = id): ModelListing => ({
   id,
   label,
   capabilities: defaultCapabilities(provider, id),
@@ -46,7 +45,7 @@ const toListing = (provider: KeyProviderId, id: string, label = id): ModelListin
 const bearer = (secret: string): Record<string, string> =>
   secret ? { authorization: `Bearer ${secret}` } : {};
 
-const listers: Record<KeyProviderId, (credential: AiCredential) => Promise<ModelListing[]>> = {
+const listers: Record<ProviderId, (credential: AiCredential) => Promise<ModelListing[]>> = {
   openai: async ({ secret }) => {
     const payload = await requestJson({
       url: "https://api.openai.com/v1/models",
@@ -61,7 +60,11 @@ const listers: Record<KeyProviderId, (credential: AiCredential) => Promise<Model
   anthropic: async ({ secret }) => {
     const payload = await requestJson({
       url: `https://api.anthropic.com/v1/models?limit=${PAGE_SIZE}`,
-      headers: { "x-api-key": secret, "anthropic-version": ANTHROPIC_VERSION },
+      headers: {
+        "x-api-key": secret,
+        "anthropic-version": ANTHROPIC_VERSION,
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
     });
     return anthropicSchema
       .parse(payload)
@@ -106,7 +109,5 @@ const listers: Record<KeyProviderId, (credential: AiCredential) => Promise<Model
   },
 };
 
-export const listModels = async (credential: AiCredential): Promise<ModelListing[]> => {
-  const { provider } = credential;
-  return isClientProvider(provider) ? listClientModels(provider) : listers[provider](credential);
-};
+export const listModels = (credential: AiCredential): Promise<ModelListing[]> =>
+  listers[credential.provider](credential);

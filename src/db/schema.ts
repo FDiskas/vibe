@@ -176,7 +176,12 @@ export const Schema = {
     startedAt: NullableText,
     finishedAt: NullableText,
     durationMs: NullableNumber,
+    /** Characters that all requests of the job sent. */
     contextChars: NullableNumber,
+    /** Characters that the provider answered. */
+    outputChars: NullableNumber,
+    /** Time that the job waited for the provider. */
+    responseMs: NullableNumber,
     errorName: NullableText,
     errorMessage: NullableText,
     note: NullableText,

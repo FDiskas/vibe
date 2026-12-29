@@ -6,11 +6,6 @@ services:
       - "${APP_PORT:-3000}:3000"
     environment:
       EVOLU_RELAY_URL: ${EVOLU_RELAY_URL:-ws://localhost:4000}
-      APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:-}
-      ALLOW_PRIVATE_AI_ENDPOINTS: ${ALLOW_PRIVATE_AI_ENDPOINTS:-false}
-      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
-    volumes:
-      - ai-client-home:/home/bun
     logging:
       driver: local
     restart: unless-stopped
@@ -29,5 +24,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  ai-client-home:
   evolu-relay-data:

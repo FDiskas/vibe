@@ -2,54 +2,85 @@ import { ScrollTextIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import type { JobLog } from "@/db/rows";
-import { formatDateTime, formatElapsed, formatNumber } from "@/lib/format";
+import { formatDateTime, formatElapsed, formatNumber, formatResponseTime } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
-import { ErrorDetails } from "./error-details";
-import { JOB_KIND_LABELS, toJobView, type JobView } from "./job-view";
+import { OriginalError } from "./error-details";
+import { StopJobButton } from "./job-status";
+import { isJobActive, isJobUnfinished, JOB_KIND_LABELS, toJobView, type JobView } from "./job-view";
 
 const VISIBLE_JOBS = 50;
+const NO_VALUE = "–";
 
 const STATE_LABELS: Record<JobView["state"], string> = {
   waiting: "Eilėje",
   running: "Vykdoma",
   stuck: "Užstrigo",
   interrupted: "Nutraukta",
+  cancelled: "Sustabdyta",
   failed: "Nepavyko",
   done: "Baigta",
 };
 const PROBLEM_STATES = new Set<JobView["state"]>(["stuck", "interrupted", "failed"]);
 
-const describeJob = ({ queuedAt, durationMs, attempt, contextChars }: JobLog): string =>
-  [
-    formatDateTime(queuedAt),
-    ...(durationMs === null ? [] : [`truko ${formatElapsed(durationMs)}`]),
-    `bandymas ${attempt}`,
-    ...(contextChars === null ? [] : [`${formatNumber(contextChars)} simb.`]),
-  ].join(" · ");
+const formatChars = (chars: number | null): string =>
+  chars === null ? NO_VALUE : `${formatNumber(chars)} simb.`;
+
+const describeResponseTime = (
+  { responseMs, durationMs }: JobLog,
+  view: JobView,
+  now: number,
+): string => {
+  if (view.state === "running") return formatElapsed(now - view.startedAt);
+  const measured = responseMs ?? durationMs;
+  return measured === null ? NO_VALUE : formatResponseTime(measured);
+};
+
+const Metric = ({ label, value }: { readonly label: string; readonly value: string }) => (
+  <div className="min-w-0">
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    <dd className="tabular-nums">{value}</dd>
+  </div>
+);
+
+const JobLogEntry = ({ job, now }: { readonly job: JobLog; readonly now: number }) => {
+  const view = toJobView(job, now);
+  return (
+    <li className="grid gap-2 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">{JOB_KIND_LABELS[job.jobKind].name}</span>
+        <Badge variant={PROBLEM_STATES.has(view.state) ? "destructive" : "secondary"}>
+          {STATE_LABELS[view.state]}
+        </Badge>
+      </div>
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {formatDateTime(job.queuedAt)} · bandymas {job.attempt}
+      </p>
+      <dl className="grid grid-cols-3 gap-2">
+        <Metric label="Įvestis" value={formatChars(job.contextChars)} />
+        <Metric label="Išvestis" value={formatChars(job.outputChars)} />
+        <Metric label="Atsako laikas" value={describeResponseTime(job, view, now)} />
+      </dl>
+      <OriginalError job={job} />
+      {isJobActive(view) && (
+        <div className="-ml-3">
+          <StopJobButton job={job} />
+        </div>
+      )}
+    </li>
+  );
+};
 
 export const JobLogList = ({ jobs }: { readonly jobs: ReadonlyArray<JobLog> }) => {
-  const now = useNow(jobs.some(({ status }) => status === "queued" || status === "running"));
+  const now = useNow(jobs.some(isJobUnfinished));
   if (jobs.length === 0) return <EmptyState icon={ScrollTextIcon} title="DI darbų dar nebuvo" />;
   return (
     <ul className="divide-y">
       {jobs
         .toReversed()
         .slice(0, VISIBLE_JOBS)
-        .map((job) => {
-          const { state } = toJobView(job, now);
-          return (
-            <li key={job.id} className="grid gap-1 py-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium">{JOB_KIND_LABELS[job.jobKind].name}</span>
-                <Badge variant={PROBLEM_STATES.has(state) ? "destructive" : "secondary"}>
-                  {STATE_LABELS[state]}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground tabular-nums">{describeJob(job)}</p>
-              <ErrorDetails job={job} />
-            </li>
-          );
-        })}
+        .map((job) => (
+          <JobLogEntry key={job.id} job={job} now={now} />
+        ))}
     </ul>
   );
 };

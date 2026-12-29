@@ -1,7 +1,7 @@
 import type { Db } from "@/db/evolu";
 import { loadIdeaRows } from "@/db/queries";
 import type { IdeaId } from "@/db/schema";
-import type { AiImage } from "@/shared/ai-contract";
+import type { AiImage } from "@/features/ai/ai-request";
 import { AI_IMAGE_MAX_DIMENSION, MAX_AI_IMAGES } from "@/shared/limits";
 import { isIdeaImage, loadAttachmentBlob } from "./attachment-store";
 import { canResize, resizeImage } from "./image-tools";

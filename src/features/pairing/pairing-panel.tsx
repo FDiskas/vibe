@@ -6,10 +6,8 @@ import { usePublicConfig } from "@/app/public-config";
 import { CopyIconButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
-import { describeError, isUnauthorized } from "@/lib/api";
+import { describeError } from "@/lib/api";
 import { formatElapsed } from "@/lib/format";
-import { LOCAL_KEYS } from "@/lib/local-keys";
-import { readLocal } from "@/lib/local-store";
 import { useNow } from "@/lib/use-now";
 import { PAIRING_TTL_MS } from "@/shared/limits";
 import { createPairingLink } from "./pairing-client";
@@ -60,10 +58,7 @@ export const PairingPanel = () => {
   const { relayUrl } = usePublicConfig();
   const pairing = useMutation({
     mutationFn: async (): Promise<ActivePairing> => {
-      const link = await createPairingLink({
-        mnemonic: appOwner.mnemonic,
-        accessToken: readLocal(LOCAL_KEYS.accessToken),
-      });
+      const link = await createPairingLink({ mnemonic: appOwner.mnemonic });
       return { link, expiresAt: Date.now() + PAIRING_TTL_MS };
     },
   });
@@ -84,9 +79,7 @@ export const PairingPanel = () => {
       </Button>
       {pairing.isError && (
         <p role="alert" className="text-sm break-words text-destructive">
-          {isUnauthorized(pairing.error)
-            ? "Pirma įrašykite serverio prieigos raktą DI skiltyje."
-            : `Nepavyko sukurti kodo: ${describeError(pairing.error).message}`}
+          Nepavyko sukurti kodo: {describeError(pairing.error).message}
         </p>
       )}
     </div>

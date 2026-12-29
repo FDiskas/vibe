@@ -115,8 +115,6 @@ await runWithStack({ name: "editor", portOffset: 2 }, async (stack) => {
   const { page } = await newDevice(stack.browser, "editor");
   await page.goto(stack.url);
   await button(page, "Pradėti be DI").click();
-  await page.getByRole("dialog", { name: "Prieiga prie DI" }).waitFor();
-  await page.keyboard.press("Escape");
   await editText(page);
   await moveByMenu(page, stack.url);
   await deleteAndRestore(page);

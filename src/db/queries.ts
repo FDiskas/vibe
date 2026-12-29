@@ -46,6 +46,19 @@ const questionCommentsQuery = memoize((questionId: QuestionId) =>
   ),
 );
 
+/** One query for all questions, so a new question does not suspend the page to load its comments. */
+const ideaQuestionCommentsQuery = memoize((ideaId: IdeaId) =>
+  createQuery((db) =>
+    db
+      .selectFrom("comment")
+      .selectAll()
+      .where("questionId", "in", (query) =>
+        query.selectFrom("question").select("question.id").where("question.ideaId", "=", ideaId),
+      )
+      .where("isDeleted", "is not", sqliteTrue),
+  ),
+);
+
 const chunksQuery = memoize((contentId: AttachmentId) =>
   createQuery((db) =>
     db
@@ -78,8 +91,9 @@ export const useIdeaRows = <T extends IdeaTable>(table: T, ideaId: IdeaId): RowO
   return useMemo(() => toRows(table, rows), [table, rows]);
 };
 
-export const useQuestionComments = (questionId: QuestionId): RowOf<"comment">[] => {
-  const rows = useQuery(questionCommentsQuery(questionId));
+/** Comments of every question of an idea. */
+export const useIdeaQuestionComments = (ideaId: IdeaId): RowOf<"comment">[] => {
+  const rows = useQuery(ideaQuestionCommentsQuery(ideaId));
   return useMemo(() => toRows("comment", rows), [rows]);
 };
 

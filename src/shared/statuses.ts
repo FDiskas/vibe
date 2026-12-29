@@ -54,7 +54,7 @@ export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export const PROPOSAL_STATUSES = ["pending", "accepted", "rejected"] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 
-export const JOB_STATUSES = ["queued", "running", "done", "failed", "stuck"] as const;
+export const JOB_STATUSES = ["queued", "running", "done", "failed", "stuck", "cancelled"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
 export const JOB_KINDS = [
