@@ -21,6 +21,8 @@ export interface Outcome {
   status: "success" | "failed" | "repeated";
   validation: "valid" | "invalid" | "not-checked";
   error?: string;
+  /** Parts of a good answer that the app proved wrong and left out. */
+  dropped?: readonly string[];
   /** What a next attempt has to correct. */
   nextReason?: string;
 }

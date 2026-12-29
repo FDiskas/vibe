@@ -111,6 +111,8 @@ export const Schema = {
     sourceA: Text,
     sourceB: Text,
     status: z.enum(CONFLICT_STATUSES),
+    /** What the resolution changed, for an undo. */
+    resolutionJson: NullableText,
     ...restorable,
   },
   verificationItem: {

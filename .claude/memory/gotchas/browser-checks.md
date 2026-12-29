@@ -15,6 +15,7 @@ Test accounts that reach a real relay stay there. The e2e stack starts its own r
 
 ### How to apply
 - In a manual check, always set `EVOLU_RELAY_URL` to a test relay.
+- A scenario with `hasRelay: false`, such as `e2e:contradictions`, runs without Docker. Use it for a scenario on one device that syncs nothing.
 - `tests/e2e/fake-local.ts` replaces WebGPU and the inference worker. It does not test a real local model.
 - Text in a closed `<details>` is absent from `innerText`. Open it first (`openBlock`), or read `textContent`.
 - Wait until a dialog is detached before the next click. A click during its exit animation is lost.

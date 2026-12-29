@@ -69,6 +69,7 @@ export const buildConflict = (changes: Partial<Conflict> = {}): Conflict => ({
   sourceA: "description",
   sourceB: "question:question-1",
   status: "open",
+  resolutionJson: null,
   ...changes,
 });
 

@@ -23,6 +23,7 @@ import type { IdeaId } from "@/db/schema";
 import { AnalysisSection } from "@/features/analysis/analysis-section";
 import { useMoveIdea } from "@/features/board/use-idea-actions";
 import { ConflictsSection } from "@/features/consistency/conflicts-section";
+import { openConflicts } from "@/features/consistency/open-conflicts";
 import { IdeaCosts } from "@/features/costs/cost-view";
 import { totalOf } from "@/features/costs/ledger";
 import { GlossarySection } from "@/features/glossary/glossary-section";
@@ -58,7 +59,7 @@ const useSections = (idea: Idea) => {
   const proposals = useIdeaRows("proposal", idea.id);
   const jobs = useIdeaRows("jobLog", idea.id);
   const rows = { idea, questions, glossary, conflicts, attachments, proposals, jobs };
-  const openConflicts = conflicts.filter(({ status }) => status === "open").length;
+  const openConflictCount = openConflicts(conflicts, questions).length;
 
   const views: Record<IdeaSection, SectionView> = {
     overview: {
@@ -80,7 +81,7 @@ const useSections = (idea: Idea) => {
     conflicts: {
       title: "Prieštaravimai",
       icon: TriangleAlertIcon,
-      note: countNote("Atviri", openConflicts),
+      note: countNote("Atviri", openConflictCount),
       content: <ConflictsSection {...rows} />,
     },
     precise: {
@@ -125,7 +126,7 @@ const useSections = (idea: Idea) => {
       content: <JobLogList jobs={jobs} />,
     },
   };
-  return { rows, views, hasConflicts: openConflicts > 0 };
+  return { rows, views, hasConflicts: openConflictCount > 0 };
 };
 
 type Sections = ReturnType<typeof useSections>;

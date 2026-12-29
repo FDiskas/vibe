@@ -1,8 +1,11 @@
 import type { GlossaryTerm, Idea, JobLog, Question } from "@/db/rows";
+import { productQuestions } from "@/features/questions/meta-question";
 
 export interface CheckedContent {
   readonly idea: Pick<Idea, "createdAt" | "updatedAt">;
-  readonly questions: ReadonlyArray<Pick<Question, "createdAt" | "updatedAt">>;
+  readonly questions: ReadonlyArray<
+    Pick<Question, "createdAt" | "updatedAt" | "title" | "decisionMarkdown">
+  >;
   readonly glossary: ReadonlyArray<Pick<GlossaryTerm, "createdAt" | "updatedAt">>;
 }
 
@@ -28,7 +31,7 @@ export const consistencyStateOf = (
 ): ConsistencyState => {
   const checkedAt = lastCheckTime(jobs);
   if (checkedAt === null) return "unchecked";
-  const isChanged = [idea, ...questions, ...glossary].some(
+  const isChanged = [idea, ...productQuestions(questions), ...glossary].some(
     ({ createdAt, updatedAt }) => (updatedAt ?? createdAt) > checkedAt,
   );
   return isChanged ? "outdated" : "fresh";

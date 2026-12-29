@@ -37,7 +37,7 @@ export type Author = (typeof AUTHORS)[number];
 export const GLOSSARY_SOURCES = ["manual", "ai"] as const;
 export type GlossarySource = (typeof GLOSSARY_SOURCES)[number];
 
-export const CONFLICT_STATUSES = ["open", "dismissed", "turned-into-question"] as const;
+export const CONFLICT_STATUSES = ["open", "dismissed", "resolved", "turned-into-question"] as const;
 export type ConflictStatus = (typeof CONFLICT_STATUSES)[number];
 
 export const VERIFICATION_STATUSES = ["waiting", "done", "rejected"] as const;

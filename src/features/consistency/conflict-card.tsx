@@ -1,0 +1,62 @@
+import { CheckIcon, CircleHelpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { useEvolu } from "@/db/evolu";
+import type { Conflict } from "@/db/rows";
+import { notifyWithUndo } from "@/lib/notify";
+import { reviewReason } from "./conflict-plan";
+import { dismissConflict, reopenConflict } from "./conflict-store";
+import { chooseWinner, turnIntoQuestion, type ConflictRows } from "./resolve-conflict";
+import { nameSource } from "./source-name";
+
+interface ConflictCardProps {
+  readonly conflict: Conflict;
+  readonly rows: ConflictRows;
+}
+
+/** An open conflict with everything that the user can do about it. */
+export const ConflictCard = ({ conflict, rows }: ConflictCardProps) => {
+  const db = useEvolu();
+  const review = reviewReason(conflict);
+  const dismiss = (): void => {
+    dismissConflict(db, conflict.id);
+    notifyWithUndo("Prieštaravimas atmestas", () => reopenConflict(db, conflict.id));
+  };
+  return (
+    <Alert className="bg-warning text-warning-foreground">
+      <TriangleAlertIcon />
+      <AlertTitle>
+        {review ? "Galimas prieštaravimas" : "Teiginiai prieštarauja vienas kitam"}
+      </AlertTitle>
+      <AlertDescription className="grid gap-3 text-warning-foreground">
+        {review && <p>{review}</p>}
+        {(["A", "B"] as const).map((side) => (
+          <div key={side} className="grid gap-1">
+            <p className="font-medium break-words">{conflict[`statement${side}`]}</p>
+            <p className="text-xs">{nameSource(conflict[`source${side}`], rows)}</p>
+            {!review && (
+              <Button
+                variant="outline"
+                className="justify-self-start text-foreground"
+                onClick={() => chooseWinner(db, { ...rows, conflict, winner: side })}
+              >
+                <CheckIcon />
+                Teisingas šis
+              </Button>
+            )}
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={() => turnIntoQuestion(db, conflict)}>
+            <CircleHelpIcon />
+            Kurti klausimą
+          </Button>
+          <Button variant="ghost" onClick={dismiss}>
+            <XIcon />
+            Tai ne prieštaravimas
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
+};

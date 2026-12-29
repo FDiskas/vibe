@@ -2,6 +2,7 @@ import type { Db } from "@/db/evolu";
 import { loadIdeaRows } from "@/db/queries";
 import type { Idea } from "@/db/rows";
 import { consistencyStateOf } from "@/features/consistency/consistency-freshness";
+import { openConflicts } from "@/features/consistency/open-conflicts";
 import { loadAiSetup } from "@/features/settings/setting-store";
 import { confirm } from "@/lib/confirm";
 
@@ -16,7 +17,7 @@ export async function confirmReady(db: Db, idea: Idea) {
   ]);
   if (
     consistencyStateOf({ idea, questions, glossary }, jobs) === "fresh" &&
-    !conflicts.some((c) => c.status === "open")
+    openConflicts(conflicts, questions).length === 0
   )
     return true;
   return confirm({

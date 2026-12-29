@@ -1,5 +1,6 @@
 import { explicitConflicts } from "./rules";
-import { consistencyTask, resolveFindings, sourceLabel } from "./consistency-answer";
+import { withoutSettled } from "./conflict-identity";
+import { consistencyTask, resolveFindings, reviewedPairs, sourceLabel } from "./consistency-answer";
 import { loadIdeaRows } from "@/db/queries";
 import type { QuestionId } from "@/db/schema";
 import { loadIdea } from "@/features/board/idea-store";
@@ -9,15 +10,16 @@ import { applyFoundConflicts } from "./conflict-store";
 import { buildConsistencyContext, parseSource } from "./consistency-context";
 import { changedDecisionIds } from "./consistency-freshness";
 
-/** Checks the idea once and returns how many contradictions the AI found. */
+/** Checks the idea once and returns how many contradictions wait for the user. */
 export const checkConsistency = async (
   { db, ideaId, ask }: Pick<JobContext, "db" | "ideaId" | "ask">,
   changedQuestionIds: ReadonlyArray<string>,
 ): Promise<number> => {
-  const [idea, questions, glossary] = await Promise.all([
+  const [idea, questions, glossary, conflicts] = await Promise.all([
     loadIdea(db, ideaId),
     loadIdeaRows(db, "question", ideaId),
     loadIdeaRows(db, "glossaryTerm", ideaId),
+    loadIdeaRows(db, "conflict", ideaId),
   ]);
   if (!idea) return 0;
   const deterministic = explicitConflicts(idea.descriptionMarkdown, questions, glossary);
@@ -32,16 +34,30 @@ export const checkConsistency = async (
     return parsed.kind === "question" && changedQuestionIds.includes(parsed.id) ? [label] : [];
   });
 
-  const { conflicts, affectedLabels } = await ask(consistencyTask(context, changedLabels));
-  const found = [...deterministic, ...resolveFindings(context, conflicts)];
+  const answer = await ask(
+    consistencyTask(context, {
+      changed: changedLabels,
+      reviewed: reviewedPairs(context, conflicts),
+    }),
+  );
+  // The user can dismiss a conflict while the model works.
+  const stored = await loadIdeaRows(db, "conflict", ideaId);
+  const found = withoutSettled(
+    [...deterministic, ...resolveFindings(context, answer.conflicts)],
+    stored,
+  );
   await applyFoundConflicts(db, ideaId, found);
 
   if (changedLabels.length > 0) {
-    for (const label of new Set(affectedLabels)) {
-      const source = parseSource(sources.get(sourceLabel(label)) ?? "");
-      if (source.kind === "question" && !changedQuestionIds.includes(source.id)) {
+    const inConflict = new Set(found.flatMap(({ sourceA, sourceB }) => [sourceA, sourceB]));
+    const affected = new Set(
+      answer.affectedLabels.map((label) => sources.get(sourceLabel(label)) ?? ""),
+    );
+    for (const source of affected.intersection(inConflict)) {
+      const parsed = parseSource(source);
+      if (parsed.kind === "question" && !changedQuestionIds.includes(parsed.id)) {
         db.update("question", {
-          id: source.id as QuestionId,
+          id: parsed.id as QuestionId,
           needsReview: toFlag(true),
         });
       }

@@ -56,6 +56,16 @@ function Answer({ entry, label }: { entry: DebugEntry; label: string }) {
           Taisytina · {entry.nextReason}
         </p>
       )}
+      {entry.dropped && (
+        <div>
+          <p>Atmesta kaip klaidinga:</p>
+          <ul className="list-disc pl-4 [overflow-wrap:anywhere]">
+            {entry.dropped.map((part) => (
+              <li key={part}>{part}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {entry.error && <p className="whitespace-pre-wrap text-destructive">{entry.error}</p>}
       <Block label={label} text={response || rawResponse} />
       {response && rawResponse && rawResponse !== response && (

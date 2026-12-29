@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { Reasons } from "@/features/costs/cost-view";
 import { readSettings } from "@/features/settings/setting-store";
 import { routeJob, reasons, tierAbove } from "@/features/routing/policy";
-import type { Tier } from "@/features/routing/route";
+import { isLocalRetryUsed, type Tier } from "@/features/routing/route";
 import { isSpendLimit } from "@/features/jobs/quota";
 import { modelFetch } from "@/features/local/model-fetch";
 import { buildJob, buildQuestion } from "./builders";
@@ -116,4 +116,26 @@ test("question sets reject covered topics and duplicates within the same result"
     newTopics([], [{ title: "Kas gali rezervuoti?" }, { title: "KAS GALI REZERVUOTI?" }]),
   ).toBeTruthy();
   expect(newTopics([], [{ title: "Kiek laiko galioja?" }])).toBeNull();
+});
+
+const failed = (errorName: string, route: object = {}) =>
+  buildJob({
+    status: "failed",
+    errorName,
+    routeJson: JSON.stringify({ tier: "local", models: { local: "small" }, ...route }),
+  });
+
+describe("the local retry after a rejected answer", () => {
+  const followUp = { tier: "local", reason: "", correction: "x", withoutReasoning: false };
+
+  test("is offered once", () => {
+    expect(isLocalRetryUsed(failed("InvalidAiAnswerError"), "small")).toBeFalse();
+    const repaired = failed("InvalidAiAnswerError", { repair: followUp });
+    expect(isLocalRetryUsed(repaired, "small")).toBeTrue();
+    expect(isLocalRetryUsed(failed("RepeatedFailureError"), "small")).toBeTrue();
+  });
+  test("is offered again for another model, and after an error of the device", () => {
+    expect(isLocalRetryUsed(failed("RepeatedFailureError"), "large")).toBeFalse();
+    expect(isLocalRetryUsed(failed("LocalModelError", { repair: followUp }), "small")).toBeFalse();
+  });
 });

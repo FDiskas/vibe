@@ -20,4 +20,4 @@ The owner asked for a manual start. The original spec describes an automatic che
 - The manual job finds the decisions made after the last check by itself (`changedDecisionIds`), because it has no single changed question.
 - Export warnings never block a copy or a download.
 
-Related: [[binding-cost-label]], [[stack-decisions]], [[ai-access]]
+Related: [[settled-contradictions]], [[binding-cost-label]], [[stack-decisions]], [[ai-access]]

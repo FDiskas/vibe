@@ -5,7 +5,6 @@ import type { IdeaId, QuestionId } from "@/db/schema";
 import { lastPosition, nowIso, toFlag } from "@/db/values";
 import { announce } from "@/features/automation/events";
 import { loadIdea, markPromptStale } from "@/features/board/idea-store";
-import { forgetDismissedConflicts } from "@/features/consistency/conflict-store";
 import type { DecisionSource } from "@/shared/statuses";
 import { acceptedMarkChanges, findAcceptedComment } from "./question-flow";
 
@@ -82,7 +81,6 @@ export const decideQuestion = async (
     }
   }
   await markAcceptedComment(db, question.id, decision);
-  await forgetDismissedConflicts(db, question);
   announce({ event: "decision-saved", ideaId: question.ideaId });
   const idea = await loadIdea(db, question.ideaId);
   if (!idea) return;
@@ -102,6 +100,18 @@ export const cancelQuestion = async (db: Db, question: Question): Promise<void> 
   const idea = await loadIdea(db, question.ideaId);
   if (!idea) return;
   if (question.status === "resolved") markPromptStale(db, idea);
+};
+
+/** Its answer never reached a product text, so nothing else changes and the answer stays readable. */
+export const cancelMetaQuestion = (db: Db, id: QuestionId): void => {
+  db.update("question", { id, status: "cancelled" });
+};
+
+export const restoreMetaQuestion = (
+  db: Db,
+  { id, status }: Pick<Question, "id" | "status">,
+): void => {
+  db.update("question", { id, status });
 };
 
 export const reopenQuestion = async (db: Db, question: Question): Promise<void> => {

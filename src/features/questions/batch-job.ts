@@ -5,6 +5,7 @@ import { loadIdea } from "@/features/board/idea-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import { focusedContext } from "@/features/routing/context";
 import { normalizeText } from "@/lib/text";
+import { isMetaQuestion, NO_META_QUESTIONS, productQuestions } from "./meta-question";
 import { addQuestion } from "./question-store";
 
 const batch = z.object({
@@ -40,12 +41,19 @@ export const generateBatch: JobHandler = async ({ db, ideaId, ask }) => {
     name: "question_batch",
     schema: batch,
     instructions:
-      "Ask up to ten distinct high-impact product questions in priority order. Never reopen covered topics or invent filler. No implementation or prompt-engineering questions.",
+      "Ask up to ten distinct high-impact product questions in priority order. Never reopen covered topics or invent filler. No implementation or prompt-engineering questions. " +
+      NO_META_QUESTIONS,
     context:
       (await focusedContext(db, idea, questions, terms)) +
       "\n" +
       (reports.at(-1)?.blockersMarkdown ?? ""),
     check: (result) => newTopics(questions, result.questions),
+    clean: (result) => ({
+      value: { ...result, questions: productQuestions(result.questions) },
+      dropped: result.questions
+        .filter(isMetaQuestion)
+        .map(({ title }) => `meta question: ${title}`),
+    }),
   });
   const current = await loadIdeaRows(db, "question", ideaId);
   const added = answer.questions.filter(({ title }) => !newTopics(current, [{ title }]));

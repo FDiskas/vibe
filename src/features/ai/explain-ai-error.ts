@@ -32,6 +32,11 @@ const RULES: ReadonlyArray<AdviceRule> = [
     isFixedInSettings: false,
   },
   {
+    pattern: /RepeatedFailureError/,
+    text: "Pakeiskite idėją, pasirinkite kitą vietinį modelį arba naudokite API.",
+    isFixedInSettings: true,
+  },
+  {
     pattern: /InvalidAiAnswerError/,
     text: "Modelis atsakė netinkamu formatu. Bandykite dar kartą arba pasirinkite kitą modelį.",
     isFixedInSettings: true,

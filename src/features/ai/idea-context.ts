@@ -1,4 +1,5 @@
 import type { Comment, GlossaryTerm, Idea, IdeaComment, Question } from "@/db/rows";
+import { isMetaQuestion, productQuestions } from "@/features/questions/meta-question";
 import { shortenText } from "@/lib/text";
 
 export type DecidedQuestion = Pick<
@@ -16,9 +17,13 @@ const section = (title: string, body: string): string => `## ${title}\n\n${body.
 
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
+/** The decisions about the product. An answer about the work itself is not one of them. */
 export const resolvedQuestions = <Q extends DecidedQuestion>(questions: ReadonlyArray<Q>): Q[] =>
   questions.filter(
-    ({ status, decisionMarkdown }) => status === "resolved" && Boolean(decisionMarkdown),
+    (question) =>
+      question.status === "resolved" &&
+      Boolean(question.decisionMarkdown) &&
+      !isMetaQuestion(question),
   );
 
 const describeDecisions = (questions: ReadonlyArray<DecidedQuestion>): string =>
@@ -91,7 +96,7 @@ export const buildCompactContext = ({
     ]
       .map((line) => `- ${line}`)
       .join("\n"),
-    "Other covered topics": questions
+    "Other covered topics": productQuestions(questions)
       .filter(({ id }) => !isDecided.has(id))
       .map(({ status, title }) => `- [${status}] ${title}`)
       .join("\n"),

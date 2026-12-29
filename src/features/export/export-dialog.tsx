@@ -32,9 +32,11 @@ import type {
 import { Generate } from "@/features/routing/generate";
 import { isIdeaImage, loadAttachmentBlob } from "@/features/attachments/attachment-store";
 import { consistencyStateOf } from "@/features/consistency/consistency-freshness";
+import { openConflicts } from "@/features/consistency/open-conflicts";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
 import { isPreciseConfirmed } from "@/features/proposals/proposal-store";
+import { productQuestions } from "@/features/questions/meta-question";
 import { useAiSetup } from "@/features/settings/setting-store";
 import { downloadBlob } from "@/lib/download";
 import { toFileName } from "@/lib/text";
@@ -93,8 +95,8 @@ const ExportContent = (props: ExportDialogProps) => {
   const warnings = findExportWarnings({
     idea,
     markdown: clean,
-    conflicts,
-    openQuestions: questions.filter(({ status }) => status === "open").length,
+    conflicts: openConflicts(conflicts, questions),
+    openQuestions: productQuestions(questions).filter(({ status }) => status === "open").length,
     isPreciseConfirmed: isPreciseConfirmed(proposals, questions),
     consistency,
   });

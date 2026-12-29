@@ -1,5 +1,6 @@
 import type { JobLogId, IdeaId } from "@/db/schema";
 import { isFreeModel } from "@/features/costs/prices";
+import { answerKeyOf, openAnswers } from "@/features/ai/answer-cache";
 import { capabilitiesFor, executeCall } from "@/features/ai/execute-call";
 import { makeEntry } from "@/features/debug-log/entry";
 import { record } from "@/features/debug-log/store";
@@ -10,7 +11,6 @@ import { findModel } from "@/features/local/known-models";
 import { LOCAL_CONTEXT_TOKENS, usableContext } from "@/features/local/local-model";
 import type { FollowUp, Route } from "@/features/routing/route";
 import type { AiSetup, Settings } from "@/features/settings/setting-store";
-import { hashText } from "@/lib/hash";
 import type { JobKind } from "@/shared/statuses";
 import { JobPausedError } from "./job-errors";
 import type { JobContext } from "./job-runner";
@@ -35,7 +35,6 @@ interface Options {
   onUsage: (usage: JobUsage) => void;
   onFollowUp?: (next: FollowUp) => void;
 }
-const results = "ai-results-v1";
 /** Lithuanian text needs about one token for two characters. */
 const CHARS_PER_TOKEN = 16_000 / LOCAL_CONTEXT_TOKENS;
 export const createJobAsk = ({
@@ -88,17 +87,16 @@ export const createJobAsk = ({
             maxTokens >= localContext)
         )
           throw new LocalContextError();
-        const key =
-          "/result/" +
-          (await hashText(
-            JSON.stringify({
-              ideaId,
-              ...request,
-              credential: local ? null : [provider, setup.credential.baseUrl],
-            }),
-          ));
-        const cache = await caches.open(results);
-        const cached = await cache.match(key);
+        const answers = await openAnswers(
+          await answerKeyOf({
+            ideaId,
+            request,
+            input: task.cacheContext ?? task.context,
+            sentences: task.sentences,
+            source: local ? null : [provider, setup.credential.baseUrl],
+          }),
+        );
+        const cached = await answers.find();
         signal.throwIfAborted();
         const at = new Date().toISOString();
         const base = {
@@ -115,6 +113,7 @@ export const createJobAsk = ({
           onUsage(usage);
           return { text: await cached.text() };
         }
+        if (local) await answers.refuseRepeatedFailure(request.user);
         usage.contextChars += request.system.length + request.user.length;
         const result = await executeCall(request, {
           jobId,
@@ -146,11 +145,10 @@ export const createJobAsk = ({
         return {
           text,
           save: async () => {
-            await cache
-              .put(key, new Response(text, { headers: { job: jobId } }))
-              .catch(() => undefined);
+            await answers.save(text, jobId);
             signal.throwIfAborted();
           },
+          ...(local && { reject: (problem) => answers.saveFailure(request.user, problem) }),
         };
       },
     });

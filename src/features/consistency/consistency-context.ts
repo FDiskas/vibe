@@ -5,6 +5,8 @@ export const DESCRIPTION_SOURCE = "description";
 const QUESTION_PREFIX = "question:";
 const GLOSSARY_PREFIX = "glossary:";
 
+export const questionSource = (id: string): string => `${QUESTION_PREFIX}${id}`;
+
 export interface ConsistencyInput {
   readonly idea: Pick<Idea, "descriptionMarkdown">;
   readonly questions: ReadonlyArray<
@@ -34,7 +36,7 @@ export const buildConsistencyContext = ({
   const questionLines = resolvedQuestions(questions).map(
     ({ id, title, decisionMarkdown }, index) => {
       const label = `Q${index + 1}`;
-      sources.set(label, `${QUESTION_PREFIX}${id}`);
+      sources.set(label, questionSource(id));
       passages.set(label, decisionMarkdown ?? "");
       return `[${label}] ${title}\nDecision: ${decisionMarkdown}`;
     },

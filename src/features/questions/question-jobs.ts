@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { loadIdeaRows, loadQuestionComments } from "@/db/queries";
+import type { Question } from "@/db/rows";
 import type { QuestionId } from "@/db/schema";
 import { LENGTHS } from "@/features/ai/answer-lengths";
 import { describeThread } from "@/features/ai/idea-context";
@@ -10,6 +11,7 @@ import { loadIdea } from "@/features/board/idea-store";
 import { addNewTerms } from "@/features/glossary/glossary-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
 
+import { isMetaQuestion, NO_META_QUESTIONS } from "./meta-question";
 import { addQuestion, updateQuestionSuggestion } from "./question-store";
 
 const DOMAIN_MODELING_RULES = `Rules for the product discussion:
@@ -18,13 +20,22 @@ const DOMAIN_MODELING_RULES = `Rules for the product discussion:
 - Name a hard-to-reverse trade-off and its reason once, in the body or the reply, not in the decision.
 - A decision is a plain, self-contained product statement. It never says "option A" or "as discussed".
 - Never discuss the final prompt, an export, or wording for an implementing agent.
-- Do not ask about an MVP or about prompt engineering.`;
+- Do not ask about an MVP or about prompt engineering.
+- ${NO_META_QUESTIONS}`;
 
 const glossaryField = z
   .array(z.object({ term: z.string(), definition: z.string().describe(LENGTHS.definition) }))
   .describe(
     "Only new domain terms that the decisions use and that are not in the listed glossary terms. Usually empty.",
   );
+
+const checkNextQuestion = (
+  existing: ReadonlyArray<Pick<Question, "title">>,
+  { title }: Pick<Question, "title">,
+): string | null =>
+  isMetaQuestion({ title })
+    ? `Ask about the product, not about the state of the decisions: ${title}`
+    : newTopics(existing, [{ title }]);
 
 const nextQuestionSchema = z.object({
   question: z
@@ -50,7 +61,7 @@ export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
 
   const answer = await ask({
     name: "next_question",
-    check: ({ question }) => (question ? newTopics(questions, [question]) : null),
+    check: ({ question }) => (question ? checkNextQuestion(questions, question) : null),
     schema: nextQuestionSchema,
     instructions: `Find the ONE most important open question about this product. Do not repeat or reopen a topic that a decision already closes, also when it closes the topic indirectly. Do not repeat the other covered topics. Return null when the remaining details do not change the product in a serious way.\n\n${DOMAIN_MODELING_RULES}`,
     context: [

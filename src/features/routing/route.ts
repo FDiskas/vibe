@@ -40,6 +40,21 @@ export const parseRoute = ({ routeJson }: Partial<Pick<JobLog, "routeJson">>): R
   }
 };
 
+/**
+ * A rejected local answer gets one corrected attempt. After that only another model or another
+ * input can help, because a local model answers the same input in the same way.
+ */
+export const isLocalRetryUsed = (
+  job: Pick<JobLog, "errorName"> & Partial<Pick<JobLog, "routeJson">>,
+  localModel: string,
+): boolean => {
+  const route = parseRoute(job);
+  if (route?.tier !== "local" || route.models.local !== localModel) return false;
+  const isRepeat = job.errorName === "RepeatedFailureError";
+  const isFailedRepair = job.errorName === "InvalidAiAnswerError" && route.repair?.tier === "local";
+  return isRepeat || isFailedRepair;
+};
+
 export const isAutomatic = (job: Partial<Pick<JobLog, "routeJson">>): boolean =>
   parseRoute(job)?.automatic === true;
 

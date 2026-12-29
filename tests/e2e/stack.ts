@@ -28,9 +28,11 @@ export interface Stack {
 interface StackOptions {
   readonly name: string;
   readonly portOffset: number;
+  /** False for a scenario on one device that syncs nothing, so it also runs without Docker. */
+  readonly hasRelay?: boolean;
 }
 
-const startStack = async ({ name, portOffset }: StackOptions) => {
+const startStack = async ({ name, portOffset, hasRelay = true }: StackOptions) => {
   const port = FIRST_PORT + portOffset * PORTS_PER_STACK;
   const [aiPort, relayPort, containerPort] = [port + 1, port + 2, port + 3];
   const url = `http://localhost:${port}`;
@@ -66,9 +68,10 @@ const startStack = async ({ name, portOffset }: StackOptions) => {
   const ai = startFakeAi(aiPort);
   let server = startServer();
   const browser = await openBrowser();
-  const stop = () => Promise.all([browser.close(), server.stop(), ai.stop(), relay.remove()]);
+  const stop = () =>
+    Promise.all([browser.close(), server.stop(), ai.stop(), hasRelay && relay.remove()]);
   try {
-    await Promise.all([relay.connect(), waitUntilReady(url)]);
+    await Promise.all([hasRelay && relay.connect(), waitUntilReady(url)]);
   } catch (error) {
     await stop();
     throw error;

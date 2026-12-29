@@ -1,10 +1,12 @@
 import { Reasons } from "@/features/costs/cost-view";
+import { isFromCache } from "@/features/costs/ledger";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
   ClockIcon,
   Loader2Icon,
   CircleStopIcon,
+  HistoryIcon,
   SettingsIcon,
   XIcon,
 } from "lucide-react";
@@ -129,6 +131,12 @@ const FinishedJob = ({ job }: { readonly job: JobLog }) => {
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <CircleCheckIcon className="size-4 shrink-0 text-primary" />
           {result}
+        </p>
+      )}
+      {isFromCache(job) && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <HistoryIcon className="size-4 shrink-0" />
+          Įvestis nepasikeitė, todėl rodomas ankstesnis rezultatas. Modelis nekviestas.
         </p>
       )}
     </>

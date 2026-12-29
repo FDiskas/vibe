@@ -87,7 +87,7 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
     kind === "pre-check"
       ? changedDecisionIds(questions, await loadIdeaRows(db, "jobLog", ideaId))
       : [];
-  const changes = questions.filter((q) => changed.includes(q.id));
+  const changes = resolvedQuestions(questions).filter((q) => changed.includes(q.id));
   const subset = changes.length
     ? [
         ...new Set([
@@ -99,13 +99,7 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
   const context = visual
     ? "Reference images"
     : (contextBuilders[kind] ?? buildIdeaContext)({ idea, questions: subset, glossary }) +
-      (changed.length
-        ? "\nChanged: " +
-          questions
-            .filter((q) => changed.includes(q.id))
-            .map((q) => q.title)
-            .join(", ")
-        : "");
+      (changes.length ? "\nChanged: " + changes.map((q) => q.title).join(", ") : "");
   const { notes } = await ask({
     name: kind.replaceAll("-", "_"),
     images,

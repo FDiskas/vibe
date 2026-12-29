@@ -81,6 +81,15 @@ A paid job starts only with a button, unless you allow paid automation. Use **Ge
 
 **Vidinis DI kontekstas** creates English hints on this device. Images are reduced to 1024 px for their reusable description.
 
+### Contradictions
+
+- A conflict is identified by its two sources and its two quotes, in any order. **Tai ne prieštaravimas** keeps that pair for the idea. Later checks tell the model about it, and the app drops the pair when a model still reports it. A changed text makes a new pair.
+- **Teisingas šis** puts the chosen text into the losing decision or term in the same step. When no text has to change, the pair counts as dismissed.
+- **Išspręsti ir atmesti** lists the settled pairs. **Grąžinti** opens a pair again and restores the replaced text, unless you changed that text later.
+- A question about the work itself, such as "Kokie sprendimai jau priimti?", gets the mark **Meta**. Its answer stays out of the checks, the precise description and the export. [meta-question.ts](src/features/questions/meta-question.ts) holds the rules.
+- An equal input gets the stored answer, and the job log says **Iš talpyklos**. The key covers the model, the provider and the texts, but not the hints for the model.
+- A local answer that fails its checks gets one more attempt with a correction. After that the same input does not go to the same local model again.
+
 ### Token limits and context
 
 [job-limits.ts](src/features/routing/job-limits.ts) sets two limits for each job kind: thought tokens and answer tokens. Every request sends both.
