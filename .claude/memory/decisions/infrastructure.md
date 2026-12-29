@@ -21,6 +21,8 @@ updated: 2026-12-29
 - Change an image tag in both projects together.
 - Do not give a table the name of a filmai table (`profile`, `mark`, `familyAccess`, `family`, `familyInvite`, `familyMember`, `familyMark`). This keeps the case with the same phrase safe.
 - `EVOLU_RELAY_MAX_OWNER_BYTES` works only in the project that runs the relay. Without it there is no limit.
+- The public relay address has no port (`wss://relay.example.com`). Port 4000 is open only inside the Docker network.
+- Cloudflare and browsers cache `/evolu/<build id>/` files for a year, with their headers. A change of only an environment variable keeps the build id, so a header of these files must not depend on configuration.
 - To test Ctrl+C from an agent shell on Windows, first clear the inherited ignore flag with `SetConsoleCtrlHandler(NULL, FALSE)`. Otherwise the signal never arrives and a correct script looks broken.
 
 Related: [[stack-decisions]], [[browser-checks]]

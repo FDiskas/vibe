@@ -68,6 +68,17 @@ test("the page may call AI providers and the relay, but runs only its own code",
     "content-security-policy"
   ]!;
   expect(policy).toContain("connect-src 'self' https: http://localhost:*");
-  expect(policy).toContain("wss://relay.a.lt");
+  expect(policy).toContain(" wss:;");
   expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval';");
+});
+
+test("a new relay address does not change the policy that caches keep with the sync worker", () => {
+  const before = createSecurityHeaders({ port: 1, relayUrl: "wss://relay.a.lt:4000/" });
+  const after = createSecurityHeaders({ port: 1, relayUrl: "wss://relay.a.lt/" });
+  expect(after).toEqual(before);
+});
+
+test("the page may call a local relay without encryption", () => {
+  const headers = createSecurityHeaders({ port: 1, relayUrl: "ws://localhost:4000/" });
+  expect(headers["content-security-policy"]).toContain(" wss: ws://localhost:4000;");
 });
