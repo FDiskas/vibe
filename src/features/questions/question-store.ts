@@ -12,12 +12,20 @@ export interface NewQuestion {
   readonly title: string;
   readonly bodyMarkdown: string;
   readonly suggestedDecisionMarkdown?: string | null;
+  readonly technologyArea?: Question["technologyArea"];
+  readonly adrReason?: string | null;
 }
 
 export const addQuestion = async (
   db: Db,
   ideaId: IdeaId,
-  { title, bodyMarkdown, suggestedDecisionMarkdown = null }: NewQuestion,
+  {
+    title,
+    bodyMarkdown,
+    suggestedDecisionMarkdown = null,
+    technologyArea = null,
+    adrReason = null,
+  }: NewQuestion,
 ): Promise<QuestionId> => {
   const questions = await loadIdeaRows(db, "question", ideaId);
   return db.insert("question", {
@@ -25,6 +33,8 @@ export const addQuestion = async (
     title,
     bodyMarkdown,
     suggestedDecisionMarkdown,
+    technologyArea,
+    adrReason,
     status: "open",
     position: lastPosition(questions),
   }).id;
@@ -52,12 +62,31 @@ const markAcceptedComment = async (
 export interface Decision {
   readonly markdown: string;
   readonly source: DecisionSource;
+  /** The reason of a hard-to-reverse decision. Left out, the stored reason stays. */
+  readonly adrReason?: string | null;
 }
+
+/** Technology is hard to change later, so each such decision is one to record with its reason. */
+export const isHardToReverse = ({
+  technologyArea,
+  adrReason,
+}: Pick<Question, "technologyArea" | "adrReason">): boolean =>
+  Boolean(technologyArea) || Boolean(adrReason);
+
+/** The app itself keeps the technologies in the export up to date, so the corrected text holds. */
+const markDecisionChanged = async (
+  db: Db,
+  { ideaId, technologyArea }: Pick<Question, "ideaId" | "technologyArea">,
+): Promise<void> => {
+  if (technologyArea) return;
+  const idea = await loadIdea(db, ideaId);
+  if (idea) markPromptStale(db, idea);
+};
 
 export const decideQuestion = async (
   db: Db,
   question: Question,
-  { markdown, source }: Decision,
+  { markdown, source, adrReason }: Decision,
 ): Promise<void> => {
   const decision = markdown.trim();
   if (!decision) return;
@@ -69,6 +98,7 @@ export const decideQuestion = async (
     suggestedCancelReason: null,
     needsReview: toFlag(false),
     resolvedAt: nowIso(),
+    ...(adrReason !== undefined && { adrReason }),
   });
   if (source === "ai-suggested") {
     const comments = await loadQuestionComments(db, question.id);
@@ -82,9 +112,7 @@ export const decideQuestion = async (
   }
   await markAcceptedComment(db, question.id, decision);
   announce({ event: "decision-saved", ideaId: question.ideaId });
-  const idea = await loadIdea(db, question.ideaId);
-  if (!idea) return;
-  markPromptStale(db, idea);
+  await markDecisionChanged(db, question);
 };
 
 export const cancelQuestion = async (db: Db, question: Question): Promise<void> => {
@@ -97,9 +125,7 @@ export const cancelQuestion = async (db: Db, question: Question): Promise<void> 
   });
   await markAcceptedComment(db, question.id, null);
   announce({ event: "inputs-changed", ideaId: question.ideaId });
-  const idea = await loadIdea(db, question.ideaId);
-  if (!idea) return;
-  if (question.status === "resolved") markPromptStale(db, idea);
+  if (question.status === "resolved") await markDecisionChanged(db, question);
 };
 
 /** Its answer never reached a product text, so nothing else changes and the answer stays readable. */
@@ -125,8 +151,7 @@ export const reopenQuestion = async (db: Db, question: Question): Promise<void> 
   });
   await markAcceptedComment(db, question.id, null);
   announce({ event: "inputs-changed", ideaId: question.ideaId });
-  const idea = await loadIdea(db, question.ideaId);
-  if (idea) markPromptStale(db, idea);
+  await markDecisionChanged(db, question);
 };
 
 export const setNeedsReview = (db: Db, id: QuestionId, needsReview: boolean): void => {

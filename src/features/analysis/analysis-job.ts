@@ -1,26 +1,34 @@
 import { z } from "zod";
-import { loadIdeaRows } from "@/db/queries";
 import { toFlag } from "@/db/values";
 import { LENGTHS } from "@/features/ai/answer-lengths";
-import { resolvedQuestions } from "@/features/ai/idea-context";
-import { isIdeaImage } from "@/features/attachments/attachment-store";
-import { loadIdea } from "@/features/board/idea-store";
-import { moveIdeaToStatus } from "@/features/board/idea-store";
-import { buildExport } from "@/features/export/build-export";
+import type { CleanAnswer } from "@/features/ai/run-ai-task";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import { SELF_CONTAINED_RULES } from "@/features/proposals/precise-description-job";
 import { offerProposal } from "@/features/proposals/proposal-store";
+import {
+  cleanTechnology,
+  listLines,
+  TECHNOLOGY_RULES,
+  technologySchema,
+  toReportColumns,
+  type RecommendedTechnology,
+} from "@/features/technology/technology-answer";
+import { mentions, withTechnologySection } from "@/features/technology/technology-decisions";
+import { applyTechnology, returnToQuestions } from "@/features/technology/technology-store";
 import { normalizeText } from "@/lib/text";
+import { loadAnalysisInput, searchRule } from "./analysis-context";
 
 const analysisSchema = z.object({
   report: z
     .string()
     .describe(
-      `Feasibility, external limits and prices, key requirements, and a review of the text. ${LENGTHS.report}`,
+      `Feasibility, external limits and prices, key requirements, and a review of the text. No technology recommendation. ${LENGTHS.report}`,
     ),
   blockers: z
     .array(z.string().describe(LENGTHS.listItem))
-    .describe("Problems that stop the implementation. Empty when none."),
+    .describe(
+      "Problems of the product that stop the implementation, without the blockers of named technologies. Empty when none.",
+    ),
   missingFromDescription: z
     .array(z.string().describe(LENGTHS.listItem))
     .describe("Facts from the decisions that the description does not contain"),
@@ -28,14 +36,12 @@ const analysisSchema = z.object({
     .string()
     .nullable()
     .describe("The full corrected description, or null when it needs no correction"),
+  technology: technologySchema,
 });
 type Analysis = z.infer<typeof analysisSchema>;
 
 export const NO_SEARCH_NOTE =
   "**Paieška internete nebuvo atlikta**, nes pasirinktas modelis jos neturi. Išvados remiasi tik tekstu, todėl kainas ir išorinių paslaugų ribas patikrinkite patys.";
-
-const toList = (items: ReadonlyArray<string>): string =>
-  items.map((item) => `- ${item}`).join("\n");
 
 export const buildReport = (
   { report, missingFromDescription }: Pick<Analysis, "report" | "missingFromDescription">,
@@ -45,53 +51,75 @@ export const buildReport = (
     ...(hasWebSearch ? [] : [NO_SEARCH_NOTE]),
     report.trim(),
     ...(missingFromDescription.length > 0
-      ? [`## Trūksta aprašyme\n\n${toList(missingFromDescription)}`]
+      ? [`## Trūksta aprašyme\n\n${listLines(missingFromDescription)}`]
       : []),
   ].join("\n\n");
 
-export const analyzeIdea: JobHandler = async ({ db, ideaId, ask, setup }) => {
-  const [idea, questions, glossary, attachments] = await Promise.all([
-    loadIdea(db, ideaId),
-    loadIdeaRows(db, "question", ideaId),
-    loadIdeaRows(db, "glossaryTerm", ideaId),
-    loadIdeaRows(db, "attachment", ideaId),
-  ]);
-  if (!idea) return;
-  const { webSearch } = setup.capabilities;
-  const decisions = resolvedQuestions(questions).map(
-    ({ title, decisionMarkdown }) => `${title}: ${decisionMarkdown}`,
+/** A correction that already uses a proposed technology would put it into the export unasked. */
+export const cleanCorrection = (
+  corrected: string | null,
+  exported: string,
+  recommendation: ReadonlyArray<Pick<RecommendedTechnology, "choice">>,
+): CleanAnswer<string | null> => {
+  const leaked = recommendation.filter(
+    ({ choice }) => corrected && mentions(corrected, choice) && !mentions(exported, choice),
   );
+  return leaked.length === 0
+    ? { value: corrected, dropped: [] }
+    : {
+        value: null,
+        dropped: leaked.map(({ choice }) => `correction with a proposed technology: ${choice}`),
+      };
+};
+
+export const analyzeIdea: JobHandler = async ({ db, ideaId, ask, setup }) => {
+  const input = await loadAnalysisInput(db, ideaId);
+  if (!input) return;
+  const { idea, questions, items, exported, context } = input;
+  const { webSearch: hasWebSearch } = setup.capabilities;
 
   const analysis = await ask({
     name: "feasibility_analysis",
     schema: analysisSchema,
     webSearch: true,
     instructions: [
-      "Read the export as a stranger who must build the product. Check feasibility, blockers, limits and prices of external services, and the plans or keys that are needed. Flag wording that is unclear without a discussion.",
-      webSearch
-        ? "Search the web for facts and give the source links."
-        : "You cannot search the web. Say so where a fact needs checking.",
-      "Never invent a search result, a price or a limit. Compare the export with every decision and report what is missing.",
+      "Read the export as a stranger who must build the product. First check feasibility, blockers, limits and prices of external services, and the plans or keys that are needed. Flag wording that is unclear without a discussion. Then verify or recommend the technologies.",
+      searchRule(hasWebSearch),
+      "Compare the export with every decision and report what is missing.",
+      TECHNOLOGY_RULES,
       `Rules for the corrected description:\n${SELF_CONTAINED_RULES}`,
     ].join("\n\n"),
-    context: `# Export\n\n${buildExport({ idea, glossary, images: attachments.filter(isIdeaImage) })}\n\n# Decisions\n\n${toList(decisions) || "(none)"}`,
+    context,
+    clean: (answer) => {
+      const technology = cleanTechnology(answer.technology, { questions, items, hasWebSearch });
+      const correction = cleanCorrection(
+        answer.correctedDescription,
+        exported,
+        answer.technology.recommendation,
+      );
+      return {
+        value: {
+          ...answer,
+          technology: technology.value,
+          correctedDescription: correction.value,
+        },
+        dropped: [...technology.dropped, ...correction.dropped],
+      };
+    },
   });
 
   db.insert("analysisReport", {
     ideaId,
-    reportMarkdown: buildReport(analysis, webSearch),
-    blockersMarkdown: analysis.blockers.length > 0 ? toList(analysis.blockers) : null,
-    webSearchEnabled: toFlag(webSearch),
+    reportMarkdown: buildReport(analysis, hasWebSearch),
+    blockersMarkdown: analysis.blockers.length > 0 ? listLines(analysis.blockers) : null,
+    webSearchEnabled: toFlag(hasWebSearch),
+    ...toReportColumns(analysis.technology),
   });
-  const corrected = analysis.correctedDescription?.trim();
-  if (corrected && normalizeText(corrected) !== normalizeText(idea.descriptionMarkdown)) {
-    await offerProposal(db, ideaId, {
-      kind: "export",
-      bodyMarkdown: corrected,
-    });
-  }
-  const current = await loadIdea(db, ideaId);
-  if (analysis.blockers.length > 0 && current?.status === "analyzing") {
-    await moveIdeaToStatus(db, ideaId, "questions");
-  }
+  const toCurrent = (text: string): string => withTechnologySection(text.trim(), questions);
+  const corrected =
+    analysis.correctedDescription?.trim() && toCurrent(analysis.correctedDescription);
+  if (corrected && normalizeText(corrected) !== normalizeText(toCurrent(idea.descriptionMarkdown)))
+    await offerProposal(db, ideaId, { kind: "export", bodyMarkdown: corrected });
+  await applyTechnology(db, ideaId, analysis.technology);
+  if (analysis.blockers.length > 0) await returnToQuestions(db, ideaId);
 };

@@ -49,6 +49,10 @@ export const JOB_KIND_LABELS: Record<JobLog["jobKind"], { active: string; name: 
     active: "Amber analizuoja įgyvendinamumą",
     name: "Įgyvendinamumo analizė",
   },
+  technology: {
+    active: "Amber lygina technologijas",
+    name: "Technologijų rekomendacija",
+  },
 };
 
 export type JobView =

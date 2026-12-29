@@ -5,6 +5,7 @@ import type {
   JobLog,
   Proposal,
   Question,
+  TechnologyItem,
   VerificationItem,
 } from "@/db/rows";
 
@@ -47,6 +48,8 @@ export const buildQuestion = (changes: Partial<Question> = {}): Question => ({
   needsReview: 0,
   position: "a0",
   resolvedAt: CREATED_AT,
+  technologyArea: null,
+  adrReason: null,
   ...changes,
 });
 
@@ -81,6 +84,22 @@ export const buildItem = (changes: Partial<VerificationItem> = {}): Verification
   detailMarkdown: "Paspaudus nieko nevyksta.",
   fixPromptMarkdown: "Sutvarkyk mygtuką „Pradėti“.",
   status: "waiting",
+  position: "a0",
+  ...changes,
+});
+
+export const buildTechnologyItem = (changes: Partial<TechnologyItem> = {}): TechnologyItem => ({
+  ...base,
+  id: asId("technology-1"),
+  ideaId: asId("idea-1"),
+  area: "stack",
+  choice: "React 19",
+  reason: "Didelė ekosistema, bet daugiau kodo nei su Svelte.",
+  alternativesMarkdown: "- Svelte 5",
+  sourcesMarkdown: null,
+  status: "pending",
+  isEdited: 0,
+  questionId: null,
   position: "a0",
   ...changes,
 });

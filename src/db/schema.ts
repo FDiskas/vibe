@@ -12,6 +12,8 @@ import {
   PROPOSAL_KINDS,
   PROPOSAL_STATUSES,
   QUESTION_STATUSES,
+  TECHNOLOGY_AREAS,
+  TECHNOLOGY_ITEM_STATUSES,
   VERIFICATION_STATUSES,
 } from "@/shared/statuses";
 import { PROVIDER_IDS } from "@/shared/providers";
@@ -44,6 +46,8 @@ export const ProposalId = id("Proposal");
 export type ProposalId = typeof ProposalId.Output;
 export const AnalysisReportId = id("AnalysisReport");
 export type AnalysisReportId = typeof AnalysisReportId.Output;
+export const TechnologyItemId = id("TechnologyItem");
+export type TechnologyItemId = typeof TechnologyItemId.Output;
 
 const NullableText = nullOr(Text);
 const NullableNumber = nullOr(FiniteNumber);
@@ -78,6 +82,10 @@ export const Schema = {
     needsReview: NullableBoolean,
     position: Text,
     resolvedAt: NullableText,
+    /** Set for a decision about how to build the product. Null for a product decision. */
+    technologyArea: z.enum(TECHNOLOGY_AREAS).nullable(),
+    /** Marks a hard-to-reverse decision (ADR) and holds its reason. */
+    adrReason: NullableText,
     ...restorable,
   },
   comment: {
@@ -141,6 +149,26 @@ export const Schema = {
     reportMarkdown: Text,
     blockersMarkdown: NullableText,
     webSearchEnabled: SqliteBoolean,
+    /** The check of the technologies that the idea names. */
+    technologyMarkdown: NullableText,
+    technologyBlockersMarkdown: NullableText,
+    /** One name on each line. Null when the analysis did not look at technologies. */
+    namedTechnologies: NullableText,
+    ...restorable,
+  },
+  technologyItem: {
+    id: TechnologyItemId,
+    ideaId: IdeaId,
+    area: z.enum(TECHNOLOGY_AREAS),
+    choice: Text,
+    /** The trade-off against the alternatives. */
+    reason: Text,
+    alternativesMarkdown: Text,
+    sourcesMarkdown: NullableText,
+    status: z.enum(TECHNOLOGY_ITEM_STATUSES),
+    isEdited: NullableBoolean,
+    questionId: nullOr(QuestionId),
+    position: Text,
     ...restorable,
   },
   attachment: {

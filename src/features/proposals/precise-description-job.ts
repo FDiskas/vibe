@@ -3,6 +3,12 @@ import { loadIdeaRows } from "@/db/queries";
 import { buildIdeaContext } from "@/features/ai/idea-context";
 import { loadIdea } from "@/features/board/idea-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
+import {
+  listTechnologyDecisions,
+  productDecisions,
+  withoutTechnologySection,
+  withTechnologySection,
+} from "@/features/technology/technology-decisions";
 import { decisionsKeyOf, offerProposal } from "./proposal-store";
 
 export const SELF_CONTAINED_RULES = `The text must stand alone:
@@ -11,6 +17,9 @@ export const SELF_CONTAINED_RULES = `The text must stand alone:
 - Do not list questions, answers or decisions. Work them into the description.
 - Do not add instructions for the implementer, coding rules or a glossary.
 - Do not add a title. Start with the content and use level 2 headings.`;
+
+const TECHNOLOGY_RULE =
+  "The app adds the technology decisions to the text itself. Do not write about them, but drop what contradicts them.";
 
 const preciseSchema = z.object({
   description: z.string().describe("The full new description in Markdown"),
@@ -23,15 +32,23 @@ export const preparePreciseDescription: JobHandler = async ({ db, ideaId, ask })
     loadIdeaRows(db, "glossaryTerm", ideaId),
   ]);
   if (!idea) return;
+  const technologies = listTechnologyDecisions(questions);
+  const product = {
+    title: idea.title,
+    descriptionMarkdown: withoutTechnologySection(idea.descriptionMarkdown),
+  };
   const { description } = await ask({
     name: "precise_description",
     schema: preciseSchema,
-    instructions: `Write one precise and complete product description from the current description and all decisions. A decision always wins over the description: drop every part of the description that contradicts it. Keep all facts that still hold. Do not invent features.\n\n${SELF_CONTAINED_RULES}`,
-    context: buildIdeaContext({ idea, questions, glossary }),
+    instructions: `Write one precise and complete product description from the current description and all decisions. A decision always wins over the description: drop every part of the description that contradicts it. Keep all facts that still hold. Do not invent features.${technologies ? ` ${TECHNOLOGY_RULE}` : ""}\n\n${SELF_CONTAINED_RULES}`,
+    context: [
+      buildIdeaContext({ idea: product, questions: productDecisions(questions), glossary }),
+      ...(technologies ? [`## Technology decisions\n\n${technologies}`] : []),
+    ].join("\n\n"),
   });
   await offerProposal(db, ideaId, {
     kind: "precise",
-    bodyMarkdown: description.trim(),
+    bodyMarkdown: withTechnologySection(description.trim(), questions),
     decisionsKey: decisionsKeyOf(questions),
   });
 };

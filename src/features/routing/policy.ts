@@ -27,7 +27,8 @@ export const defaults: Record<JobKind, [Tier, string]> = {
   consistency: ["main", "Galutinė patikra apima visus sprendimus."],
   "export-regeneration": ["main", "Prieš eksportą tikrinamas visas tekstas."],
   "precise-description": ["main", "Reikia tiksliai sujungti sprendimus ir išimtis."],
-  analysis: ["main", "Vertinamos įgyvendinimo sąlygos ir rizikos."],
+  analysis: ["main", "Vertinamos įgyvendinimo sąlygos, technologijos ir rizikos."],
+  technology: ["main", "Technologijas vėliau pakeisti sunku, todėl reikia tikslaus palyginimo."],
 };
 export const cheapDefault: Record<ProviderId, string> = {
   openai: "gpt-5.4-mini",
@@ -68,7 +69,7 @@ export const localBlocker = (kind: JobKind, local: string | null): string | null
   return JOB_LIMITS[kind].answer >= usableContext(model) ? reasons.context : null;
 };
 
-const isSearchKind = (kind: JobKind) => kind === "analysis" || kind === "idea-discussion";
+const SEARCH_KINDS: ReadonlySet<JobKind> = new Set(["analysis", "technology", "idea-discussion"]);
 
 /**
  * Chooses the tier before the click, so the button can name it. A tier that the user picks
@@ -91,7 +92,7 @@ export const routeJob = (
       tier = "cheap";
     }
     const canSearch = setup?.capabilities.webSearch && !isFreeModel(models.main);
-    if (tier === "cheap" && isSearchKind(kind) && canSearch) {
+    if (tier === "cheap" && SEARCH_KINDS.has(kind) && canSearch) {
       why.push(reasons.search);
       tier = "main";
     }

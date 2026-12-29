@@ -28,5 +28,6 @@ export const JOB_LIMITS: Record<JobKind, JobLimits> = {
   consistency: { thinking: 2048, answer: 3072 },
   "export-regeneration": { thinking: 2048, answer: 3072 },
   "precise-description": { thinking: 4096, answer: 8192 },
-  analysis: { thinking: 8192, answer: 6144 },
+  analysis: { thinking: 8192, answer: 7680 },
+  technology: { thinking: 4096, answer: 4096 },
 };

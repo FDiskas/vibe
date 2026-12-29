@@ -7,6 +7,7 @@ import { regenerateExport } from "@/features/export/regeneration-job";
 import { discussIdea, replyToIdea } from "@/features/idea/discussion-jobs";
 import { preparePreciseDescription } from "@/features/proposals/precise-description-job";
 import { generateQuestion, replyToQuestion } from "@/features/questions/question-jobs";
+import { recommendTechnology } from "@/features/technology/technology-job";
 import type { JobHandlers } from "./job-runner";
 
 export const jobHandlers: JobHandlers = {
@@ -28,4 +29,5 @@ export const jobHandlers: JobHandlers = {
   "precise-description": preparePreciseDescription,
   "export-regeneration": regenerateExport,
   analysis: analyzeIdea,
+  technology: recommendTechnology,
 };

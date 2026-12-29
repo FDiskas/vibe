@@ -17,6 +17,7 @@ const BACKUP_TABLE_LABELS: Record<BackupTable, string> = {
   verificationItem: "Tikrinimo punktai",
   proposal: "Pasiūlymai",
   analysisReport: "Analizės",
+  technologyItem: "Technologijų pasiūlymai",
   attachment: "Priedai",
   attachmentChunk: "Priedų dalys",
   jobLog: "Fono darbų įrašai",

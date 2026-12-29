@@ -1,5 +1,9 @@
 import type { Attachment, Conflict, GlossaryTerm, Idea } from "@/db/rows";
 import type { ConsistencyState } from "@/features/consistency/consistency-freshness";
+import {
+  withTechnologySection,
+  type TechnologyQuestion,
+} from "@/features/technology/technology-decisions";
 import { cleanMetaText, findContextPhrases } from "./meta-text";
 
 export interface ExportInput {
@@ -7,6 +11,7 @@ export interface ExportInput {
     Idea,
     "title" | "descriptionMarkdown" | "acceptedPromptMarkdown" | "acceptedPromptStale"
   >;
+  readonly questions: ReadonlyArray<TechnologyQuestion>;
   readonly glossary: ReadonlyArray<Pick<GlossaryTerm, "term" | "definitionMarkdown">>;
   readonly images: ReadonlyArray<Pick<Attachment, "fileName">>;
 }
@@ -36,7 +41,10 @@ export const uniqueFileNames = (names: ReadonlyArray<string>): string[] => {
 export const buildExport = (input: ExportInput): string =>
   [
     `# ${oneLine(input.idea.title)}`,
-    cleanMetaText(freshAcceptedText(input) ?? input.idea.descriptionMarkdown),
+    withTechnologySection(
+      cleanMetaText(freshAcceptedText(input) ?? input.idea.descriptionMarkdown),
+      input.questions,
+    ),
     ...listSection(
       "Nuorodiniai vaizdai",
       uniqueFileNames(input.images.map(({ fileName }) => fileName)),
@@ -61,6 +69,7 @@ export type ExportWarning =
   | { readonly kind: "context-phrase"; readonly phrase: string }
   | { readonly kind: "stale-prompt" }
   | { readonly kind: "unconfirmed-description" }
+  | { readonly kind: "no-technology" }
   | { readonly kind: "open-questions"; readonly count: number }
   | { readonly kind: "unchecked-conflicts"; readonly state: Exclude<ConsistencyState, "fresh"> };
 
@@ -71,6 +80,7 @@ export interface ExportReadiness {
   readonly conflicts: ReadonlyArray<Pick<Conflict, "statementA" | "statementB" | "status">>;
   readonly openQuestions: number;
   readonly isPreciseConfirmed: boolean;
+  readonly isTechnologyChosen: boolean;
   readonly consistency: ConsistencyState;
 }
 
@@ -81,11 +91,13 @@ export const findExportWarnings = ({
   conflicts,
   openQuestions,
   isPreciseConfirmed,
+  isTechnologyChosen,
   consistency,
 }: ExportReadiness): ExportWarning[] => [
   ...(isPreciseConfirmed || freshAcceptedText({ idea }) !== null
     ? []
     : [{ kind: "unconfirmed-description" } as const]),
+  ...(isTechnologyChosen ? [] : [{ kind: "no-technology" } as const]),
   ...(openQuestions > 0 ? [{ kind: "open-questions", count: openQuestions } as const] : []),
   ...(idea.acceptedPromptMarkdown && idea.acceptedPromptStale
     ? [{ kind: "stale-prompt" } as const]
@@ -109,6 +121,8 @@ export const describeWarning = (warning: ExportWarning): string => {
       return "Pataisytas tekstas paseno, todėl naudojamas dabartinis aprašymas";
     case "unconfirmed-description":
       return "Tikslus aprašymas dar nepatvirtintas";
+    case "no-technology":
+      return "Technologijos nepasirinktos";
     case "open-questions":
       return `Yra neišspręstų klausimų: ${warning.count}`;
     case "unchecked-conflicts":

@@ -1,5 +1,6 @@
 import type { GlossaryTerm, Idea, Question } from "@/db/rows";
 import { resolvedQuestions } from "@/features/ai/idea-context";
+import { withoutTechnologySection } from "@/features/technology/technology-decisions";
 
 export const DESCRIPTION_SOURCE = "description";
 const QUESTION_PREFIX = "question:";
@@ -31,8 +32,10 @@ export const buildConsistencyContext = ({
   questions,
   glossary,
 }: ConsistencyInput): ConsistencyContext => {
+  // That section repeats the decisions, so a changed one would contradict its own older copy.
+  const description = withoutTechnologySection(idea.descriptionMarkdown);
   const sources = new Map([["D", DESCRIPTION_SOURCE]]);
-  const passages = new Map([["D", idea.descriptionMarkdown]]);
+  const passages = new Map([["D", description]]);
   const questionLines = resolvedQuestions(questions).map(
     ({ id, title, decisionMarkdown }, index) => {
       const label = `Q${index + 1}`;
@@ -50,9 +53,7 @@ export const buildConsistencyContext = ({
   return {
     sources,
     passages,
-    text: [`[D] Description:\n${idea.descriptionMarkdown}`, ...questionLines, ...termLines].join(
-      "\n\n",
-    ),
+    text: [`[D] Description:\n${description}`, ...questionLines, ...termLines].join("\n\n"),
   };
 };
 

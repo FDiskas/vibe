@@ -1,2 +1,2 @@
-- [decisions/](decisions/INDEX.md) — choices that override the spec, and rejected options. tags: bun, cn, secrets, docker, dokploy, relay, filmai, ai, subscription, consistency, cost, tokens, thinking, automation, ui, layout, local models, webgpu
+- [decisions/](decisions/INDEX.md) — choices that override the spec, and rejected options. tags: bun, cn, secrets, docker, dokploy, relay, filmai, ai, subscription, consistency, cost, tokens, thinking, automation, ui, layout, local models, webgpu, technology, adr
 - [gotchas/](gotchas/INDEX.md) — traps in Evolu, in browser checks and in the interface. tags: evolu, sync, backup, playwright, env, relay, font, dialog, notice

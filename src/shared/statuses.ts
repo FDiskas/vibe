@@ -51,6 +51,29 @@ export const ATTACHMENT_OWNER_KINDS = [
 ] as const;
 export type AttachmentOwnerKind = (typeof ATTACHMENT_OWNER_KINDS)[number];
 
+/** What a technology decision is about. */
+export const TECHNOLOGY_AREAS = [
+  "stack",
+  "runtime",
+  "storage-sync",
+  "libraries",
+  "hosting",
+  "external-api",
+] as const;
+export type TechnologyArea = (typeof TECHNOLOGY_AREAS)[number];
+
+export const TECHNOLOGY_AREA_LABELS: Record<TechnologyArea, string> = {
+  stack: "Technologijų pagrindas",
+  runtime: "Vykdymo aplinka",
+  "storage-sync": "Duomenų saugojimas ir sinchronizavimas",
+  libraries: "Pagrindinės bibliotekos",
+  hosting: "Talpinimas ir diegimas",
+  "external-api": "Išoriniai API",
+};
+
+/** "linked" means that a question took over, and that question holds the decision. */
+export const TECHNOLOGY_ITEM_STATUSES = ["pending", "linked", "rejected", "replaced"] as const;
+
 export const PROPOSAL_KINDS = ["description", "precise", "export"] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 
@@ -82,5 +105,6 @@ export const JOB_KINDS = [
   "precise-description",
   "export-regeneration",
   "analysis",
+  "technology",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];

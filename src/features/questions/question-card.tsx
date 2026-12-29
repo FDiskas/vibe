@@ -22,6 +22,7 @@ import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
 import { isMetaQuestion } from "./meta-question";
 import { MetaQuestionNote } from "./meta-question-note";
+import { DecisionMarks, DecisionReason } from "./decision-reason";
 import { ManualDecision, SuggestedDecision, useCancelQuestion } from "./decision-panel";
 import { reopenQuestion, setNeedsReview } from "./question-store";
 
@@ -170,6 +171,7 @@ export const QuestionCard = ({ isExpanded, onExpandedChange, ...thread }: Questi
           />
           <span className="min-w-0 flex-1 break-words">{question.title}</span>
           {isMeta && <Badge variant="outline">Meta</Badge>}
+          <DecisionMarks question={question} />
           {!isExpanded && <QuestionMarks question={question} jobs={jobs} />}
           <ChevronDownIcon className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
         </Button>
@@ -181,6 +183,7 @@ export const QuestionCard = ({ isExpanded, onExpandedChange, ...thread }: Questi
           <div className="grid gap-1 rounded-md bg-primary/10 p-3">
             <p className="text-xs font-medium text-muted-foreground">Sprendimas</p>
             <MarkdownView markdown={question.decisionMarkdown} />
+            <DecisionReason question={question} />
           </div>
         )}
         <QuestionDiscussion {...thread} />

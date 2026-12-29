@@ -16,5 +16,8 @@ export const LENGTHS = {
   quote: "A short verbatim quote, at most 25 words.",
   note: "At most 20 words.",
   report: "At most 700 words.",
+  technologyChoice: "The name and the main version or plan, at most 10 words.",
+  tradeOff: "The trade-off against the alternatives, in one or two sentences, at most 45 words.",
+  technologyFinding: "At most 45 words.",
   listItem: "One sentence, at most 30 words.",
 } as const;

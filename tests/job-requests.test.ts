@@ -22,6 +22,7 @@ const FULL_TEXT: ReadonlyArray<JobKind> = [
   "export-regeneration",
   "precise-description",
   "analysis",
+  "technology",
 ];
 /** They collect terms or constraints from the decisions, and do not need the definitions. */
 const FULL_DECISIONS: ReadonlyArray<JobKind> = [...FULL_TEXT, "glossary", "summary"];

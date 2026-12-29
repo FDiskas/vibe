@@ -47,6 +47,7 @@ const TASK_MARKERS: Record<string, string> = {
   consistency_check: "affectedLabels",
   precise_description: "The full new description",
   feasibility_analysis: "missingFromDescription",
+  technology_recommendation: "another variant that is really different",
 };
 
 const textOf = (content: ChatBody["messages"][number]["content"]): string =>
@@ -138,7 +139,10 @@ export const startFakeAi = (port: number): FakeAi => {
           blockers: [],
           missingFromDescription: [],
           correctedDescription: null,
+          technology: { named: [], recommendation: [] },
         };
+      case "technology_recommendation":
+        return { named: [], recommendation: [] };
       default:
         return "OK";
     }

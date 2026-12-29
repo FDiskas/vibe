@@ -34,6 +34,8 @@ describe("one-click routing", () => {
     expect(routeJob("idea-reply", settings, null, "Qwen").tier).toBe("cheap");
     expect(routeJob("analysis", settings, null, "Qwen", "cheap").tier).toBe("cheap");
     expect(routeJob("analysis", settings, null, "Qwen").tier).toBe("main");
+    expect(routeJob("technology", settings, null, "Qwen").tier).toBe("main");
+    expect(routeJob("technology", settings, null, "Qwen", "local").tier).toBe("local");
     expect(
       routeJob("summary", { ...settings, policy: { summary: "main" } }, null, "Qwen").tier,
     ).toBe("main");

@@ -3,6 +3,7 @@ import { loadIdeaRows, loadQuestionComments } from "@/db/queries";
 import type { Question } from "@/db/rows";
 import type { QuestionId } from "@/db/schema";
 import { LENGTHS } from "@/features/ai/answer-lengths";
+import { describeBlockers } from "@/features/analysis/analysis-context";
 import { describeThread } from "@/features/ai/idea-context";
 import { focusedContext } from "@/features/routing/context";
 import { newTopics } from "./batch-job";
@@ -57,7 +58,7 @@ export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
     loadIdeaRows(db, "analysisReport", ideaId),
   ]);
   if (!idea) return;
-  const blockers = reports.at(-1)?.blockersMarkdown;
+  const blockers = describeBlockers(reports.at(-1));
 
   const answer = await ask({
     name: "next_question",

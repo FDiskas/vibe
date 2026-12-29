@@ -11,6 +11,7 @@ import { buildConflict, buildIdea, buildTerm } from "./builders";
 
 const input = {
   idea: buildIdea(),
+  questions: [],
   glossary: [buildTerm()],
   images: [{ fileName: "ekranas.png" }],
 };
@@ -95,6 +96,7 @@ describe("warnings", () => {
     conflicts: [],
     openQuestions: 0,
     isPreciseConfirmed: true,
+    isTechnologyChosen: true,
     consistency: "fresh",
   } as const;
 
@@ -108,6 +110,11 @@ describe("warnings", () => {
       "Tikslus aprašymas dar nepatvirtintas",
       "Yra neišspręstų klausimų: 2",
     ]);
+  });
+
+  test("tell once that no technology is chosen", () => {
+    const warnings = findExportWarnings({ ...ready, isTechnologyChosen: false });
+    expect(warnings.map(describeWarning)).toEqual(["Technologijos nepasirinktos"]);
   });
 
   test("a fresh accepted text needs no confirmed description", () => {

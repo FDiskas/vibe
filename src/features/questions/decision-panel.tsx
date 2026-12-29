@@ -10,7 +10,8 @@ import { useEvolu } from "@/db/evolu";
 import type { Question } from "@/db/rows";
 import { notifyWithUndo } from "@/lib/notify";
 import { useDraft } from "@/lib/use-draft";
-import { cancelQuestion, decideQuestion, reopenQuestion } from "./question-store";
+import { ReasonField } from "./decision-reason";
+import { cancelQuestion, decideQuestion, isHardToReverse, reopenQuestion } from "./question-store";
 
 export const useCancelQuestion = (question: Question): (() => void) => {
   const db = useEvolu();
@@ -68,8 +69,12 @@ export const ManualDecision = ({ question, children }: ManualDecisionProps) => {
   const db = useEvolu();
   const current = question.decisionMarkdown ?? "";
   const draft = useDraft(`decision.${question.id}`, current);
+  const storedReason = question.adrReason ?? "";
+  const reasonDraft = useDraft(`decision-reason.${question.id}`, storedReason);
+  const hasReason = isHardToReverse(question);
   const text = draft.text.trim();
-  const unchanged = text === current ? "Pakeitimų nėra" : null;
+  const reason = hasReason ? reasonDraft.text.trim() : storedReason;
+  const unchanged = text === current && reason === storedReason ? "Pakeitimų nėra" : null;
   return (
     <Collapsible defaultOpen={draft.isSaved} className="border-t pt-2">
       <div className="-ml-3 flex flex-wrap items-center gap-x-1">
@@ -83,6 +88,7 @@ export const ManualDecision = ({ question, children }: ManualDecisionProps) => {
       </div>
       <CollapsibleContent className="grid gap-2 pt-2">
         <TitledEditor label="Sprendimas" value={draft.text} onChange={draft.setText} />
+        {hasReason && <ReasonField draft={reasonDraft} />}
         <div className="flex flex-wrap items-center justify-end gap-2">
           <DraftNote draft={draft} />
           <ActionButton
@@ -91,8 +97,10 @@ export const ManualDecision = ({ question, children }: ManualDecisionProps) => {
               void decideQuestion(db, question, {
                 markdown: text,
                 source: "manual",
+                ...(hasReason && { adrReason: reason || null }),
               });
               draft.clear();
+              reasonDraft.clear();
             }}
           >
             <CheckIcon />

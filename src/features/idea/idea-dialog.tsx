@@ -33,6 +33,7 @@ import { JobLogList } from "@/features/jobs/job-log-list";
 import { PreciseSection } from "@/features/proposals/precise-section";
 import { QuestionsSection } from "@/features/questions/questions-section";
 import { InternalTools } from "@/features/routing/internal-tools";
+import { countPending } from "@/features/technology/item-state";
 import { VerificationSection } from "@/features/verification/verification-section";
 import { needsVerification } from "@/shared/statuses";
 import { DescriptionSection } from "./description-section";
@@ -58,7 +59,9 @@ const useSections = (idea: Idea) => {
   const attachments = useIdeaRows("attachment", idea.id);
   const proposals = useIdeaRows("proposal", idea.id);
   const jobs = useIdeaRows("jobLog", idea.id);
-  const rows = { idea, questions, glossary, conflicts, attachments, proposals, jobs };
+  const reports = useIdeaRows("analysisReport", idea.id);
+  const technologyItems = useIdeaRows("technologyItem", idea.id);
+  const rows = { idea, questions, glossary, conflicts, attachments, proposals, jobs, reports };
   const openConflictCount = openConflicts(conflicts, questions).length;
 
   const views: Record<IdeaSection, SectionView> = {
@@ -92,7 +95,8 @@ const useSections = (idea: Idea) => {
     analysis: {
       title: "Analizė",
       icon: MicroscopeIcon,
-      content: <AnalysisSection {...rows} />,
+      note: countNote("Laukia", countPending(technologyItems)),
+      content: <AnalysisSection {...rows} technologyItems={technologyItems} />,
     },
     implementation: {
       title: "Įgyvendinimas",

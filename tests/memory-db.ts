@@ -34,6 +34,12 @@ export const createMemoryDb = (initial: Tables) => {
       ]);
       return { id };
     },
+    upsert: (table: string, { id, ...values }: Row) => {
+      const known = rowsOf(table).find((row) => row.id === id);
+      const row = { ...(known ?? { ...emptyRow(table), createdAt: CREATED_AT }), ...values, id };
+      tables.set(table, [...rowsOf(table).filter((other) => other.id !== id), row]);
+      return { id };
+    },
   } as unknown as Db;
   const read = <T>(table: string): T[] =>
     rowsOf(table).filter(({ isDeleted }) => !isDeleted) as unknown as T[];

@@ -8,3 +8,4 @@
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay
 - [local-models](local-models.md) — two libraries and why, live catalog, fit is advice, failure and crash rules. tags: webgpu, webllm, transformers, qwen, gemma, vram
 - [settled-contradictions](settled-contradictions.md) — conflict identity, meta questions, stored answers, one local retry. tags: consistency, conflicts, meta, cache, loop
+- [technology-decisions](technology-decisions.md) — proposal to ADR decision to export; guards in code, blockers, variants. tags: technology, analysis, adr, export

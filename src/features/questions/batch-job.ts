@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
 import { LENGTHS } from "@/features/ai/answer-lengths";
+import { describeBlockers } from "@/features/analysis/analysis-context";
 import { loadIdea } from "@/features/board/idea-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import { focusedContext } from "@/features/routing/context";
@@ -44,9 +45,7 @@ export const generateBatch: JobHandler = async ({ db, ideaId, ask }) => {
       "Ask up to ten distinct high-impact product questions in priority order. Never reopen covered topics or invent filler. No implementation or prompt-engineering questions. " +
       NO_META_QUESTIONS,
     context:
-      (await focusedContext(db, idea, questions, terms)) +
-      "\n" +
-      (reports.at(-1)?.blockersMarkdown ?? ""),
+      (await focusedContext(db, idea, questions, terms)) + "\n" + describeBlockers(reports.at(-1)),
     check: (result) => newTopics(questions, result.questions),
     clean: (result) => ({
       value: { ...result, questions: productQuestions(result.questions) },

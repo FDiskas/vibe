@@ -21,6 +21,7 @@ import { cn } from "cn";
 import { Label } from "@/components/ui/label";
 import { useEvolu, type Db } from "@/db/evolu";
 import type {
+  AnalysisReport,
   Attachment,
   Conflict,
   GlossaryTerm,
@@ -37,6 +38,7 @@ import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
 import { isPreciseConfirmed } from "@/features/proposals/proposal-store";
 import { productQuestions } from "@/features/questions/meta-question";
+import { isTechnologyChosen } from "@/features/technology/technology-decisions";
 import { useAiSetup } from "@/features/settings/setting-store";
 import { downloadBlob } from "@/lib/download";
 import { toFileName } from "@/lib/text";
@@ -78,10 +80,11 @@ export interface ExportDialogProps {
   readonly attachments: ReadonlyArray<Attachment>;
   readonly proposals: ReadonlyArray<Proposal>;
   readonly jobs: ReadonlyArray<JobLog>;
+  readonly reports: ReadonlyArray<AnalysisReport>;
 }
 
 const ExportContent = (props: ExportDialogProps) => {
-  const { idea, questions, glossary, conflicts, attachments, proposals, jobs } = props;
+  const { idea, questions, glossary, conflicts, attachments, proposals, jobs, reports } = props;
   const db = useEvolu();
 
   const setup = useAiSetup();
@@ -89,7 +92,7 @@ const ExportContent = (props: ExportDialogProps) => {
   const [includesImages, setIncludesImages] = useState(false);
   const regeneration = useJob(jobs, "export-regeneration");
   const images = attachments.filter(isIdeaImage);
-  const clean = buildExport({ idea, glossary, images });
+  const clean = buildExport({ idea, questions, glossary, images });
   const consistency = consistencyStateOf({ idea, questions, glossary }, jobs);
   const check = useJob(jobs, "consistency");
   const warnings = findExportWarnings({
@@ -98,6 +101,7 @@ const ExportContent = (props: ExportDialogProps) => {
     conflicts: openConflicts(conflicts, questions),
     openQuestions: productQuestions(questions).filter(({ status }) => status === "open").length,
     isPreciseConfirmed: isPreciseConfirmed(proposals, questions),
+    isTechnologyChosen: isTechnologyChosen({ idea, questions, reports }),
     consistency,
   });
   const markdown = includesWarnings ? appendWarnings(clean, warnings) : clean;

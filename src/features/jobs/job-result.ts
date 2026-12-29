@@ -19,6 +19,7 @@ const RESULT_TEXTS: Partial<Record<JobLog["jobKind"], ResultText>> = {
   "pre-check": { finished: "Pirminė patikra baigta", none: "galimų neatitikimų nerasta" },
   "question-batch": { finished: "Klausimų ruošimas baigtas", none: "naujų klausimų nėra" },
   "question-generation": { finished: "Klausimo ruošimas baigtas", none: "naujų klausimų nėra" },
+  technology: { finished: "Technologijų palyginimas baigtas", none: "naujų pasiūlymų nėra" },
 } satisfies Partial<Record<JobKind, ResultText>>;
 
 /** Says that a job is done, or null when its result is already plain to see. */

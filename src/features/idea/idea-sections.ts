@@ -35,6 +35,6 @@ export const SECTION_JOBS: Partial<Record<IdeaSection, ReadonlyArray<JobKind>>> 
   questions: ["question-batch", "question-generation", "question-reply", "suggestion"],
   conflicts: ["consistency"],
   precise: ["precise-description"],
-  analysis: ["analysis"],
+  analysis: ["analysis", "technology"],
   tools: INTERNAL_KINDS,
 };

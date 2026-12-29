@@ -41,6 +41,15 @@ const requiredColumns: {
   ],
   proposal: ["ideaId", "kind", "bodyMarkdown", "status"],
   analysisReport: ["ideaId", "reportMarkdown", "webSearchEnabled"],
+  technologyItem: [
+    "ideaId",
+    "area",
+    "choice",
+    "reason",
+    "alternativesMarkdown",
+    "status",
+    "position",
+  ],
   attachment: ["ideaId", "ownerKind", "attachedToId", "fileName", "mimeType", "byteSize", "sha256"],
   attachmentChunk: ["attachmentId", "index", "dataBase64"],
   jobLog: ["deviceId", "jobKind", "attempt", "status", "queuedAt"],
@@ -80,6 +89,7 @@ export type Conflict = RowOf<"conflict">;
 export type VerificationItem = RowOf<"verificationItem">;
 export type Proposal = RowOf<"proposal">;
 export type AnalysisReport = RowOf<"analysisReport">;
+export type TechnologyItem = RowOf<"technologyItem">;
 export type Attachment = RowOf<"attachment">;
 export type AttachmentChunk = RowOf<"attachmentChunk">;
 export type JobLog = RowOf<"jobLog">;

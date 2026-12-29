@@ -48,6 +48,7 @@ export const startEvoluApp = ({ relayUrl, createFirstAppOwner }: StartOptions): 
         create("conflictIdea").on("conflict").column("ideaId"),
         create("verificationIdea").on("verificationItem").column("ideaId"),
         create("proposalIdea").on("proposal").column("ideaId"),
+        create("technologyIdea").on("technologyItem").column("ideaId"),
         create("attachmentIdea").on("attachment").column("ideaId"),
         create("chunkAttachment").on("attachmentChunk").column("attachmentId"),
         create("jobIdea").on("jobLog").column("ideaId"),

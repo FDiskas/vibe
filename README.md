@@ -90,6 +90,16 @@ A paid job starts only with a button, unless you allow paid automation. Use **Ge
 - An equal input gets the stored answer, and the job log says **Iš talpyklos**. The key covers the model, the provider and the texts, but not the hints for the model.
 - A local answer that fails its checks gets one more attempt with a correction. After that the same input does not go to the same local model again.
 
+### Technologies
+
+Product decisions say what to build. Technology decisions say how to build it, and the analysis prepares them.
+
+- The analysis first checks the product. In the same request it then verifies the technologies that the idea names, or recommends some for the open areas: stack, runtime, storage and sync, libraries, hosting and external APIs.
+- A named technology gets no replacement. If it has a blocker, the idea returns to **Klausimai** with one question that holds the evidence. The next analysis asks about the next blocker.
+- A recommendation is only a proposal. Each item has alternatives and a trade-off, and can be accepted, edited or rejected. **Siūlyti kitą variantą** is a separate, cheaper job that replaces only the items that still wait.
+- An accepted item becomes a normal decision with the mark **ADR** and its reason. The code, not the AI, writes the accepted items into the section "Pasirinktos technologijos" of the precise description and the export.
+- An export without technologies shows the note "Technologijos nepasirinktos" and still works. The app knows about a technology that only the description names after an analysis.
+
 ### Token limits and context
 
 [job-limits.ts](src/features/routing/job-limits.ts) sets two limits for each job kind: thought tokens and answer tokens. Every request sends both.
@@ -102,14 +112,15 @@ A paid job starts only with a button, unless you allow paid automation. Use **Ge
 | Suggested decision | 1,024 | 640 |
 | Consistency, export check | 2,048 | 3,072 |
 | Precise description | 4,096 | 8,192 |
-| Analysis | 8,192 | 6,144 |
+| Analysis | 8,192 | 7,680 |
+| Another technology variant | 4,096 | 4,096 |
 | Glossary, summary | 512 | 768, 512 |
 
 - [thinking.ts](src/features/ai/providers/thinking.ts) maps the thought limit to the control of the provider. Gemini 2.5, older Claude models and OpenRouter take a number of tokens. Gemini 3 and later, OpenAI and Claude 4.6 and later take only a level, such as `low`. A level is a request, not a hard limit. The hard limit is the output cap: the thought and answer limits together.
 - The job log and the debug log show the limit, the control that the provider got and the output cap. If a model refuses the control, the request goes out once more without it, and the log says so.
 - The length of each answer text is in its schema description. [answer-lengths.ts](src/features/ai/answer-lengths.ts) is the only place for these lengths.
 - The answer schema is in a request once, as structured output. Only a model without structured output, such as a local model, gets it as text instead.
-- Question, suggestion and discussion requests get one line for each decision, with more text for up to four related ones, and the names of the glossary terms. The precise description, the analysis and the consistency checks get whole decisions and definitions, because they apply or quote them.
+- Question, suggestion and discussion requests get one line for each decision, with more text for up to four related ones, and the names of the glossary terms. The precise description, the analysis, the technology recommendation and the consistency checks get whole decisions and definitions, because they apply or quote them.
 
 `bun run benchmark:tokens` measures one whole idea and checks these rules. `BASELINE_DIST` names an older build to compare with.
 
@@ -197,7 +208,7 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 
 ### Data model
 
-`idea` is the parent of `question`, `ideaComment`, `glossaryTerm`, `conflict`, `verificationItem`, `proposal`, `analysisReport`, `attachment` and `jobLog`. `comment` belongs to a question. `attachmentChunk` holds the bytes of an attachment in parts of 192 KB, because the relay limits the size of one change. `setting` and `credential` belong to the account.
+`idea` is the parent of `question`, `ideaComment`, `glossaryTerm`, `conflict`, `verificationItem`, `proposal`, `analysisReport`, `technologyItem`, `attachment` and `jobLog`. `comment` belongs to a question. `attachmentChunk` holds the bytes of an attachment in parts of 192 KB, because the relay limits the size of one change. `setting` and `credential` belong to the account.
 
 ## Design choices
 
