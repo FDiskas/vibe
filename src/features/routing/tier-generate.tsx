@@ -10,7 +10,7 @@ import type { FollowUp } from "./route";
 import { TierMenu, type TierChoice } from "./tier-menu";
 import { useRouting } from "./use-routing";
 
-interface GenerateProps {
+interface TierGenerateProps {
   readonly kind: JobKind;
   readonly ideaId: IdeaId;
   readonly targetId?: string | null;
@@ -23,8 +23,8 @@ interface GenerateProps {
   readonly onStarted?: () => void;
 }
 
-/** A button that starts one AI job. Its label is binding: this tier, this model, this price. */
-export const Generate = ({
+/** The button of the advanced area. Its label is binding: this tier, this model, this price. */
+export const TierGenerate = ({
   kind,
   ideaId,
   targetId = null,
@@ -33,7 +33,7 @@ export const Generate = ({
   primary = false,
   repair,
   onStarted,
-}: GenerateProps) => {
+}: TierGenerateProps) => {
   const [choice, setChoice] = useState<TierChoice>("auto");
   const reasonId = useId();
   const routeId = useId();

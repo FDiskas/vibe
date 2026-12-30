@@ -22,18 +22,20 @@ import { AttachButton } from "@/features/attachments/attach-button";
 import { StoredImageStrip } from "@/features/attachments/image-strip";
 import { useStoredImages } from "@/features/attachments/use-stored-images";
 import { notifyWithUndo } from "@/lib/notify";
-import type { VerificationStatus } from "@/shared/statuses";
+import {
+  VERIFICATION_STATUS_LABELS,
+  VERIFICATION_STATUSES,
+  type VerificationStatus,
+} from "@/shared/statuses";
 import { ItemForm } from "./item-form";
 import { fixPromptOf } from "./prompts";
 import { setVerificationItemDeleted, updateVerificationItem } from "./verification-store";
 
-const STATUS_BUTTONS: ReadonlyArray<
-  readonly [status: VerificationStatus, label: string, icon: LucideIcon]
-> = [
-  ["waiting", "Laukia", ClockIcon],
-  ["done", "Padaryta", CheckIcon],
-  ["rejected", "Atmesta", XIcon],
-];
+const STATUS_ICONS: Record<VerificationStatus, LucideIcon> = {
+  waiting: ClockIcon,
+  done: CheckIcon,
+  rejected: XIcon,
+};
 
 interface VerificationItemCardProps {
   readonly item: VerificationItem;
@@ -94,12 +96,15 @@ export const VerificationItemCard = ({ item, attachments }: VerificationItemCard
               })
             }
           >
-            {STATUS_BUTTONS.map(([value, label, Icon]) => (
-              <ToggleGroupItem key={value} value={value}>
-                <Icon />
-                {label}
-              </ToggleGroupItem>
-            ))}
+            {VERIFICATION_STATUSES.map((value) => {
+              const Icon = STATUS_ICONS[value];
+              return (
+                <ToggleGroupItem key={value} value={value}>
+                  <Icon />
+                  {VERIFICATION_STATUS_LABELS[value]}
+                </ToggleGroupItem>
+              );
+            })}
           </ToggleGroup>
           <div className="ml-auto flex">
             <AttachButton label="Pridėti ekrano nuotrauką" onFiles={images.add} />

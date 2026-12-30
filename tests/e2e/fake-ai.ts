@@ -1,4 +1,5 @@
 /** An OpenAI-compatible provider with scripted answers, so the flow test needs no key and no credits. */
+import { strictSchemaProblems } from "../strict-schema";
 
 /** Two quotes of the decisions that the flow accepts. */
 export const PLANTED_CONFLICT = {
@@ -8,10 +9,41 @@ export const PLANTED_CONFLICT = {
   labelB: "Q1",
 };
 export const QUESTION_TITLES = ["Kas gali rezervuoti laiką?", "Kiek laiko galioja rezervacija?"];
+/** Two options as every question has them. The first one is recommended. */
+export const optionsFor = (title: string) => ({
+  options: [
+    {
+      label: "Tik nariai",
+      tradeOff: "Mažiau atsitiktinių rezervacijų, bet reikia registracijos",
+      decision: `${title} Tik nariai, 30 minučių.`,
+    },
+    {
+      label: "Visi lankytojai",
+      tradeOff: "Daugiau rezervacijų, bet dalis žmonių neateis",
+      decision: `${title} Visi lankytojai.`,
+    },
+  ],
+  recommended: "Tik nariai",
+  why: "Narius lengviau pasiekti, kai laikas keičiasi",
+});
+
 export const PRECISE_DESCRIPTION =
   "## Rezervacija\n\nRezervuoja tik registruoti nariai. Rezervacija galioja 30 minučių.\n\n| Būsena | Reikšmė |\n| --- | --- |\n| Laisva | Galima rezervuoti |";
 
 export const FREE_MODEL = "maker/no-charge:free";
+
+export interface TokenCount {
+  readonly input: number;
+  readonly output: number;
+}
+
+/** Always the same numbers, so that a test can know the price of a request in advance. */
+const FIXED_USAGE = {
+  prompt_tokens: 1200,
+  completion_tokens: 320,
+  prompt_tokens_details: { cached_tokens: 512 },
+  completion_tokens_details: { reasoning_tokens: 40 },
+};
 
 export interface FakeAi {
   readonly url: string;
@@ -22,11 +54,22 @@ export interface FakeAi {
     readonly task: string;
     readonly user: string;
     readonly imageCount: number;
+    /** True when the provider had to enforce the answer schema. */
+    readonly hasSchema: boolean;
   }>;
   failNext(message: string): void;
   nextAnswer?: string | undefined;
   delayMs: number;
   plantConflict: boolean;
+  /** What the check finds while a contradiction is planted. */
+  conflict: object;
+  /** The questions that Amber asks, one after another. */
+  questionTitles: ReadonlyArray<string>;
+  /** What the analysis recommends. */
+  recommendation: ReadonlyArray<object>;
+  description: string;
+  /** Counts the tokens of a request. Without it every request reports the same usage. */
+  countTokens?: (task: string, prompt: string, answer: string) => TokenCount;
   stop(): Promise<void>;
 }
 
@@ -34,7 +77,7 @@ interface ChatBody {
   readonly model: string;
   readonly stream?: boolean;
   /** Holds the answer schema for a model with structured output. Others get it in the prompt. */
-  readonly response_format?: object;
+  readonly response_format?: { readonly json_schema: { readonly schema: object } };
   readonly messages: ReadonlyArray<{
     readonly role: string;
     readonly content: string | ReadonlyArray<{ readonly type: string; readonly text?: string }>;
@@ -44,8 +87,10 @@ interface ChatBody {
 const TASK_MARKERS: Record<string, string> = {
   idea_discussion: "proposedDescription",
   image_description: "Describe the reference images",
-  question_batch: "Ask up to ten distinct",
-  next_question: "The recommended answer as a self-contained decision",
+  idea_title: "Name this product idea",
+  suggestion: "Suggest options for the current question",
+  question_batch: "Ask up to six distinct",
+  next_question: "Find the ONE most important open question",
   question_reply: "cancelReason",
   consistency_check: "affectedLabels",
   wording_drift: "The code of the decision",
@@ -58,6 +103,12 @@ const textOf = (content: ChatBody["messages"][number]["content"]): string =>
   typeof content === "string" ? content : content.map(({ text }) => text ?? "").join("\n");
 
 const HTTP_BAD_REQUEST = 400;
+
+const refuse = (message: string): Response =>
+  Response.json(
+    { error: { message, type: "invalid_request_error" } },
+    { status: HTTP_BAD_REQUEST },
+  );
 
 const toEvent = (delta: object, finish: string | null): string =>
   `data: ${JSON.stringify({ id: "1", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
@@ -99,6 +150,10 @@ export const startFakeAi = (port: number): FakeAi => {
     switch (task) {
       case "image_description":
         return { notes: ["Blue calendar with time slots"] };
+      case "idea_title":
+        return { title: "Laiko rezervacija" };
+      case "suggestion":
+        return optionsFor("Atsakymas:");
       case "idea_discussion":
         return {
           reply: "Idėja verta dėmesio. Panašių produktų netikrinau.",
@@ -106,20 +161,15 @@ export const startFakeAi = (port: number): FakeAi => {
         };
       case "question_batch":
         return {
-          questions: QUESTION_TITLES.slice(askedQuestions, ++askedQuestions).map((title) => ({
-            title,
-            body: "Tik nariai arba visi?",
-          })),
+          questions: fake.questionTitles
+            .slice(askedQuestions, ++askedQuestions)
+            .map((title) => ({ title, body: "", ...optionsFor(title) })),
         };
       case "next_question": {
-        const title = QUESTION_TITLES[askedQuestions++];
+        const title = fake.questionTitles[askedQuestions++];
         return {
           question: title
-            ? {
-                title,
-                body: "- Tik nariai\n- Visi\n\nRekomenduoju narius.",
-                suggestedDecision: `${title} Tik nariai, 30 minučių.`,
-              }
+            ? { title, body: "Nuo to priklauso registracija.", ...optionsFor(title) }
             : null,
           glossary: title ? [{ term: "Narys", definition: "Registruotas naudotojas" }] : [],
         };
@@ -132,20 +182,20 @@ export const startFakeAi = (port: number): FakeAi => {
         };
       case "consistency_check":
         return {
-          conflicts: fake.plantConflict ? [PLANTED_CONFLICT] : [],
+          conflicts: fake.plantConflict ? [fake.conflict] : [],
           affectedLabels: [],
         };
       case "wording_drift":
         return { differences: [] };
       case "precise_description":
-        return { description: PRECISE_DESCRIPTION };
+        return { description: fake.description };
       case "feasibility_analysis":
         return {
           report: "Įgyvendinti galima.",
           blockers: [],
           missingFromDescription: [],
           correctedDescription: null,
-          technology: { named: [], recommendation: [] },
+          technology: { named: [], recommendation: fake.recommendation },
         };
       case "technology_recommendation":
         return { named: [], recommendation: [] };
@@ -170,6 +220,7 @@ export const startFakeAi = (port: number): FakeAi => {
       system,
       task,
       user: users.map(({ content }) => textOf(content)).join("\n"),
+      hasSchema: body.response_format !== undefined,
       imageCount: users
         .flatMap(({ content }) => (typeof content === "string" ? [] : content))
         .filter(({ type }) => type === "image_url").length,
@@ -178,26 +229,22 @@ export const startFakeAi = (port: number): FakeAi => {
     if (failure) {
       const message = failure;
       failure = null;
-      return Response.json(
-        { error: { message, type: "invalid_request_error" } },
-        { status: HTTP_BAD_REQUEST },
-      );
+      return refuse(message);
     }
+    const problems = strictSchemaProblems(body.response_format?.json_schema.schema);
+    if (problems.length > 0) return refuse(`Invalid schema for response_format: ${problems[0]}`);
     const result = fake.nextAnswer ?? answer(task);
     fake.nextAnswer = undefined;
     const text = typeof result === "string" ? result : JSON.stringify(result);
     if (body.stream) return toStream(text);
+    const prompt = body.messages.map(({ content }) => textOf(content)).join("\n");
+    const count = fake.countTokens?.(task, prompt, text);
     return Response.json({
       id: "1",
       object: "chat.completion",
       created: 1,
       model: body.model,
-      usage: {
-        prompt_tokens: 1200,
-        completion_tokens: 320,
-        prompt_tokens_details: { cached_tokens: 512 },
-        completion_tokens_details: { reasoning_tokens: 40 },
-      },
+      usage: count ? { prompt_tokens: count.input, completion_tokens: count.output } : FIXED_USAGE,
       choices: [
         {
           index: 0,
@@ -223,6 +270,10 @@ export const startFakeAi = (port: number): FakeAi => {
     requests: [],
     delayMs: 300,
     plantConflict: false,
+    conflict: PLANTED_CONFLICT,
+    questionTitles: QUESTION_TITLES,
+    recommendation: [],
+    description: PRECISE_DESCRIPTION,
     failNext: (message) => {
       failure = message;
     },

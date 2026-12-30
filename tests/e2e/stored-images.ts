@@ -16,15 +16,17 @@ import {
   waitForPreviews,
   type TestFile,
 } from "./image-actions";
-import { button, createIdeaNamed, openFold, setStatus, watchDialog } from "./page-actions";
+import { button, chooseAction, createIdeaNamed, openIdea, watchDialog } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab, step } from "./wizard-actions";
 
 const TITLE = "Idėja su vaizdais";
 const capture = await createCamera();
 
 const editDescription = async (page: Page, stack: Stack): Promise<void> => {
   await createIdeaNamed(page, TITLE);
-  await page.getByRole("link", { name: TITLE }).click();
+  await openIdea(page, TITLE);
+  await openTab(page, "Visa idėja");
   const idea = page.getByRole("dialog");
   await button(page, "Redaguoti").waitFor();
   const stopWatching = await watchDialog(page);
@@ -53,14 +55,15 @@ const editDescription = async (page: Page, stack: Stack): Promise<void> => {
   await waitForPreviews(idea, 3);
   await checkNames("undo restores a stored image in its place", idea, names);
   await page.reload();
+  await openTab(page, "Visa idėja");
   await waitForPreviews(idea, 3);
   await checkNames("a reload keeps the images", idea, names);
 };
 
 const useOtherPlaces = async (page: Page, stack: Stack): Promise<void> => {
   const idea = page.getByRole("dialog");
-  await openFold(page, "Aptarimas");
-  const discussion = page.locator("[data-fold=discussion]");
+  await openTab(page, "Aptarimas");
+  const discussion = page.getByRole("tabpanel", { name: "Aptarimas" });
   await pick(discussion, [await pngOf(stack, "a.png", 710), await pngOf(stack, "b.png", 720)]);
   await waitForPreviews(discussion, 2);
   await removeButton(discussion, "a.png").click();
@@ -71,9 +74,11 @@ const useOtherPlaces = async (page: Page, stack: Stack): Promise<void> => {
   await checkNames("a comment carries the images that were left", sent, ["b.png"]);
   check("the composer is clean again", (await stripIn(discussion).count()) === 1);
 
-  await setStatus(page, "Paruošta");
-  await openFold(page, "Patikra");
-  await button(page, "Pridėti punktą").click();
+  await chooseAction(page, "Įgyvendinimas ir patikra");
+  await step(page, "build").waitFor();
+  await page.getByLabel("Produkto adresas").fill("example.com");
+  await button(page, "Įrašyti nuorodą").click();
+  await button(page, "Įrašyti punktą pačiam").click();
   await page.getByLabel("Problema").fill("Neveikia");
   await page.getByRole("button", { name: "Įrašyti", exact: true }).last().click();
   const item = page.locator("[data-item-status]");

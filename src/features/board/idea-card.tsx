@@ -8,9 +8,9 @@ import type { Idea } from "@/db/rows";
 import { AttachmentImage } from "@/features/attachments/attachment-image";
 import { toPlainText } from "@/lib/text";
 import type { CardSummary } from "./card-summary";
-import { CardBadges } from "./idea-badges";
-import { IdeaJobBadge } from "./idea-job-badge";
+import { CostBadge, ImplementingBadge } from "./idea-badges";
 import { IdeaMenu } from "./idea-menu";
+import { CardProgress, NextStepMark } from "./next-step-mark";
 import type { IdeaActions } from "./use-idea-actions";
 
 /** A press on a control of the card must not start a drag. */
@@ -26,7 +26,7 @@ interface IdeaCardContentProps {
 
 export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
   const excerpt = useMemo(() => toPlainText(idea.descriptionMarkdown), [idea.descriptionMarkdown]);
-  const { thumbnail, unfinishedJobs } = summary;
+  const { thumbnail, next, stage, marks, cost } = summary;
   return (
     <>
       {thumbnail && (
@@ -47,13 +47,15 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
             {excerpt}
           </p>
         )}
+        <NextStepMark next={next} />
+        <CardProgress stage={stage} marks={marks} />
         <div
           role="presentation"
           className="relative z-10 -mb-2 flex w-fit max-w-full flex-wrap items-center gap-x-1.5 empty:hidden"
           {...keepFromDrag}
         >
-          <IdeaJobBadge jobs={unfinishedJobs} />
-          <CardBadges idea={idea} summary={summary} />
+          <ImplementingBadge idea={idea} />
+          {cost && <CostBadge cost={cost} />}
         </div>
       </div>
     </>

@@ -12,7 +12,9 @@ export type Route =
 const NAVIGATION_EVENT = "vibe:navigate";
 
 export const boardPath = "/";
-export const archivePath = "/archive";
+export const archivePath = "/archyvas";
+/** The address of earlier versions, which old links and bookmarks still hold. */
+const OLD_ARCHIVE_PAGE = "archive";
 export const ideaPath = (id: IdeaId): string => `/idea/${id}`;
 export const settingsPath = (tab: SettingsTab): string => `/settings/${tab}`;
 
@@ -24,7 +26,7 @@ export const parseRoute = (pathname: string): Route => {
       tab: SETTINGS_TABS.find((tab) => tab === value) ?? "ai",
     };
   }
-  if (page === "archive") return { page: "archive" };
+  if (`/${page}` === archivePath || page === OLD_ARCHIVE_PAGE) return { page: "archive" };
   return {
     page: "board",
     ideaId: page === "idea" && value ? (value as IdeaId) : null,
@@ -52,6 +54,11 @@ export const navigate = (path: string): void => {
   window.dispatchEvent(new Event(NAVIGATION_EVENT));
 };
 
+export const replaceHash = (hash: string): void => {
+  history.replaceState(null, "", location.pathname + location.search + hash);
+  window.dispatchEvent(new Event(NAVIGATION_EVENT));
+};
+
 const subscribe = (listener: () => void): (() => void) => {
   window.addEventListener("popstate", listener);
   window.addEventListener(NAVIGATION_EVENT, listener);
@@ -60,6 +67,8 @@ const subscribe = (listener: () => void): (() => void) => {
     window.removeEventListener(NAVIGATION_EVENT, listener);
   };
 };
+
+export const useHash = (): string => useSyncExternalStore(subscribe, () => location.hash);
 
 export const useRoute = (): Route => {
   const pathname = useSyncExternalStore(subscribe, () => location.pathname);

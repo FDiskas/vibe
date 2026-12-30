@@ -22,4 +22,4 @@ The owner had to hunt for the difference in long text. A diff of source lines al
 - A new kind of Markdown block needs a shape in `block-format.ts` and a case in `blocks.ts`.
 - `bun run e2e:diff` needs a build. It checks marks, navigation, contrast and three widths.
 
-Related: [[calm-layout]], [[browser-checks]]
+Related: [[guided-path]], [[browser-checks]]

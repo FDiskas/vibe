@@ -1,5 +1,5 @@
 import { ChevronDownIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "cn";
 import { InfoTip } from "@/components/info-tip";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,8 @@ interface SettingsBlockProps {
   readonly title: string;
   readonly info?: string;
   readonly className?: string;
+  /** Lets a link bring the screen and the keyboard to the block. */
+  readonly focusRef?: Ref<HTMLDivElement>;
   readonly children: ReactNode;
 }
 
@@ -24,8 +26,14 @@ export const SettingsColumn = ({ children }: { readonly children: ReactNode }) =
   <div className="grid min-w-0 gap-4">{children}</div>
 );
 
-export const SettingsBlock = ({ title, info, className, children }: SettingsBlockProps) => (
-  <Card className={cn(CARD_STYLE, className)}>
+export const SettingsBlock = ({
+  title,
+  info,
+  className,
+  focusRef,
+  children,
+}: SettingsBlockProps) => (
+  <Card ref={focusRef} tabIndex={focusRef ? -1 : undefined} className={cn(CARD_STYLE, className)}>
     <CardHeader className="flex min-h-11 items-center gap-1 px-5">
       <CardTitle>
         <h2 className="text-base">{title}</h2>

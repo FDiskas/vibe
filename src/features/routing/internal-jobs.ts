@@ -29,7 +29,6 @@ import {
 const instructions: Record<string, string> = {
   glossary:
     "List the canonical domain terms that the glossary does not have yet. Names only, no definitions.",
-  title: "Write a single index title.",
   summary: "Summarize constraints and edge cases for future prompts.",
   duplicate: "List duplicate question topics by title. Empty if none.",
   topics: "Return tags for the topics already covered.",
@@ -40,7 +39,6 @@ const instructions: Record<string, string> = {
 
 /** Tags and checks of topics need no details. Only a comparison must apply the definitions. */
 const contextBuilders: Partial<Record<JobKind, (input: IdeaContextInput) => string>> = {
-  title: buildCompactContext,
   duplicate: buildCompactContext,
   topics: buildCompactContext,
   glossary: buildDecisionContext,

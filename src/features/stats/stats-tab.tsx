@@ -1,4 +1,3 @@
-import { SpendStats } from "@/features/costs/spend-stats";
 import { useQuery } from "@tanstack/react-query";
 import {
   EyeIcon,
@@ -21,7 +20,6 @@ import { useAllRows } from "@/db/queries";
 import { useRemoveAttachment } from "@/features/attachments/use-stored-images";
 import { SettingsBlock, SettingsColumn, SettingsGrid } from "@/features/settings/settings-block";
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from "@/lib/format";
-import { AiUsageBlock } from "./ai-usage-block";
 import {
   bytesPerIdea,
   largestFiles,
@@ -222,7 +220,6 @@ const AttachmentsBlock = () => {
 export const StatsTab = () => (
   <SettingsGrid>
     <SettingsColumn>
-      <SpendStats />
       <AttachmentsBlock />
     </SettingsColumn>
     <SettingsColumn>
@@ -230,6 +227,5 @@ export const StatsTab = () => (
       <SyncBlock />
       <CountsBlock />
     </SettingsColumn>
-    <AiUsageBlock />
   </SettingsGrid>
 );

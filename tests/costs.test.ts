@@ -6,7 +6,6 @@ import {
   costOfJobs,
   formatCost,
   formatCostPerDecision,
-  formatShortCost,
   sumCosts,
   totalOf,
 } from "@/features/costs/ledger";
@@ -15,8 +14,7 @@ import { charge } from "@/features/costs/charge";
 import { isPriceMissing, REJECTED, type Price } from "@/features/costs/prices";
 import { routeJob } from "@/features/routing/policy";
 import { readSettings } from "@/features/settings/setting-store";
-import { summarizeCards } from "@/features/board/card-summary";
-import { buildJob, NO_PRICING } from "./builders";
+import { buildJob, cardOf, NO_PRICING } from "./builders";
 
 const EUR_PER_USD = NO_PRICING.eurPerUsd;
 
@@ -72,15 +70,7 @@ test("historical ledger uses dated rates and is the only source for totals", () 
   table.push({ model: "m", since: "2027-01-01", rates: [20, 10, 60] });
   expect(charge({ ...priced, at: "2027-01-01" }, NO_PRICING, table).cost).toBeCloseTo(0.02115, 9);
   expect(sumCosts(jobs.flatMap(callsOf))).toEqual({ known: charged.cost!, unknown: 0 });
-  const summary = summarizeCards({
-    jobs,
-    questions: [],
-    items: [],
-    attachments: [],
-    conflicts: [],
-    eurPerUsd: EUR_PER_USD,
-  });
-  expect(summary("idea-1").cost).toBe(`DI ${euro(charged.cost)}`);
+  expect(cardOf({ jobs, eurPerUsd: EUR_PER_USD }).cost).toBe("iki 0,01 €");
   expect(totalOf(jobs, EUR_PER_USD)).toBe(euro(charged.cost));
   expect(estimateAccuracy(jobs)).toEqual({ count: 1, mean: expect.closeTo(0.000115, 9) });
 });
@@ -122,18 +112,10 @@ describe("known and unknown costs", () => {
       unknown: 1,
     });
   });
-  test("the card shows the same known sum as Stats and admits the unknown part", () => {
-    const jobs = [doneJob([call({}), call({ cost: null })]), buildJob({ status: "done" })];
-    const rows = {
-      questions: [],
-      items: [],
-      attachments: [],
-      conflicts: [],
-      eurPerUsd: EUR_PER_USD,
-    };
-    expect(summarizeCards({ ...rows, jobs })("idea-1").cost).toBe(
-      formatShortCost(costOfJobs(jobs, EUR_PER_USD)),
-    );
+  test("the card shows one rounded number, and leaves unknown prices to Settings", () => {
+    const paid = doneJob([call({ cost: 0.123 }), call({ cost: null })]);
+    expect(cardOf({ jobs: [paid], eurPerUsd: EUR_PER_USD }).cost).toBe("0,13 €");
+    expect(cardOf({ jobs: [buildJob({ status: "done" })] }).cost).toBeNull();
   });
   test("cost per decision uses the known sum and says that it is partial", () => {
     expect(formatCostPerDecision({ known: 0.000765, unknown: 3 }, 15)).toBe(

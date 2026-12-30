@@ -1,4 +1,5 @@
 import { createIdFromString } from "@evolu/common";
+import type { Question } from "@/db/rows";
 import { resolvedQuestions, type DecidedQuestion } from "@/features/ai/idea-context";
 import { questionSource } from "./conflict-source";
 
@@ -22,6 +23,14 @@ export const decisionSetVersion = (questions: ReadonlyArray<DecidedQuestion>): s
       .toSorted()
       .join("\n"),
   );
+
+/**
+ * The version of the decisions about what to build. The description follows only these, because the
+ * app writes the accepted technologies into the text by itself.
+ */
+export const productSetVersion = (
+  questions: ReadonlyArray<DecidedQuestion & Partial<Pick<Question, "technologyArea">>>,
+): string => decisionSetVersion(questions.filter(({ technologyArea }) => !technologyArea));
 
 /**
  * A title, a question body, the description or a definition is no peer of a decision. The body of a

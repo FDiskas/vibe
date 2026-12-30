@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   ATTACHMENT_OWNER_KINDS,
   AUTHORS,
+  CONFLICT_SIDES,
   CONFLICT_STATUSES,
   DECISION_ROLES,
   DECISION_SOURCES,
@@ -74,6 +75,14 @@ export const Schema = {
     implementationNotes: NullableText,
     acceptedPromptMarkdown: NullableText,
     acceptedPromptStale: NullableBoolean,
+    /** Set while the app itself wrote the title. A title that the user typed stays. */
+    isTitleGenerated: NullableBoolean,
+    /** The decision set that the last status belongs to, so the app never repeats a move that was undone. */
+    settledKey: NullableText,
+    /** Set when the user goes on without the feasibility analysis. */
+    isAnalysisSkipped: NullableBoolean,
+    /** When the user first copied or downloaded the export. */
+    exportedAt: NullableText,
     ...restorable,
   },
   question: {
@@ -95,6 +104,12 @@ export const Schema = {
     adrReason: NullableText,
     /** Null while the title and the decision tell enough. */
     decisionRole: z.enum(DECISION_ROLES).nullable(),
+    /** The choices of the question. Null for older questions, whose choices stand in the text. */
+    optionsJson: NullableText,
+    /** Set while an open question waits because the user skipped it. */
+    postponedAt: NullableText,
+    /** True when the user took the recommended choice unchanged. Null for older decisions. */
+    isRecommendationAccepted: NullableBoolean,
     ...restorable,
   },
   comment: {
@@ -132,6 +147,10 @@ export const Schema = {
     resolutionJson: NullableText,
     /** Set when the model was not sure. Then it is a question to verify and blocks nothing. */
     isUncertain: NullableBoolean,
+    /** What the two statements are about, in plain words. */
+    topic: NullableText,
+    recommendedSide: z.enum(CONFLICT_SIDES).nullable(),
+    recommendedReason: NullableText,
     ...restorable,
   },
   verificationItem: {
@@ -177,6 +196,8 @@ export const Schema = {
     /** The trade-off against the alternatives. */
     reason: Text,
     alternativesMarkdown: Text,
+    /** The alternatives with their trade-offs. Null for older items, which only name them. */
+    alternativesJson: NullableText,
     sourcesMarkdown: NullableText,
     status: z.enum(TECHNOLOGY_ITEM_STATUSES),
     isEdited: NullableBoolean,

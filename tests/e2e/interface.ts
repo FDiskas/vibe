@@ -4,16 +4,18 @@ import { IDEA_STATUSES } from "@/shared/statuses";
 import { check, createCamera, DESKTOP, newDevice, outDir, PHONE } from "./harness";
 import {
   button,
+  chooseAction,
   createIdeaNamed,
-  MORE_ACTIONS,
-  openFold,
+  openIdea,
+  openPart,
   setStatus,
   statusButton,
-  typeInEditor,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab, step } from "./wizard-actions";
 
 const TITLE = "Įrašų programėlė";
+const THOUGHT = "Aprašyk mintį savais žodžiais";
 const LOW_SCREEN = { width: 1280, height: 500 };
 const WIDE_SCREEN = { width: 1920, height: 1080 };
 const ANIMATION_MS = 500;
@@ -89,21 +91,23 @@ const lookAtEmptyBoard = async (context: BrowserContext, page: Page): Promise<vo
 
 const lookAtNewIdea = async (page: Page): Promise<void> => {
   await button(page, "Nauja idėja").click();
-  await page.getByText("Įrašykite pavadinimą").waitFor();
-  check("13 a disabled button tells why", await button(page, "Sukurti").isDisabled());
+  await page.getByText("Parašykite bent vieną sakinį").waitFor();
+  check("13 a disabled button tells why", await button(page, "Pradėti").isDisabled());
   const dialog = page.getByRole("dialog");
   check(
-    "11 the description has a visible title",
-    await dialog.getByText("Aprašymas", { exact: true }).isVisible(),
+    "11 the one field has a visible title",
+    await dialog.getByText(THOUGHT, { exact: true }).isVisible(),
   );
-  await typeInEditor(page, "Aprašymas", "Neprarask manęs");
+  const field = page.getByLabel(THOUGHT);
+  await field.fill("Neprarask manęs");
   await button(page, "Išvalyti").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Atšaukti" }).click();
-  check("11 one press does not lose a draft", await dialog.getByText("Neprarask").isVisible());
+  check("11 one press does not lose a draft", (await field.inputValue()) !== "");
   await capture(page, "new-idea-draft");
   await button(page, "Išvalyti").click();
   await button(page, "Išvalyti juodraštį").click();
-  await dialog.getByText("Neprarask").waitFor({ state: "detached" });
+  await page.getByRole("alertdialog").waitFor({ state: "detached" });
+  check("11 a confirmed press clears the draft", (await field.inputValue()) === "");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
 };
@@ -135,7 +139,7 @@ const lookAtNotices = async (page: Page): Promise<void> => {
   await page.waitForTimeout(ANIMATION_MS);
   const notices = await page.locator("[data-sonner-toast]").count();
   check("12 a new notice replaces the old one", notices === 1, notices);
-  await page.getByRole("link", { name: TITLE }).click();
+  await openIdea(page, TITLE);
   await checkOpeningFocus(page);
   for (const viewport of [DESKTOP, PHONE]) {
     await page.setViewportSize(viewport);
@@ -184,49 +188,43 @@ const lookAtStatusMenu = async (page: Page): Promise<void> => {
 };
 
 const lookAtDialog = async (page: Page): Promise<void> => {
-  await openFold(page, "Įgyvendinimas");
-  await page.getByLabel("Nuoroda").fill("example.com");
+  await chooseAction(page, "Įgyvendinimas ir patikra");
+  await page.getByLabel("Produkto adresas").fill("example.com");
   check("14 an unsaved link cannot be opened", (await page.getByText("Atverti").count()) === 0);
-  await page.getByRole("button", { name: "Įrašyti", exact: true }).click();
-  await page.getByText("Išsaugota", { exact: true }).waitFor();
-  await button(page, MORE_ACTIONS).click();
-  const byHand = page.getByRole("menuitem", { name: "Klausimas ranka" });
-  await byHand.waitFor();
-  const manual = await byHand.count();
+  await button(page, "Įrašyti nuorodą").click();
+  await page.getByRole("link", { name: "Atverti" }).waitFor();
+  await checkPressAreas(page, "build step");
+  await openPart(page, "Kiti veiksmai");
+  const manual = await page.getByRole("button", { name: "Įrašyti klausimą pačiam" }).count();
   check("15 one action adds a question", manual === 1, manual);
-  await page.keyboard.press("Escape");
-  await page.getByRole("menu").waitFor({ state: "detached" });
-  await checkPressAreas(page, "idea");
-  await page.setViewportSize(PHONE);
-  await openFold(page, "Vidinis kontekstas");
-  await button(page, "Pridėti terminą").waitFor();
-  check("a phone opens a folded part in its place", true);
-  await capture(page, "idea-phone-fold");
-  await page.setViewportSize(DESKTOP);
+  await checkPressAreas(page, "whole idea");
   await capture(page, "idea-open");
   await button(page, "Eksportuoti").click();
-  await page.getByText("Tikslus aprašymas dar nepatvirtintas").waitFor();
+  await step(page, "export").waitFor();
+  const warnings = page.getByRole("region", { name: "Prieš eksportą" }).getByRole("listitem");
+  const [count, fixes] = [await warnings.count(), await warnings.locator("button, a").count()];
+  check("18 every warning has its button", count > 0 && fixes === count, `${fixes} of ${count}`);
   check("18 a warning does not block a copy", await button(page, "Kopijuoti").isEnabled());
   await capture(page, "export-warnings");
-  await page.keyboard.press("Escape");
 };
 
 const lookAtArchivedIdea = async (page: Page, url: string): Promise<void> => {
-  await openFold(page, "Patikra");
-  await button(page, "Pridėti punktą").click();
+  await chooseAction(page, "Įgyvendinimas ir patikra");
+  await button(page, "Įrašyti punktą pačiam").click();
   await page.getByLabel("Problema").fill("Neveikia");
   await page.getByRole("button", { name: "Įrašyti", exact: true }).last().click();
   await page.locator("[data-item-status]").waitFor();
   await page.goto(url);
-  const badge = page.getByText("Laukia patikros: 1");
+  const badge = page.locator("[data-column-pager]").getByText("Sutvarkyti radinius");
   await badge.waitFor();
-  check("16 the verification badge says what it counts", true);
+  check("16 the card says that a finding waits", true);
   await button(page, /veiksmai/).click();
   await page.getByRole("menuitem", { name: "Į archyvą" }).click();
   await badge.waitFor({ state: "detached" });
   await page.getByRole("link", { name: "Archyvas (1)" }).click();
   await page.getByRole("link", { name: TITLE }).waitFor();
-  check("16 an archived idea has no verification badge", (await badge.count()) === 0);
+  const marks = await page.locator("main").getByText("Sutvarkyti radinius").count();
+  check("16 an archived idea waits for nobody", marks === 0, marks);
 };
 
 const lookAtSettings = async (page: Page, url: string): Promise<void> => {
@@ -271,7 +269,8 @@ const typeAboveKeyboard = async (page: Page, label: string, submit: string): Pro
   await page.waitForTimeout(ANIMATION_MS);
   await page.keyboard.type("Pirma eilutė");
   const isTextVisible = await editor.evaluate((element) => {
-    const { left, top, bottom } = element.firstElementChild!.getBoundingClientRect();
+    // A plain field has no paragraph inside, and its first line starts at the top.
+    const { left, top, bottom } = (element.firstElementChild ?? element).getBoundingClientRect();
     return [top + 2, bottom - 2].every((y) =>
       element.contains(document.elementFromPoint(left + 5, y)),
     );
@@ -306,12 +305,9 @@ const lookAboveKeyboard = async (page: Page, url: string): Promise<void> => {
     box.top === 0 && box.bottom === SMALL_PHONE.height,
     JSON.stringify(box),
   );
-  await page.getByLabel("Pavadinimas").fill("Telefono idėja");
-  await typeAboveKeyboard(page, "Aprašymas", "Sukurti");
-  await page.getByRole("button", { name: "Sukurti" }).click();
-  await page.getByRole("dialog").waitFor({ state: "detached" });
-  await page.getByRole("link", { name: "Telefono idėja" }).click();
-  await openFold(page, "Aptarimas");
+  await typeAboveKeyboard(page, THOUGHT, "Pradėti");
+  await button(page, "Pradėti").click();
+  await openTab(page, "Aptarimas");
   await typeAboveKeyboard(page, "Parašykite mintį arba klausimą", "Siųsti");
   const status = statusButton(page);
   const isAside = !(await status.isVisible());

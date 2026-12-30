@@ -12,9 +12,9 @@ const focusDialogItself = (event: Event): void => {
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
 };
 
-/** The card that opened the idea gets the focus back. */
+/** The card of the idea gets the focus back. The line above the board can link to it too. */
 const focusCard = (event: Event, ideaId: IdeaId): void => {
-  const link = document.querySelector<HTMLElement>(`a[href="/idea/${ideaId}"]`);
+  const link = document.querySelector<HTMLElement>(`li a[href="/idea/${ideaId}"]`);
   if (!link) return;
   event.preventDefault();
   link.focus();

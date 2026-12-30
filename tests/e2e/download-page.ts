@@ -5,7 +5,12 @@ import { findClippedText } from "./clipping";
 import { installFakeHub } from "./fake-hub";
 import { installFakeLocal, type ScriptedDownload } from "./fake-local";
 import { check, DESKTOP, newDevice, PHONE } from "./harness";
-import { configureProvider, createIdeaNamed, openAdvancedSettings, openFold } from "./page-actions";
+import {
+  configureProvider,
+  createIdeaNamed,
+  openAdvancedSettings,
+  openInternalPart,
+} from "./page-actions";
 import type { Stack } from "./stack";
 
 export const TITLE = "Atsisiuntimo idėja";
@@ -18,7 +23,9 @@ export const QWEN_4B = idOf("Qwen3.5 4B");
 export const chip = (page: Page) => page.locator("[data-download-chip]");
 export const card = (page: Page, name = "Qwen3.5 9B") =>
   page.getByRole("group", { name: `Modelio „${name}“ failai` });
-export const progressbars = (page: Page) => page.getByRole("progressbar");
+/** The bar of the monthly budget is no download. */
+export const progressbars = (page: Page) =>
+  page.getByRole("progressbar").and(page.locator("[data-slot=progress]"));
 export const cancelButton = (page: Page) => card(page).getByRole("button", { name: /^Atšaukti/ });
 export const picker = (page: Page) => page.getByRole("button", { name: /^Lokalus modelis:/ });
 export const announced = (page: Page) => page.locator("[data-download-announcer]");
@@ -34,13 +41,9 @@ export const openModels = async (page: Page, { url }: Stack): Promise<void> => {
 /** Moves inside the app, because a page load would end the download. */
 export const goToBoard = (page: Page): Promise<void> =>
   page.getByRole("link", { name: "Lenta" }).click();
-export const openIdea = async (page: Page): Promise<void> => {
-  await page.getByRole("link", { name: TITLE }).click();
-  await openFold(page, "Vidinis kontekstas");
-};
-export const closeIdea = async (page: Page): Promise<void> => {
-  await page.keyboard.press("Escape");
-  await page.getByRole("dialog").waitFor({ state: "detached" });
+export const openJobs = async (page: Page): Promise<void> => {
+  await page.getByRole("link", { name: "Nustatymai" }).click();
+  await openInternalPart(page, "Vidinis kontekstas");
 };
 
 export const openApp = async (stack: Stack, name: string) => {

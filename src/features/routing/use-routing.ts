@@ -12,7 +12,7 @@ import { useActiveModelId, useModelHealth } from "@/features/local/use-local-mod
 import { useAiSetup, useSettings } from "@/features/settings/setting-store";
 import { useNow } from "@/lib/use-now";
 import type { JobKind } from "@/shared/statuses";
-import { defaults, explain, localBlocker, localModelFor, routeJob } from "./policy";
+import { explain, localBlocker, localModelFor, routeJob, usualTier } from "./policy";
 import type { Route, Tier } from "./route";
 
 const CHECKING = "Tikrinama WebGPU…";
@@ -44,8 +44,7 @@ export const useRouting = (kind: JobKind) => {
     return localBlocker(kind, local);
   })();
 
-  const isLocal = (override?: Tier): boolean =>
-    (override ?? settings.policy[kind] ?? defaults[kind][0]) === "local";
+  const isLocal = (override?: Tier): boolean => (override ?? usualTier(kind, settings)) === "local";
 
   /** Why a job with the wanted tier cannot start now, or null when it can. */
   const blockerOf = (override?: Tier): string | null => {

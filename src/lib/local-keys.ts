@@ -11,5 +11,6 @@ export const LOCAL_KEYS = {
   runningLocalModel: "vibe.running-local-model",
   knownLocalModels: "vibe.known-local-models",
   exchangeRate: "vibe.exchange-rate",
+  wizardStepPrefix: "vibe.wizard-step.",
   downloadNotes: "vibe.download-notes",
 } as const;

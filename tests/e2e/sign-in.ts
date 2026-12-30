@@ -139,7 +139,7 @@ const enterOwnKey = async (page: Page, provider: KeyProvider): Promise<void> => 
   await page.getByRole("button", { name: "Įrašyti" }).last().click();
   await button(page, "Tikrinti ryšį").click();
   await page.getByText("Ryšys neveikia").waitFor();
-  const reason = await page.getByRole("alert").first().innerText();
+  const reason = (await page.getByRole("alert").first().textContent()) ?? "";
   const header = sent.length > 0 ? await sent.at(-1)!.headerValue(keyHeader) : null;
   check(`${name}: the browser sends the key to ${host}`, header?.includes(key) ?? false);
   check(

@@ -2,50 +2,16 @@ import type { Db } from "@/db/evolu";
 import { loadAllRows } from "@/db/queries";
 import type { JobLog } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
-import { estimateCost } from "@/features/costs/estimate";
-import { loadPricing } from "@/features/costs/pricing";
-import { readBattery } from "@/features/jobs/job-conditions";
 import { SUPERSEDED_NOTE } from "@/features/jobs/job-note";
 import { cancelJobs, enqueueJob, whenIdle, type JobRequest } from "@/features/jobs/job-runner";
 import { isJobUnfinished } from "@/features/jobs/job-view";
-import { isPhone } from "@/features/local/device-info";
-import { installedBytes } from "@/features/local/installs";
-import { readHealth } from "@/features/local/model-health";
-import { loadActiveModelId } from "@/features/local/use-local-model";
-import { localModelFor, routeJob } from "@/features/routing/policy";
-import { isAutomatic, parseRoute, type Route } from "@/features/routing/route";
-import { readSettings, resolveAiSetup } from "@/features/settings/setting-store";
-import type { JobKind } from "@/shared/statuses";
-import type { AutomationSignal } from "./events";
-import { paidAutomationBlocker } from "./paid-automation";
+import { isAutomatic, parseRoute } from "@/features/routing/route";
+import type { AutomationSignal, ProgressEvent } from "./events";
+import type { AutomationBlocker } from "./paid-automation";
+import { createPipelineRunner } from "./pipeline-runner";
+import { planAutomaticJob } from "./plan-job";
 import { createScheduler } from "./scheduler";
-import { debounceOf, kindsOf, triggerOf } from "./triggers";
-
-/** A phone that does not tell its charge cannot keep the promise about the battery. */
-const canTellPower = async (): Promise<boolean> => !isPhone() || (await readBattery()) !== null;
-
-/** Returns the route of an automatic job, or null when it may not start by itself now. */
-const planAutomaticJob = async (db: Db, kind: JobKind): Promise<Route | null> => {
-  const [settingRows, credentials, jobs] = await Promise.all([
-    loadAllRows(db, "setting"),
-    loadAllRows(db, "credential"),
-    loadAllRows(db, "jobLog"),
-  ]);
-  const settings = readSettings(settingRows);
-  if (triggerOf(kind, settings.triggers) !== "auto" || !(await canTellPower())) return null;
-  const setup = resolveAiSetup(settings, credentials);
-  const local = localModelFor(kind, await loadActiveModelId());
-  const now = Date.now();
-  const pricing = await loadPricing(db);
-  const { eurPerUsd } = pricing;
-  const planned = routeJob(kind, settings, setup, local);
-  const route = { ...planned, ...estimateCost({ kind, route: planned, jobs, pricing, now }) };
-  if (route.tier === "local") {
-    if (!local || readHealth().failures[local] || !(await installedBytes(local))) return null;
-  } else if (!setup || paidAutomationBlocker({ settings, route, jobs, eurPerUsd, now }))
-    return null;
-  return { ...route, automatic: true };
-};
+import { debounceOf, hasEvent, kindsOf } from "./triggers";
 
 const isSameWork = (job: JobLog, { kind, ideaId, targetId }: JobRequest): boolean =>
   job.jobKind === kind && job.ideaId === ideaId && job.targetId === targetId;
@@ -61,46 +27,64 @@ const supersede = async (db: Db, request: JobRequest): Promise<void> => {
 const keyOf = ({ kind, ideaId, targetId }: JobRequest): string =>
   [kind, ideaId, targetId ?? ""].join(":");
 
-/** Starts jobs on events, by the triggers of the settings. Returns a function that ends it. */
-export const startAutomation = (db: Db) => {
-  const scheduler = createScheduler((error) => console.error("Automation failed", error));
+/** These change nothing that a running job reads. */
+const KEEPS_INPUTS: ReadonlySet<AutomationSignal["event"]> = new Set<ProgressEvent>([
+  "job-finished",
+  "idea-opened",
+  "question-postponed",
+]);
+
+const logError = (error: unknown): void => console.error("Automation failed", error);
+
+/** Starts jobs on events and moves ideas along. Returns a function that ends it. */
+export const startAutomation = (db: Db, onBlocked: (blocker: AutomationBlocker) => void) => {
+  const scheduler = createScheduler(logError);
 
   const runWhenIdle = async (request: JobRequest): Promise<void> => {
     await whenIdle(request);
     // A newer event came while the outdated job was stopping. Its own run follows.
     if (scheduler.isScheduled(keyOf(request))) return;
-    const route = await planAutomaticJob(db, request.kind);
+    const { route } = await planAutomaticJob(db, request.kind);
     if (route) await enqueueJob(db, { ...request, route });
   };
 
+  const schedule = (request: JobRequest, delayMs: number): void =>
+    scheduler.schedule(keyOf(request), delayMs, () => runWhenIdle(request));
+
+  const advance = createPipelineRunner(db, { schedule, onBlocked });
+
   const renew = async (request: JobRequest): Promise<void> => {
-    if (!(await planAutomaticJob(db, request.kind))) return;
+    if (!(await planAutomaticJob(db, request.kind)).route) return;
     await supersede(db, request);
-    scheduler.schedule(keyOf(request), debounceOf(request.kind), () => runWhenIdle(request));
+    schedule(request, debounceOf(request.kind));
   };
 
   const localAutomaticJobsOf = async (ideaId: IdeaId): Promise<JobRequest[]> =>
     (await loadAllRows(db, "jobLog")).flatMap((job): JobRequest[] => {
       const { jobKind: kind, targetId } = job;
+      if (kind === "replay" || !hasEvent(kind)) return [];
       const isLocal = parseRoute(job)?.tier === "local";
-      const isRunning =
+      const isOutdated =
         job.ideaId === ideaId && isJobUnfinished(job) && isAutomatic(job) && isLocal;
-      return isRunning && kind !== "replay" ? [{ kind, ideaId, targetId }] : [];
+      return isOutdated ? [{ kind, ideaId, targetId }] : [];
     });
 
-  const handle = async ({ event, ideaId, targetId = null }: AutomationSignal): Promise<void> => {
-    const started =
-      event === "inputs-changed"
-        ? []
-        : kindsOf(event).map((kind): JobRequest => ({ kind, ideaId, targetId }));
+  const renewJobs = async ({ event, ideaId, targetId = null }: AutomationSignal): Promise<void> => {
+    const started = kindsOf(event).map((kind): JobRequest => ({ kind, ideaId, targetId }));
     const isStarted = (request: JobRequest) => started.some((s) => keyOf(s) === keyOf(request));
     const outdated = (await localAutomaticJobsOf(ideaId)).filter((request) => !isStarted(request));
     await Promise.all([...started, ...outdated].map(renew));
   };
 
+  const handle = async (signal: AutomationSignal): Promise<void> => {
+    const { event, ideaId } = signal;
+    if (!KEEPS_INPUTS.has(event)) await renewJobs(signal);
+    await advance(ideaId, event !== "idea-opened");
+  };
+
   return {
     handle: (signal: AutomationSignal): void => {
-      handle(signal).catch((error: unknown) => console.error("Automation failed", error));
+      handle(signal).catch(logError);
     },
     stop: scheduler.clear,
   };

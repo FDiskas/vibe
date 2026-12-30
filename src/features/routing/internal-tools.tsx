@@ -2,9 +2,9 @@ import type { Idea, JobLog, Attachment, Question } from "@/db/rows";
 import { triggerOf } from "@/features/automation/triggers";
 import { useSettings } from "@/features/settings/setting-store";
 import { JOB_BUSY, JOB_KIND_LABELS } from "@/features/jobs/job-view";
-import { useJob } from "@/features/jobs/job-status";
+import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { INTERNAL_KINDS } from "@/shared/statuses";
-import { Generate } from "./generate";
+import { TierGenerate } from "./tier-generate";
 import { findMissingInput } from "./missing-input";
 
 interface Props {
@@ -26,12 +26,13 @@ function Tool({
   const missing = findMissingInput(kind, { attachments, questions });
   return (
     <div className="grid min-w-0 gap-1 py-2">
-      <Generate
+      <TierGenerate
         kind={kind}
         ideaId={idea.id}
         label={"Generuoti · " + JOB_KIND_LABELS[kind].name}
         disabledReason={job.isActive ? JOB_BUSY : missing}
       />
+      <JobStatus jobs={jobs} kind={kind} />
     </div>
   );
 }

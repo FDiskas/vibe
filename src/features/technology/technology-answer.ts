@@ -36,7 +36,9 @@ const namedSchema = z.object({
 const recommendedSchema = z.object({
   area: areaField,
   choice: z.string().describe(LENGTHS.technologyChoice),
-  alternatives: z.array(z.string()).describe("One or two real alternatives, by name"),
+  alternatives: z
+    .array(z.object({ name: z.string(), tradeOff: z.string().describe(LENGTHS.optionTradeOff) }))
+    .describe("One or two real alternatives"),
   tradeOff: z.string().describe(LENGTHS.tradeOff),
   sources: sourcesField,
 });
@@ -113,6 +115,14 @@ const problemOf = (
   return isRejected ? "rejected technology" : null;
 };
 
+const cleanAlternatives = (
+  alternatives: RecommendedTechnology["alternatives"],
+): RecommendedTechnology["alternatives"] =>
+  alternatives
+    .map(({ name, tradeOff }) => ({ name: name.trim(), tradeOff: tradeOff.trim() }))
+    .filter(({ name }) => name !== "")
+    .slice(0, MAX_ALTERNATIVES);
+
 const trimAll = (texts: ReadonlyArray<string>): string[] =>
   texts.map((text) => text.trim()).filter(Boolean);
 
@@ -139,7 +149,7 @@ export const cleanTechnology = (
       ...raw,
       choice: raw.choice.trim(),
       tradeOff: raw.tradeOff.trim(),
-      alternatives: trimAll(raw.alternatives).slice(0, MAX_ALTERNATIVES),
+      alternatives: cleanAlternatives(raw.alternatives),
       sources: sourcesOf(raw),
     };
     const problem = problemOf(item, closed, state);

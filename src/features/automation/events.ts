@@ -1,9 +1,15 @@
 import type { IdeaId } from "@/db/schema";
 import type { AutomationEvent } from "./triggers";
 
+/**
+ * What happened to an idea, without a job of its own. The pipeline then looks at the idea again and
+ * finds its next step. "idea-opened" starts no job, because nobody asked for one.
+ */
+export type ProgressEvent =
+  "inputs-changed" | "question-closed" | "question-postponed" | "job-finished" | "idea-opened";
+
 export interface AutomationSignal {
-  /** "inputs-changed" starts nothing new. It only renews the automatic jobs that still run. */
-  readonly event: AutomationEvent | "inputs-changed";
+  readonly event: AutomationEvent | ProgressEvent;
   readonly ideaId: IdeaId;
   readonly targetId?: string | null;
 }

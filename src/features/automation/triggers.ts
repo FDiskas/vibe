@@ -13,30 +13,46 @@ export type AutomationEvent =
   "decision-saved" | "idea-created" | "idea-message" | "question-message";
 
 interface AutomaticKind {
-  readonly event: AutomationEvent;
+  /** Null when the state of the idea starts the job, see `pipelineJobs`. */
+  readonly event: AutomationEvent | null;
   /** Several events within this time start one run. */
   readonly debounceMs: number;
+  /** True for work that is worth no money, so it starts only on a local model. */
+  readonly isLocalOnly?: boolean;
 }
 
 const DECISION_DEBOUNCE_MS = 10_000;
+/** A check of each single answer would cost more than one check of several answers. */
+const CHECK_DEBOUNCE_MS = 30_000;
 
-/** The jobs that an event can start. Every other job starts only with a button. */
+const fromIdeaState = { event: null, debounceMs: 0 } as const;
+
+/** The jobs that can start by themselves. Every other job starts only with a button. */
 const AUTOMATIC_KINDS: Partial<Record<JobKind, AutomaticKind>> = {
-  embeddings: { event: "decision-saved", debounceMs: 0 },
+  embeddings: { event: "decision-saved", debounceMs: 0, isLocalOnly: true },
   glossary: { event: "decision-saved", debounceMs: DECISION_DEBOUNCE_MS },
   summary: { event: "decision-saved", debounceMs: DECISION_DEBOUNCE_MS },
-  "pre-check": { event: "decision-saved", debounceMs: DECISION_DEBOUNCE_MS },
   title: { event: "idea-created", debounceMs: 0 },
-  topics: { event: "idea-created", debounceMs: 0 },
+  topics: { event: "idea-created", debounceMs: 0, isLocalOnly: true },
   "idea-reply": { event: "idea-message", debounceMs: 0 },
   "question-reply": { event: "question-message", debounceMs: 0 },
+  "question-generation": fromIdeaState,
+  suggestion: fromIdeaState,
+  consistency: { event: null, debounceMs: CHECK_DEBOUNCE_MS },
+  "precise-description": fromIdeaState,
+  analysis: fromIdeaState,
 };
 
 export const canBeAutomatic = (kind: JobKind): boolean => kind in AUTOMATIC_KINDS;
 
+export const isLocalOnly = (kind: JobKind): boolean => AUTOMATIC_KINDS[kind]?.isLocalOnly ?? false;
+
 export const debounceOf = (kind: JobKind): number => AUTOMATIC_KINDS[kind]?.debounceMs ?? 0;
 
-export const kindsOf = (event: AutomationEvent): JobKind[] =>
+/** False for a job that the state of the idea starts. */
+export const hasEvent = (kind: JobKind): boolean => Boolean(AUTOMATIC_KINDS[kind]?.event);
+
+export const kindsOf = (event: string): JobKind[] =>
   (Object.keys(AUTOMATIC_KINDS) as JobKind[]).filter(
     (kind) => AUTOMATIC_KINDS[kind]?.event === event,
   );

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { JobLog } from "@/db/rows";
+import { CONFLICT_SIDES } from "@/shared/statuses";
 
 const findingSchema = z.object({
   statementA: z.string(),
@@ -8,6 +9,10 @@ const findingSchema = z.object({
   sourceB: z.string(),
   /** The model was not sure, so the user only verifies it. */
   isUncertain: z.boolean(),
+  /** What both statements are about. A record of an earlier version does not have the advice. */
+  topic: z.string().nullish(),
+  recommendedSide: z.enum(CONFLICT_SIDES).nullish(),
+  recommendedReason: z.string().nullish(),
 });
 export type Finding = z.infer<typeof findingSchema>;
 

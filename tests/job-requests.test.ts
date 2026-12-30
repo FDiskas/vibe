@@ -17,6 +17,7 @@ import {
   NO_PRICING,
 } from "./builders";
 import { withFakeProvider } from "./fake-provider";
+import { strictSchemaProblems } from "./strict-schema";
 
 const MODEL = "gemini-4-neon";
 const DEFINITION = "Savaitės treniruočių sąrašas su poilsio dienomis.";
@@ -43,7 +44,7 @@ const created = { createdAt: "2026-01-01T10:00:00.000Z" };
 
 const decided = buildQuestion({ decisionMarkdown: LONG_DECISION });
 const rows: Record<string, object[]> = {
-  idea: [buildIdea()],
+  idea: [buildIdea({ isTitleGenerated: 1 })],
   proposal: [
     buildProposal({
       kind: "precise",
@@ -167,6 +168,8 @@ describe("the raw request of each job kind", () => {
       responseJsonSchema: { type: "object" },
       thinkingConfig: { thinkingLevel: expect.stringMatching(/^(?:LOW|MEDIUM)$/) },
     });
+    // OpenAI refuses the whole request when one field is optional.
+    expect(strictSchemaProblems(body.generationConfig.responseJsonSchema)).toEqual([]);
     const { thinking, answer } = JOB_LIMITS[kind];
     expect(body.generationConfig.maxOutputTokens).toBeWithin(answer + thinking, answer + 8193);
     expect(raw).not.toMatch(/be concise|code fence|JSON Schema/i);

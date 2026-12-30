@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useEvolu } from "@/db/evolu";
@@ -8,6 +9,7 @@ import { modelsFor } from "@/features/routing/policy";
 import { defaultCapabilities, type ModelCapabilities } from "@/shared/providers";
 import { saveSettings, useSettings } from "./setting-store";
 import { SettingsBlock } from "./settings-block";
+import { PRICES_HASH, useCardFromAddress } from "./settings-link";
 
 const CAPABILITY_LABELS: Record<keyof ModelCapabilities, string> = {
   webSearch: "Paieška internete",
@@ -46,12 +48,15 @@ export const CapabilitySettings = () => {
 export const PriceSettings = () => {
   const settings = useSettings();
   const { providerId, modelId } = settings;
+  const card = useRef<HTMLDivElement>(null);
+  useCardFromAddress(PRICES_HASH, card);
   if (!providerId || !modelId) return null;
   const { main, cheap } = modelsFor(settings, null);
   const models = [...new Set([main, cheap])];
   return (
     <SettingsBlock
       title="Kainų lentelė"
+      focusRef={card}
       info="OpenRouter kainos ateina iš jo katalogo. Kitų tiekėjų trūkstamas kainas įrašykite patys."
     >
       {providerId === "openrouter" ? (

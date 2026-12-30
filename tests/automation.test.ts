@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { automationPlanOf, RECOMMENDED_BUDGET } from "@/features/automation/level";
 import { paidAutomationBlocker } from "@/features/automation/paid-automation";
 import { createScheduler } from "@/features/automation/scheduler";
 import { canBeAutomatic, debounceOf, kindsOf, triggerOf } from "@/features/automation/triggers";
 import { hasEnoughPower } from "@/features/jobs/job-conditions";
 import { DISMISSED_NOTE, foundNote, SUPERSEDED_NOTE } from "@/features/jobs/job-note";
 import { describeResult } from "@/features/jobs/job-result";
-import { countStoppedAutomaticJobs, openIdeaJobs } from "@/features/jobs/job-view";
+import { openIdeaJobs } from "@/features/jobs/job-view";
 import { readSettings } from "@/features/settings/setting-store";
 import { JOB_KINDS } from "@/shared/statuses";
 import { asId, buildJob } from "./builders";
@@ -15,32 +16,31 @@ describe("triggers", () => {
     const automatic: string[] = JOB_KINDS.filter((kind) => triggerOf(kind, {}) === "auto");
     expect(automatic.toSorted()).toEqual(
       [
+        "analysis",
+        "consistency",
         "embeddings",
         "glossary",
         "idea-reply",
-        "pre-check",
+        "precise-description",
+        "question-generation",
         "question-reply",
+        "suggestion",
         "summary",
         "title",
         "topics",
       ].toSorted(),
     );
   });
-  test("the final consistency check stays manual, also with a damaged setting", () => {
-    expect(canBeAutomatic("consistency")).toBeFalse();
-    expect(triggerOf("consistency", { consistency: "auto" })).toBe("manual");
+  test("the check of the wording stays manual, also with a damaged setting", () => {
+    expect(canBeAutomatic("wording-drift")).toBeFalse();
+    expect(triggerOf("wording-drift", { "wording-drift": "auto" })).toBe("manual");
   });
   test("the choice of the user wins", () => {
     expect(triggerOf("idea-reply", { "idea-reply": "manual" })).toBe("manual");
     expect(triggerOf("analysis", { analysis: "off" })).toBe("off");
   });
-  test("a saved decision starts four kinds, and the slow ones wait for more decisions", () => {
-    expect(kindsOf("decision-saved").toSorted()).toEqual([
-      "embeddings",
-      "glossary",
-      "pre-check",
-      "summary",
-    ]);
+  test("a saved decision starts the housekeeping, and the slow part waits for more decisions", () => {
+    expect(kindsOf("decision-saved").toSorted()).toEqual(["embeddings", "glossary", "summary"]);
     expect(debounceOf("glossary")).toBeGreaterThan(0);
     expect(debounceOf("embeddings")).toBe(0);
   });
@@ -79,7 +79,7 @@ describe("paid automatic jobs", () => {
   const now = Date.parse("2026-12-29T10:00:00.000Z");
   const blockerWith = (changes: Partial<Parameters<typeof paidAutomationBlocker>[0]>) =>
     paidAutomationBlocker({
-      settings: { paidAutomation: true, budget: 1 },
+      settings: { automationLevel: "standard", paidAutomation: null, budget: 1 },
       route: { estimate: 0.1 },
       jobs: [],
       eurPerUsd: 0.9,
@@ -87,22 +87,39 @@ describe("paid automatic jobs", () => {
       ...changes,
     });
 
-  test("never start with the default settings", () => {
-    expect(blockerWith({ settings: readSettings([]) })).not.toBeNull();
+  test("run at the recommended level and cap until the user answers", () => {
+    const settings = readSettings([]);
+    expect(automationPlanOf(settings)).toEqual({ level: "standard", cap: RECOMMENDED_BUDGET });
+    expect(blockerWith({ settings })).toBeNull();
+    expect(blockerWith({ settings, jobs: [spent(RECOMMENDED_BUDGET)] })).toBe("budget");
   });
-  test("need both the permission and a monthly budget", () => {
-    expect(blockerWith({ settings: { paidAutomation: true, budget: 0 } })).not.toBeNull();
-    expect(blockerWith({ settings: { paidAutomation: false, budget: 5 } })).not.toBeNull();
-    expect(blockerWith({})).toBeNull();
+  test.each([
+    ["the level is off", { automationLevel: "off", paidAutomation: null, budget: 5 }, "off"],
+    [
+      "the budget is zero",
+      { automationLevel: "full", paidAutomation: null, budget: 0 },
+      "free-only",
+    ],
+    [
+      "an earlier version kept a no",
+      { automationLevel: null, paidAutomation: false, budget: 5 },
+      "free-only",
+    ],
+  ] as const)("do not start when %s", (_, settings, blocker) => {
+    expect(blockerWith({ settings })).toBe(blocker);
+  });
+  test("start without a budget when they are free", () => {
+    const settings = { automationLevel: "standard", paidAutomation: null, budget: 0 } as const;
+    expect(blockerWith({ settings, route: { estimate: 0 } })).toBeNull();
   });
   test("need a known price", () => {
-    expect(blockerWith({ route: { estimate: null } })).toContain("nežinoma");
+    expect(blockerWith({ route: { estimate: null } })).toBe("unknown-price");
   });
   test("stop at the cap, which counts this month and the jobs that still run", () => {
-    expect(blockerWith({ jobs: [spent(0.95)] })).toContain("biudžetą");
+    expect(blockerWith({ jobs: [spent(0.95)] })).toBe("budget");
     expect(blockerWith({ jobs: [spent(0.95, "2026-11-30T10:00:00.000Z")] })).toBeNull();
     const running = buildJob({ routeJson: JSON.stringify({ tier: "cheap", estimate: 0.95 }) });
-    expect(blockerWith({ jobs: [running] })).toContain("biudžetą");
+    expect(blockerWith({ jobs: [running] })).toBe("budget");
   });
 });
 
@@ -119,7 +136,6 @@ describe("what the user sees about jobs", () => {
 
   test("a failed one stays open until the user closes it or a newer job replaces it", () => {
     expect(openIdeaJobs([failed], now)).toEqual([failed]);
-    expect(countStoppedAutomaticJobs([failed])).toBe(1);
     for (const note of [DISMISSED_NOTE, SUPERSEDED_NOTE])
       expect(openIdeaJobs([{ ...failed, note }], now)).toEqual([]);
     const newer = buildJob({
@@ -128,12 +144,11 @@ describe("what the user sees about jobs", () => {
       status: "done",
       queuedAt: "2026-01-01T11:00:00.000Z",
     });
-    expect(countStoppedAutomaticJobs([failed, newer])).toBe(0);
+    expect(openIdeaJobs([failed, newer], now)).toEqual([]);
   });
-  test("a job that the user started is listed too, but does not count as automatic", () => {
+  test("a job that the user started is listed too", () => {
     const manual = { ...failed, routeJson: null };
     expect(openIdeaJobs([manual], now)).toEqual([manual]);
-    expect(countStoppedAutomaticJobs([manual])).toBe(0);
   });
   test("a job of one question belongs to that question", () => {
     expect(openIdeaJobs([{ ...failed, targetId: "question-1" }], now)).toEqual([]);

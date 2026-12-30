@@ -47,12 +47,15 @@ export const applyFindings = async (
   // The user can settle a conflict while the model works, so the rows are read only now.
   const stored = await loadIdeaRows(db, "conflict", ideaId);
   const { added, solvedIds, confirmedIds } = planConflicts(stored, findings);
-  for (const { isUncertain, ...conflict } of added)
+  for (const { isUncertain, topic, recommendedSide, recommendedReason, ...conflict } of added)
     db.insert("conflict", {
       ideaId,
       status: "open",
       ...conflict,
       isUncertain: toFlag(isUncertain),
+      topic: topic ?? null,
+      recommendedSide: recommendedSide ?? null,
+      recommendedReason: recommendedReason ?? null,
     });
   for (const id of solvedIds) db.update("conflict", { id, isDeleted: toFlag(true) });
   for (const id of confirmedIds) db.update("conflict", { id, isUncertain: toFlag(false) });

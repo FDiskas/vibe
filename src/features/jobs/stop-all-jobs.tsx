@@ -21,7 +21,7 @@ export const JobSupervisor = () => {
 };
 
 /** Visible only while AI works. It stops the jobs of all ideas, also those of other devices. */
-export const StopAllJobsButton = () => {
+export const StopAllJobsButton = ({ className }: { readonly className: string }) => {
   const db = useEvolu();
   const unfinished = useAllRows("jobLog").filter(isJobUnfinished);
   const now = useNow(unfinished.length > 0);
@@ -38,12 +38,12 @@ export const StopAllJobsButton = () => {
     <Button
       type="button"
       variant="outline"
+      className={className}
       aria-label={`Sustabdyti visus DI darbus (${active.length})`}
       onClick={stopAll}
     >
       <CircleStopIcon />
-      <span className="max-sm:hidden">Sustabdyti DI darbus</span>
-      <span className="tabular-nums">{active.length}</span>
+      <span className="tabular-nums">Sustabdyti ({active.length})</span>
     </Button>
   );
 };

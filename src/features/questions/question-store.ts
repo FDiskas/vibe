@@ -8,12 +8,14 @@ import { loadIdea, markPromptStale, moveIdeaToStatus } from "@/features/board/id
 import { normalizeText } from "@/lib/text";
 import type { DecisionSource } from "@/shared/statuses";
 import { isMetaQuestion } from "./meta-question";
-import { acceptedMarkChanges, findAcceptedComment } from "./question-flow";
+import { acceptedMarkChanges } from "./question-flow";
+import type { StoredOptions } from "./question-options";
 
 export interface NewQuestion {
   readonly title: string;
   readonly bodyMarkdown: string;
   readonly suggestedDecisionMarkdown?: string | null;
+  readonly options?: StoredOptions | null;
   readonly technologyArea?: Question["technologyArea"];
   readonly adrReason?: string | null;
   /** "suggested" when the user did not ask for the question. */
@@ -27,22 +29,27 @@ export const addQuestion = async (
     title,
     bodyMarkdown,
     suggestedDecisionMarkdown = null,
+    options = null,
     technologyArea = null,
     adrReason = null,
     status = "open",
   }: NewQuestion,
 ): Promise<QuestionId> => {
   const questions = await loadIdeaRows(db, "question", ideaId);
-  return db.insert("question", {
+  const { id } = db.insert("question", {
     ideaId,
     title,
     bodyMarkdown,
     suggestedDecisionMarkdown,
+    optionsJson: options && JSON.stringify(options),
     technologyArea,
     adrReason,
     status,
     position: lastPosition(questions),
-  }).id;
+  });
+  // A question about the work itself is no step of the path, so it does not move the idea back.
+  if (status === "open" && !isMetaQuestion({ title })) await returnToQuestions(db, ideaId);
+  return id;
 };
 
 /** Adds questions that change nothing until the user accepts them. A known title is not repeated. */
@@ -61,9 +68,12 @@ export const suggestQuestions = async (
   }
 };
 
-export const returnToQuestions = async (db: Db, ideaId: IdeaId): Promise<void> => {
+const returnToQuestions = async (db: Db, ideaId: IdeaId): Promise<void> => {
   const idea = await loadIdea(db, ideaId);
-  if (idea && idea.status !== "questions") await moveIdeaToStatus(db, ideaId, "questions");
+  if (!idea || idea.status === "questions") return;
+  await moveIdeaToStatus(db, ideaId, "questions");
+  // The question may be cancelled without a new decision, and then the idea has to go on again.
+  db.update("idea", { id: ideaId, settledKey: null });
 };
 
 type SuggestedQuestion = Pick<Question, "id" | "ideaId">;
@@ -88,7 +98,9 @@ export const restoreSuggestedQuestion = (db: Db, { id }: SuggestedQuestion): voi
 export const updateQuestionSuggestion = (
   db: Db,
   id: QuestionId,
-  suggestion: Partial<Pick<Question, "suggestedDecisionMarkdown" | "suggestedCancelReason">>,
+  suggestion: Partial<
+    Pick<Question, "suggestedDecisionMarkdown" | "suggestedCancelReason" | "optionsJson">
+  >,
 ): void => {
   db.update("question", { id, ...suggestion });
 };
@@ -109,14 +121,9 @@ export interface Decision {
   readonly source: DecisionSource;
   /** The reason of a hard-to-reverse decision. Left out, the stored reason stays. */
   readonly adrReason?: string | null;
+  /** True when the user took the recommended option as it was. */
+  readonly isRecommended?: boolean;
 }
-
-/** Technology is hard to change later, so each such decision is one to record with its reason. */
-export const isHardToReverse = ({
-  technologyArea,
-  adrReason,
-}: Pick<Question, "technologyArea" | "adrReason">): boolean =>
-  Boolean(technologyArea) || Boolean(adrReason);
 
 /** The app itself keeps the technologies in the export up to date, so the corrected text holds. */
 const markDecisionChanged = async (
@@ -131,7 +138,7 @@ const markDecisionChanged = async (
 export const decideQuestion = async (
   db: Db,
   question: Question,
-  { markdown, source, adrReason }: Decision,
+  { markdown, source, adrReason, isRecommended = false }: Decision,
 ): Promise<void> => {
   const decision = markdown.trim();
   if (!decision) return;
@@ -142,22 +149,40 @@ export const decideQuestion = async (
     decisionSource: source,
     suggestedCancelReason: null,
     needsReview: toFlag(false),
+    postponedAt: null,
     resolvedAt: nowIso(),
+    isRecommendationAccepted: toFlag(isRecommended),
     ...(adrReason !== undefined && { adrReason }),
   });
-  if (source === "ai-suggested") {
-    const comments = await loadQuestionComments(db, question.id);
-    if (findAcceptedComment(comments, decision) === null) {
-      db.insert("comment", {
-        questionId: question.id,
-        author: "ai",
-        bodyMarkdown: decision,
-      });
-    }
-  }
   await markAcceptedComment(db, question.id, decision);
   announce({ event: "decision-saved", ideaId: question.ideaId });
   await markDecisionChanged(db, question);
+};
+
+/** The question waits, and comes back before the idea counts as ready. */
+export const postponeQuestion = (db: Db, { id, ideaId }: Pick<Question, "id" | "ideaId">): void => {
+  db.update("question", { id, postponedAt: nowIso() });
+  announce({ event: "question-postponed", ideaId });
+};
+
+/** Puts an answer back as it was. The caller restores what else the answer changed. */
+export const restoreAnswer = async (db: Db, question: Question): Promise<void> => {
+  const { id, status, decisionMarkdown, decisionSource, resolvedAt, adrReason } = question;
+  const { decisionRole, postponedAt, isRecommendationAccepted, suggestedCancelReason } = question;
+  db.update("question", {
+    id,
+    status,
+    decisionMarkdown,
+    decisionSource,
+    resolvedAt,
+    adrReason,
+    decisionRole,
+    postponedAt,
+    isRecommendationAccepted,
+    suggestedCancelReason,
+  });
+  await markAcceptedComment(db, id, decisionMarkdown);
+  announce({ event: "inputs-changed", ideaId: question.ideaId });
 };
 
 export const cancelQuestion = async (db: Db, question: Question): Promise<void> => {
@@ -166,10 +191,11 @@ export const cancelQuestion = async (db: Db, question: Question): Promise<void> 
     status: "cancelled",
     decisionMarkdown: null,
     needsReview: toFlag(false),
+    postponedAt: null,
     resolvedAt: nowIso(),
   });
   await markAcceptedComment(db, question.id, null);
-  announce({ event: "inputs-changed", ideaId: question.ideaId });
+  announce({ event: "question-closed", ideaId: question.ideaId });
   if (question.status === "resolved") await markDecisionChanged(db, question);
 };
 
@@ -192,6 +218,8 @@ export const reopenQuestion = async (db: Db, question: Question): Promise<void> 
     decisionMarkdown: null,
     decisionSource: null,
     resolvedAt: null,
+    postponedAt: null,
+    isRecommendationAccepted: null,
     suggestedDecisionMarkdown: question.decisionMarkdown ?? question.suggestedDecisionMarkdown,
     ...(question.decisionRole === "resolution" && { decisionRole: null }),
   });

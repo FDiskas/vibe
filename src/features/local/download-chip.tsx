@@ -1,9 +1,10 @@
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { Link } from "@/app/link";
 import { Button } from "@/components/ui/button";
+import { unfoldAdvanced } from "@/features/settings/settings-link";
 import { describeActivity, describeBriefly, describeShare, percentOf } from "./describe-download";
 import { useDownloads, useShownCards, type Download, type DownloadPhase } from "./download-store";
-import { modelCardPath, unfoldModelCards } from "./model-card-link";
+import { modelCardPath } from "./model-card-link";
 
 const RING_RADIUS = 8;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -63,7 +64,7 @@ export const DownloadChip = () => {
     >
       <Link
         href={modelCardPath(id)}
-        onClick={unfoldModelCards}
+        onClick={unfoldAdvanced}
         data-download-chip={download.phase}
         aria-label={`Modelis „${name}“: ${describeShare(download)}. ${describeActivity(download)}. Atverti nustatymuose`}
       >

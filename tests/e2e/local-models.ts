@@ -10,8 +10,7 @@ import {
   configureProvider,
   createIdeaNamed,
   openAdvancedSettings,
-  openBlock,
-  openFold,
+  openInternals,
   routeOf,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
@@ -49,11 +48,8 @@ const pick = async (page: Page, stack: Stack, name: string): Promise<void> => {
   await page.getByRole("button", { name: `Lokalus modelis: ${name}` }).waitFor();
 };
 
-const openContextSection = async (page: Page, { url }: Stack): Promise<void> => {
-  await page.goto(url);
-  await page.getByRole("link", { name: TITLE }).click();
-  await openFold(page, "Vidinis kontekstas");
-};
+const openContextSection = (page: Page, { url }: Stack): Promise<void> =>
+  openInternals(page, url, "Vidinis kontekstas");
 
 const jobButton = (page: Page, job: string) => button(page, `Generuoti · ${job}`);
 const labelOf = (page: Page, job: string): Promise<string> => routeOf(jobButton(page, job));
@@ -145,14 +141,12 @@ const downloadForJob = async (page: Page, stack: Stack, local: FakeLocal): Promi
   await jobButton(page, JOBS.glossary).click();
   await question.getByRole("button", { name: "Sutinku atsisiųsti" }).click();
   await page
-    .getByRole("dialog")
     .getByText(/^Modelis atsisiunčiamas: \d+ %/)
     .first()
     .waitFor();
   check(
-    "the open idea names the reason and shows no progress bar",
-    (await page.getByRole("dialog").getByRole("progressbar").count()) === 0 &&
-      (await jobButton(page, JOBS.glossary).isDisabled()),
+    "the button waits for the download and names the reason",
+    await jobButton(page, JOBS.glossary).isDisabled(),
   );
   await capture(page, "local-model-download");
   local.delayMs = 100;
@@ -226,12 +220,10 @@ const recoverAndDelete = async (page: Page, stack: Stack): Promise<void> => {
   const name = (await picker(page).getAttribute("aria-label")) ?? "";
   check("a model that stopped the tab is replaced too", !name.includes("4B"), name);
 
-  const advanced = page.getByRole("button", { name: "Išplėstiniai" });
-  if ((await advanced.getAttribute("aria-expanded")) === "true") await advanced.click();
   const downloaded = page.locator("[data-slot=card]", {
     hasText: /Atsisiųsti modeliai · [\d,]+ MB/,
   });
-  check("the basic settings show the size of the downloaded models", await downloaded.isVisible());
+  check("the settings show the size of the downloaded models", await downloaded.isVisible());
   await downloaded
     .getByRole("button", { name: /Pašalinti iš įrenginio/ })
     .first()
@@ -309,7 +301,6 @@ const useWithoutGpu = async (stack: Stack): Promise<void> => {
   );
   await capture(page, "local-model-no-gpu");
   await page.keyboard.press("Escape");
-  await openBlock(page, "Automatinis modelių parinkimas");
   await openContextSection(page, stack);
   const label = await labelOf(page, JOBS.glossary);
   check("Auto uses the cheap API", label.includes("Auto: Pigus"), label);

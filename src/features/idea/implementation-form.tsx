@@ -1,5 +1,6 @@
 import { CheckIcon, ExternalLinkIcon } from "lucide-react";
-import { ActionButton } from "@/components/action-button";
+import { useState } from "react";
+import { Disclosure } from "@/components/disclosure";
 import { DraftNote } from "@/components/draft-note";
 import { TitledEditor } from "@/components/markdown/titled-editor";
 import { Button } from "@/components/ui/button";
@@ -7,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEvolu } from "@/db/evolu";
 import type { Idea } from "@/db/rows";
-import { updateIdea } from "@/features/board/idea-store";
-import { notifySuccess } from "@/lib/notify";
+import { saveIdeaState, setImplementationMark, updateIdea } from "@/features/board/idea-store";
+import { notifySuccess, notifyWithUndo } from "@/lib/notify";
 import { useDraft } from "@/lib/use-draft";
 
 const toWebUrl = (text: string): string | null => {
@@ -16,35 +17,59 @@ const toWebUrl = (text: string): string | null => {
   return URL.canParse(candidate) ? new URL(candidate).href : null;
 };
 
-export const ImplementationSection = ({ idea }: { readonly idea: Idea }) => {
+interface ImplementationFormProps {
+  readonly idea: Idea;
+  /** Lets a button outside of the form save it. */
+  readonly formId: string;
+}
+
+/** The address of the product. The first one also marks the idea as being implemented. */
+export const ImplementationForm = ({ idea, formId }: ImplementationFormProps) => {
   const db = useEvolu();
-  const url = useDraft(`implementation-url.${idea.id}`, idea.implementationUrl ?? "");
-  const notes = useDraft(`implementation-notes.${idea.id}`, idea.implementationNotes ?? "");
-  const typedUrl = url.text.trim();
-  const validUrl = typedUrl ? toWebUrl(typedUrl) : null;
-  const isInvalid = typedUrl !== "" && validUrl === null;
+  const { id, implementationUrl, implementationNotes, status, isImplementing } = idea;
+  const url = useDraft(`implementation-url.${id}`, implementationUrl ?? "");
+  const notes = useDraft(`implementation-notes.${id}`, implementationNotes ?? "");
+  const [problem, setProblem] = useState<string | null>(null);
   const isChanged = url.isSaved || notes.isSaved;
-  const unchanged = isChanged ? null : "Pakeitimų nėra";
   const clear = (): void => {
     url.clear();
     notes.clear();
+    setProblem(null);
+  };
+
+  const save = (): void => {
+    const typed = url.text.trim();
+    const validUrl = typed ? toWebUrl(typed) : null;
+    const isUnfinished = typed ? validUrl === null : implementationUrl === null && !notes.isSaved;
+    if (isUnfinished) {
+      setProblem("Įrašykite visą puslapio adresą, pavyzdžiui, https://pavyzdys.lt");
+      return;
+    }
+    updateIdea(db, id, {
+      implementationUrl: validUrl,
+      implementationNotes: notes.text || null,
+    });
+    clear();
+    if (validUrl && !implementationUrl && status === "ready" && !isImplementing) {
+      setImplementationMark(db, idea, true);
+      notifyWithUndo("Nuoroda įrašyta, idėja pažymėta „Įgyvendinama“", () =>
+        saveIdeaState(db, id, idea),
+      );
+    } else notifySuccess("Išsaugota");
   };
 
   return (
     <form
-      className="grid min-w-0 gap-4"
+      id={formId}
+      noValidate
+      className="grid min-w-0 gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        updateIdea(db, idea.id, {
-          implementationUrl: validUrl,
-          implementationNotes: notes.text || null,
-        });
-        clear();
-        notifySuccess("Išsaugota");
+        save();
       }}
     >
       <div className="grid gap-2">
-        <Label htmlFor="implementation-url">Nuoroda</Label>
+        <Label htmlFor="implementation-url">Produkto adresas</Label>
         <div className="flex gap-2">
           <Input
             id="implementation-url"
@@ -52,32 +77,44 @@ export const ImplementationSection = ({ idea }: { readonly idea: Idea }) => {
             autoComplete="off"
             placeholder="https://"
             value={url.text}
-            aria-invalid={isInvalid}
-            onChange={(event) => url.setText(event.target.value)}
+            aria-invalid={problem !== null}
+            aria-describedby={problem ? "implementation-url-problem" : undefined}
+            onChange={(event) => {
+              url.setText(event.target.value);
+              setProblem(null);
+            }}
           />
-          {idea.implementationUrl && !url.isSaved && (
+          {implementationUrl && !url.isSaved && (
             <Button variant="outline" asChild>
-              <a href={idea.implementationUrl} target="_blank" rel="noopener noreferrer">
+              <a href={implementationUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLinkIcon />
                 Atverti
               </a>
             </Button>
           )}
         </div>
-        {isInvalid && <p className="text-sm text-destructive">Įrašykite visą puslapio adresą.</p>}
+        {problem && (
+          <p id="implementation-url-problem" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
       </div>
-      <TitledEditor label="Pastabos" value={notes.text} onChange={notes.setText} />
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <DraftNote draft={{ ...url, isSaved: isChanged, clear }} />
-        <ActionButton
-          type="submit"
-          variant="outline"
-          disabledReason={isInvalid ? "Pataisykite nuorodą" : unchanged}
-        >
-          <CheckIcon />
-          Įrašyti
-        </ActionButton>
-      </div>
+      <Disclosure title="Pastabos" open={notes.isSaved || Boolean(implementationNotes)}>
+        <TitledEditor
+          label="Pastabos apie įgyvendinimą"
+          value={notes.text}
+          onChange={notes.setText}
+        />
+      </Disclosure>
+      {isChanged && (implementationUrl !== null || notes.isSaved) && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <DraftNote draft={{ ...url, isSaved: isChanged, clear }} />
+          <Button type="submit" variant="outline">
+            <CheckIcon />
+            Įrašyti pakeitimus
+          </Button>
+        </div>
+      )}
     </form>
   );
 };

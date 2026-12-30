@@ -12,6 +12,7 @@ import {
 } from "./conflict-identity";
 import { UNVERIFIED_SOURCE } from "./conflict-source";
 import type { DecisionSet } from "./decision-set";
+import { CONFLICT_SIDES, type ConflictSide } from "@/shared/statuses";
 
 /** The pre-check looks for the same thing, so it gets the same border. */
 export const CONTRADICTION_RULE = `Two decisions contradict only when a product cannot follow both at once. Decisions that explain the same mechanism at different levels of detail complement each other and are not a contradiction.
@@ -20,7 +21,7 @@ A contradiction: "Notes sync through a server" and "Notes never leave the device
 
 const instructions = `Compare the accepted product decisions with each other. Each one stands after its code.
 ${CONTRADICTION_RULE}
-Copy the two conflicting quotes. They must be different texts. Use the exact source codes without brackets or translation. Repeat a code only for conflicting quotes within one decision. The user already settled the pairs that are listed as settled, so do not report them again in any wording. Prioritize changed labels. In affectedLabels use only codes from the reported conflicts, and leave it empty when nothing changed.`;
+Copy the two conflicting quotes. They must be different texts. Use the exact source codes without brackets or translation. Repeat a code only for conflicting quotes within one decision. The user already settled the pairs that are listed as settled, so do not report them again in any wording. Prioritize changed labels. In affectedLabels use only codes from the reported conflicts, and leave it empty when nothing changed. For each conflict name its topic and recommend the statement that fits the other decisions better.`;
 
 /**
  * The pairs that the user resolved or rejected. A quote stands here only while the decision still
@@ -77,6 +78,9 @@ export function consistencyTask({ text, sources }: DecisionSet, { changed, settl
           labelA: label,
           statementB: z.string().trim().min(1).describe(LENGTHS.quote),
           labelB: label,
+          topic: z.string().nullish().describe(LENGTHS.conflictTopic),
+          recommended: z.enum(CONFLICT_SIDES).nullish().describe("The better statement"),
+          recommendedReason: z.string().nullish().describe(LENGTHS.optionWhy),
           confidence: confidence.describe(
             "From 0 to 1: how certain it is that a product cannot follow both decisions.",
           ),
@@ -93,6 +97,9 @@ interface CitedFinding {
   readonly labelA: string;
   readonly statementB: string;
   readonly labelB: string;
+  readonly topic?: string | null | undefined;
+  readonly recommended?: ConflictSide | null | undefined;
+  readonly recommendedReason?: string | null | undefined;
   readonly confidence?: number | null | undefined;
 }
 interface ConsistencyAnswer {
@@ -182,6 +189,17 @@ const anchorFinding = (finding: Finding, { decisions }: DecisionSet): Finding =>
   };
 };
 
+/** Left out when the model gave none, so that the app can find an advice of its own. */
+const adviceOf = ({
+  topic,
+  recommended,
+  recommendedReason,
+}: Pick<CitedFinding, "topic" | "recommended" | "recommendedReason">) => ({
+  ...(topic?.trim() && { topic: topic.trim() }),
+  ...(recommended && { recommendedSide: recommended }),
+  ...(recommended && recommendedReason?.trim() && { recommendedReason: recommendedReason.trim() }),
+});
+
 /** A bad citation cannot invalidate unrelated findings or identify an arbitrary stored row. */
 export function resolveFindings(set: DecisionSet, cited: readonly CitedFinding[]): Finding[] {
   const search = createSourceSearch(set);
@@ -196,6 +214,7 @@ export function resolveFindings(set: DecisionSet, cited: readonly CitedFinding[]
         sourceA: byLabel(a) ?? search(a, statementA),
         sourceB: byLabel(b) ?? search(b, statementB),
         isUncertain: (rest.confidence ?? 1) < MIN_CONFIDENCE,
+        ...adviceOf(rest),
       },
       set,
     );

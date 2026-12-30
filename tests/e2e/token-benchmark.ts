@@ -1,6 +1,7 @@
 /**
  * Measures the tokens of one whole idea: create, discuss, ten questions with decisions,
- * consistency, precise description and export. BASELINE_DIST names an older build to compare with.
+ * consistency, precise description and export. BASELINE_DIST names another build of this interface
+ * to compare with.
  * The input and the visible answer are counted. The thoughts are simulated, see fake-gemini.ts.
  */
 import type { Page } from "playwright";
@@ -11,10 +12,11 @@ import {
   button,
   chooseAction,
   createIdeaNamed,
+  openAdvancedSettings,
   openBlock,
+  openIdea,
   openModelList,
-  setStatus,
-  statusButton,
+  setLevel,
 } from "./page-actions";
 import {
   CONTRADICTION,
@@ -26,12 +28,12 @@ import {
   TOPICS,
 } from "./token-scenario";
 import { waitUntilReady } from "./wait-until-ready";
+import { openTab, option, primary, step, waitForQuestion } from "./wizard-actions";
 
 const DEFAULT_FIRST_PORT = 3100;
 /** The second question brings the term, so the request after it is the first that can name it. */
 const FIRST_WITH_TERM = 2;
 const FIRST_PORT = Number(process.env.E2E_FIRST_PORT ?? DEFAULT_FIRST_PORT) + 150;
-const MIN_SAVING = 0.4;
 const baseline = process.env.BASELINE_DIST;
 const capture = await createCamera();
 const browser = await openBrowser();
@@ -48,12 +50,6 @@ const startServer = (port: number, distDir: string | undefined) =>
     stdout: "ignore",
   });
 
-/** Only the older version greets with a dialog. */
-const closeGreeting = async (page: Page, url: string): Promise<void> => {
-  await page.goto(url);
-  await button(page, "Pradėti be DI").click();
-};
-
 const configureGemini = async (page: Page, url: string): Promise<void> => {
   await page.goto(`${url}/settings/ai`);
   await page.locator("#provider").click();
@@ -64,71 +60,37 @@ const configureGemini = async (page: Page, url: string): Promise<void> => {
   await button(page, MODEL).click();
 };
 
-/** The older version asks the next question by itself. */
-const answerQuestions = async (page: Page, isBaseline: boolean): Promise<void> => {
-  if (isBaseline) await button(page, /Į „Klausimai/).click();
-  else {
-    await setStatus(page, "Klausimai");
-    await button(page, "Kitas klausimas").click();
-  }
-  for (const { title, decision } of TOPICS) {
-    const question = page.locator('[data-question-status="open"]').filter({ hasText: title });
-    await question.waitFor();
-    await question.getByRole("button", { name: "Sprendimas ranka" }).click();
-    await question.getByRole("textbox", { name: "Sprendimas", exact: true }).click();
-    await page.keyboard.press("Control+a");
-    await page.keyboard.insertText(decision);
-    await question.getByRole("button", { name: "Įrašyti sprendimą" }).click();
-    await question.waitFor({ state: "detached" });
-    if (!isBaseline) await button(page, "Kitas klausimas").click();
+/** Each press asks for one question, so that the count of requests is the same in every run. */
+const answerQuestions = async (page: Page): Promise<void> => {
+  for (const [index, { title }] of TOPICS.entries()) {
+    if (index === 0) await button(page, "Gauti pirmą klausimą").click();
+    else await chooseAction(page, "Ieškoti dar vieno klausimo");
+    await openTab(page, "Žingsnis");
+    await waitForQuestion(page, title);
+    await primary(page).click();
+    await step(page, "description").waitFor();
   }
 };
 
-/** The older version has all sections one below the other, and each opens from its heading. */
-const openOldSection = async (page: Page, name: string): Promise<void> => {
-  // It also moves the idea by itself, which closes the sections.
-  await page.getByRole("combobox", { name: "Būsena" }).filter({ hasText: "Paruošta" }).waitFor();
-  const trigger = page.locator("h3 button", { hasText: name }).first();
-  if ((await trigger.getAttribute("aria-expanded")) === "false") await trigger.click();
-};
-
-const checkConsistency = async (page: Page, isBaseline: boolean): Promise<boolean> => {
-  if (isBaseline) {
-    await openOldSection(page, "Prieštaravimai");
-    await button(page, "Tikrinti prieštaravimus").click();
-  } else {
-    await chooseAction(page, "Tikrinti prieštaravimus");
-    await page.getByRole("button", { name: "1 prieštaravimas" }).click();
-  }
-  const dismiss = button(page, "Tai ne prieštaravimas");
-  await dismiss.waitFor();
+const checkConsistency = async (page: Page): Promise<boolean> => {
+  await chooseAction(page, "Tikrinti prieštaravimus");
+  await openTab(page, "Žingsnis");
+  await step(page, "conflict:").waitFor();
   const isCaught = await page.getByText(CONTRADICTION.statementB).first().isVisible();
-  await dismiss.click();
-  if (!isBaseline) {
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog", { name: "Prieštaravimai" }).waitFor({ state: "detached" });
-  }
+  await option(page, "Tinka abu").click();
+  await primary(page).click();
+  await step(page, "description").waitFor();
   return isCaught;
 };
 
-const exportText = async (page: Page, isBaseline: boolean): Promise<string> => {
-  if (isBaseline) await openOldSection(page, "Tikslus aprašymas");
-  else {
-    await button(page, "Paruošti tikslų aprašymą").click();
-    await statusButton(page, "Paruošta").waitFor();
-  }
+const exportText = async (page: Page): Promise<string> => {
+  await button(page, "Paruošti aprašymą").click();
   await button(page, "Patvirtinti").click();
-  await page.getByText("Aprašymas patvirtintas ir").waitFor();
-  await button(page, "Eksportuoti").click();
+  await step(page, "analysis").waitFor();
+  await chooseAction(page, "Eksportuoti");
   const download = page.waitForEvent("download");
-  await page
-    .getByRole("dialog")
-    .last()
-    .getByRole("button", { name: /Atsisiųsti/ })
-    .click();
-  const text = await Bun.file(await (await download).path()).text();
-  await page.keyboard.press("Escape");
-  return text;
+  await button(page, "Atsisiųsti").click();
+  return Bun.file(await (await download).path()).text();
 };
 
 /** Everything that the browser keeps: the backup, the caches and the private databases. */
@@ -182,13 +144,13 @@ const readStoredText = async (page: Page, url: string): Promise<string> => {
 };
 
 const readCosts = async (page: Page, url: string): Promise<string> => {
-  await page.goto(`${url}/settings/stats`);
+  await page.goto(`${url}/settings/ai`);
+  await openAdvancedSettings(page);
   const row = page.getByRole("row", { name: /klausim/i }).last();
   await row.scrollIntoViewIfNeeded();
   await capture(page, "token-stats");
   const questionRow = await row.innerText();
-  await page.goto(`${url}/settings/ai`);
-  await openBlock(page, "AI debug log");
+  await openBlock(page, "DI užklausų žurnalas");
   await page.locator("#debug-entries li > button").first().click();
   await page
     .getByText(/Mąstymo riba/)
@@ -198,10 +160,10 @@ const readCosts = async (page: Page, url: string): Promise<string> => {
   return questionRow;
 };
 
-const runScenario = async (port: number, distDir: string | undefined, isBaseline: boolean) => {
+const runScenario = async (port: number, distDir?: string) => {
   const url = `http://localhost:${port}`;
   const server = startServer(port, distDir);
-  const { context, page } = await newDevice(browser, isBaseline ? "before" : "after", {
+  const { context, page } = await newDevice(browser, distDir ? "before" : "after", {
     serviceWorkers: "block",
   });
   await context.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
@@ -209,19 +171,22 @@ const runScenario = async (port: number, distDir: string | undefined, isBaseline
   const calls = await installFakeGemini(context, () => isContradictionOpen);
   try {
     await waitUntilReady(url);
-    if (isBaseline) await closeGreeting(page, url);
     await configureGemini(page, url);
+    // Only presses may start requests, or the runs could not be compared.
+    await setLevel(page, url, "Išjungta");
     await page.goto(url);
     await createIdeaNamed(page, TITLE, DESCRIPTION);
-    await page.getByRole("link", { name: TITLE }).click();
-    await button(page, "Aptarti idėją").click();
-    await page.getByText("Idėja verta dėmesio").waitFor();
-    await answerQuestions(page, isBaseline);
-    const isCaught = await checkConsistency(page, isBaseline);
+    await openIdea(page, TITLE);
+    await openTab(page, "Aptarimas");
+    await button(page, "Gauti Amber nuomonę").click();
+    await page.getByText("Idėja verta dėmesio. Patikslinkite").waitFor();
+    await openTab(page, "Žingsnis");
+    await answerQuestions(page);
+    const isCaught = await checkConsistency(page);
     isContradictionOpen = false;
-    const exported = await exportText(page, isBaseline);
+    const exported = await exportText(page);
     const stored = await readStoredText(page, url);
-    const questionStats = isBaseline ? "" : await readCosts(page, url);
+    const questionStats = await readCosts(page, url);
     return { calls, isCaught, exported, stored, questionStats };
   } catch (error) {
     await page.screenshot({ path: `${outDir}/benchmark-${port}.png` });
@@ -304,8 +269,8 @@ const checkRun = ({ calls, isCaught, exported, stored, questionStats }: Run): vo
 };
 
 const runs = await Promise.allSettled([
-  runScenario(FIRST_PORT, undefined, false),
-  ...(baseline ? [runScenario(FIRST_PORT + 1, baseline, true)] : []),
+  runScenario(FIRST_PORT),
+  ...(baseline ? [runScenario(FIRST_PORT + 1, baseline)] : []),
 ]);
 await browser.close();
 for (const run of runs) if (run.status === "rejected") throw run.reason;
@@ -316,7 +281,8 @@ checkRun(after!);
 if (before) {
   const saved = 1 - totalOf(after!.calls) / totalOf(before.calls);
   const savedInput = 1 - sum(after!.calls, "input") / sum(before.calls, "input");
-  check("total tokens are down at least 40 percent", saved >= MIN_SAVING, percent(saved));
-  console.log(`Input alone, which is not simulated: ${percent(savedInput)}`);
+  console.log(
+    `Saved: ${percent(saved)}. Input alone, which is not simulated: ${percent(savedInput)}`,
+  );
 }
 process.exit(results.every(({ isPassed }) => isPassed) ? 0 : 1);

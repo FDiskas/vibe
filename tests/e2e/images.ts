@@ -17,12 +17,23 @@ import {
   waitForDuplicateNote,
   waitForPreviews,
 } from "./image-actions";
-import { button } from "./page-actions";
+import { button, openIdea, renameIdea } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab, step } from "./wizard-actions";
 
 const TITLE = "Idėja su vaizdais";
 const LONG_NAME = "Jūros pakrantės eskizas su labai ilgu failo pavadinimu 2026.png";
+const FIELD = "Aprašyk mintį savais žodžiais";
 const capture = await createCamera();
+
+/** The app opens the new idea by itself, and its images stand in the whole idea. */
+const startWith = async (page: Page, title: string): Promise<void> => {
+  await page.getByLabel(FIELD).fill(title);
+  await button(page, "Pradėti").click();
+  await step(page).waitFor();
+  await renameIdea(page, title);
+  await openTab(page, "Visa idėja");
+};
 
 const createWithThree = async (page: Page, stack: Stack): Promise<void> => {
   await button(page, "Nauja idėja").click();
@@ -84,12 +95,9 @@ const createWithThree = async (page: Page, stack: Stack): Promise<void> => {
   check("previews upload nothing", uploads.length === 0, uploads.join());
 
   await removeButton(dialog, LONG_NAME).click();
-  await page.getByLabel("Pavadinimas").fill(TITLE);
-  await page.getByRole("button", { name: "Sukurti" }).click();
-  await dialog.waitFor({ state: "detached" });
+  await startWith(page, TITLE);
   await page.getByText("Vaizdas pašalintas").waitFor({ state: "detached" });
   check("no undo stays that would change the next idea", true);
-  await page.getByRole("link", { name: TITLE }).click();
   const idea = page.getByRole("dialog");
   await waitForPreviews(idea, 2);
   await checkNames("the idea has the two images that were left", idea, [
@@ -100,7 +108,7 @@ const createWithThree = async (page: Page, stack: Stack): Promise<void> => {
 
 const checkEveryWayIn = async (page: Page, stack: Stack): Promise<void> => {
   const dialog = page.getByRole("dialog", { name: "Nauja idėja" });
-  const editor = dialog.getByRole("textbox", { name: "Aprašymas" });
+  const editor = dialog.getByLabel(FIELD);
   const [picked, pasted, dropped, copied] = await Promise.all([
     pngOf(stack, "pasirinktas.png", 640),
     pngOf(stack, "įklijuotas.png", 650),
@@ -124,7 +132,6 @@ const checkEveryWayIn = async (page: Page, stack: Stack): Promise<void> => {
   await checkNames("button, paste and drop fill one strip", dialog, names);
 
   await transfer(editor, "paste", [picked!], "<p>Tekstas</p>");
-  await editor.getByText("Tekstas").waitFor();
   check("a picture beside pasted text is left out", (await tilesIn(dialog).count()) === 4);
 
   await transfer(editor, "drop", [{ ...pasted!, name: "kopija.png" }]);
@@ -192,11 +199,10 @@ const reduceLarge = async (page: Page, stack: Stack): Promise<void> => {
     "the original of a reduced image counts as the same image",
     (await tilesIn(dialog).count()) === 1,
   );
-  await page.getByLabel("Pavadinimas").fill("Didelis vaizdas");
-  await page.getByRole("button", { name: "Sukurti" }).click();
-  await dialog.waitFor({ state: "detached" });
-  await page.reload();
-  await page.getByRole("link", { name: "Didelis vaizdas" }).click();
+  await startWith(page, "Didelis vaizdas");
+  await page.goto(stack.url);
+  await openIdea(page, "Didelis vaizdas");
+  await openTab(page, "Visa idėja");
   const idea = page.getByRole("dialog");
   await waitForPreviews(idea, 1);
   const stored = await tilesIn(idea).first().innerText();

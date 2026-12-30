@@ -7,9 +7,12 @@ import {
   createIdeaNamed,
   openAdvancedSettings,
   openBlock,
+  openIdea,
   openModelList,
+  setLevel,
 } from "./page-actions";
 import { runWithStack } from "./stack";
+import { openTab } from "./wizard-actions";
 
 const capture = await createCamera();
 const title = "Bandomoji idėja";
@@ -44,7 +47,7 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
   await page.getByRole("button", { name: "Įrašyti" }).last().click();
   await openModelList(page);
   await button(page, "fake-model").click();
-  await openBlock(page, "Automatinis modelių parinkimas");
+  await openBlock(page, "Modelis kiekvienam darbui");
   await page.locator("#cheap-model").fill("second-model");
   await page.locator("#cheap-model").blur();
   await page.locator("summary", { hasText: "Tarifai" }).click();
@@ -67,25 +70,28 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
   ai.failNext("Provider failure " + planted + " " + key + " Authorization: Bearer oauth-planted");
   await button(page, "Tikrinti ryšį").click();
   await page.getByText("Ryšys neveikia", { exact: true }).waitFor();
+  // Only the requests of the test may be in the log.
+  await setLevel(page, url, "Išjungta");
   await page.goto(url);
   await createIdeaNamed(page, title, "R".repeat(500));
-  await page.getByRole("link", { name: title }).click();
+  await openIdea(page, title);
+  await openTab(page, "Aptarimas");
   ai.nextAnswer = invalid;
-  await button(page, "Aptarti idėją").click();
+  await button(page, "Gauti Amber nuomonę").click();
   const retry = button(page, "Bandyti dar kartą");
   await retry.waitFor();
   check("a bad paid answer is not paid for again by itself", ai.requests.length === 10);
   await retry.click();
   await page
-    .getByText(/Idėja verta dėmesio/)
+    .getByText(/Idėja verta dėmesio\. Panašių/)
     .first()
     .waitFor();
   const before = await backup(page, url);
   await page.goto(url + "/settings/ai");
   await openAdvancedSettings(page);
-  await button(page, "AI debug log").waitFor();
+  await button(page, "DI užklausų žurnalas").waitFor();
   await page.reload();
-  const log = button(page, "AI debug log");
+  const log = button(page, "DI užklausų žurnalas");
   check("collapsed after reload", (await log.getAttribute("aria-expanded")) === "false");
   await log.click();
   const rows = page.locator("#debug-entries li > button");
@@ -149,7 +155,7 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
     ai.requests.length === 11 && /Pigus.*second-model.*apie 0,0152 €/s.test(text),
     text.replaceAll("\n", " "),
   );
-  await question.getByRole("button", { name: "Patvirtinti ir siųsti" }).click();
+  await question.getByRole("button", { name: "Pakartoti" }).click();
   const original = page.locator('pre[aria-label="Pradinis atsakymas"]');
   const repeated = page.locator('pre[aria-label="Pakartotas atsakymas"]');
   await repeated.waitFor();
@@ -201,9 +207,9 @@ await runWithStack({ name: "debug-log", portOffset: 7 }, async ({ ai, browser, u
   await second.goto(url + "/settings/data");
   await second.getByLabel(/Atkūrimo frazė/).fill(phrase);
   await button(second, "Atverti paskyrą").click();
-  await second.getByRole("link", { name: title }).waitFor({ timeout: 20000 });
+  await second.getByRole("link", { name: title }).first().waitFor({ timeout: 20000 });
   await second.goto(url + "/settings/ai");
-  await openBlock(second, "AI debug log");
+  await openBlock(second, "DI užklausų žurnalas");
   await second.getByText("Įrašų dar nėra.").waitFor();
   check("second device synced idea without debug entries", true);
   await page.goto(url + "/settings/ai");

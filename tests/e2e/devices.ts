@@ -2,8 +2,9 @@
 import type { Page } from "playwright";
 import { createImage } from "./create-image";
 import { check, createCamera, newDevice, PHONE } from "./harness";
-import { button, createIdeaNamed } from "./page-actions";
+import { button, closeIdea, createIdeaNamed, openIdea } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab } from "./wizard-actions";
 
 const TITLE = "Bendra idėja";
 const SYNC_TIMEOUT = 20_000;
@@ -20,7 +21,8 @@ const prepareFirst = async ({ browser, url }: Stack): Promise<Page> => {
   const { page } = await newDevice(browser, "first");
   await page.goto(url);
   await createIdeaNamed(page, TITLE);
-  await page.getByRole("link", { name: TITLE }).click();
+  await openIdea(page, TITLE);
+  await openTab(page, "Visa idėja");
   await page
     .locator('input[type="file"]')
     .first()
@@ -33,7 +35,9 @@ const prepareFirst = async ({ browser, url }: Stack): Promise<Page> => {
     .getByRole("img", { name: /eskizas/ })
     .first()
     .waitFor();
-  await page.goto(`${url}/settings/ai`);
+  // A page load could stop the image while it is still being stored.
+  await closeIdea(page);
+  await page.getByRole("link", { name: "Nustatymai" }).click();
   await page.locator("#provider").click();
   await page.getByRole("option", { name: "OpenAI", exact: true }).click();
   await page.getByLabel("API raktas").fill(KEY);
@@ -55,7 +59,8 @@ const restoreOnSecond = async ({ browser, url }: Stack, mnemonic: string): Promi
   await page.goto(`${url}/settings/data`);
   await page.getByLabel(/Atkūrimo frazė/).fill(mnemonic);
   await button(page, "Atverti paskyrą").click();
-  await page.getByRole("link", { name: TITLE }).click({ timeout: SYNC_TIMEOUT });
+  await page.getByRole("link", { name: TITLE }).first().click({ timeout: SYNC_TIMEOUT });
+  await openTab(page, "Visa idėja");
   await page
     .getByRole("button", { name: "Atidaryti „eskizas.png“" })
     .click({ timeout: SYNC_TIMEOUT });
@@ -86,7 +91,8 @@ const pairPhone = async ({ browser, url }: Stack, owner: Page): Promise<void> =>
     isMobile: true,
   });
   await page.goto(link);
-  await page.getByRole("link", { name: TITLE }).tap({ timeout: SYNC_TIMEOUT });
+  await page.getByRole("link", { name: TITLE }).first().tap({ timeout: SYNC_TIMEOUT });
+  await openTab(page, "Visa idėja");
   await page
     .getByRole("img", { name: /eskizas/ })
     .first()
@@ -107,11 +113,12 @@ const workOffline = async (stack: Stack, first: Page, second: Page): Promise<voi
   check("2 a stopped relay shows as disconnected", true);
   await createIdeaNamed(first, "Sukurta be ryšio");
   await first.reload();
-  await first.getByRole("link", { name: "Sukurta be ryšio" }).waitFor();
+  await first.getByRole("link", { name: "Sukurta be ryšio" }).first().waitFor();
   check("2 the app works and keeps data without the relay", true);
   await stack.startRelay();
   await second
     .getByRole("link", { name: "Sukurta be ryšio" })
+    .first()
     .waitFor({ timeout: RECONNECT_TIMEOUT });
   check("2 offline work syncs when the relay returns", true);
 };

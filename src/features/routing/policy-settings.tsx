@@ -12,9 +12,9 @@ export const PolicySettings = () => {
   const { cheapModels, providerId, modelId } = settings;
   return (
     <CollapsibleBlock
-      title="Automatinis modelių parinkimas"
+      title="Modelis kiekvienam darbui"
       summary="Pakopa ir paleidimas kiekvienam darbui"
-      info="Mygtukas rodo pakopą, modelį ir kainą, ir darbas jų nekeičia. Jei atsakymas nepavyksta, darbas sustoja. Kitą pakopą jis naudoja tik jums patvirtinus."
+      info="Pakopa čia svarbesnė už pasirinktą kokybę. Darbas pakopos pats nekeičia. Jei atsakymas nepavyksta, darbas sustoja. Kitą pakopą jis naudoja tik jums patvirtinus."
     >
       {providerId && (
         <label htmlFor="cheap-model" className="grid max-w-md gap-1 text-sm">

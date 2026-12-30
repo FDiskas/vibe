@@ -4,18 +4,30 @@ import type { VerificationItemId } from "@/db/schema";
 import { extractJson } from "@/features/ai/extract-json";
 import { normalizeText } from "@/lib/text";
 import type { VerificationStatus } from "@/shared/statuses";
+import { parsePlainFindings } from "./plain-findings";
 
 const findingSchema = z.object({
   title: z.string().trim().min(1),
   detail: z.string().default(""),
   fixPrompt: z.string().default(""),
 });
-export type Finding = z.infer<typeof findingSchema>;
+export interface Finding extends z.infer<typeof findingSchema> {
+  /** True when the tester already ticked it off. */
+  readonly isDone?: boolean;
+}
 
 const findingsSchema = z.union([
   z.object({ findings: z.array(findingSchema) }).transform(({ findings }) => findings),
   z.array(findingSchema),
 ]);
+
+/** The list of an agent that found no problem. Its answer still proves that somebody looked. */
+export const NOTHING_FOUND: Finding = {
+  title: "Patikrinta, problemų nerasta",
+  detail: "",
+  fixPrompt: "",
+  isDone: true,
+};
 
 /** The format that the testing prompt documents. */
 export const FINDINGS_EXAMPLE = JSON.stringify(
@@ -35,16 +47,19 @@ export const FINDINGS_EXAMPLE = JSON.stringify(
 export type ParsedFindings =
   { readonly findings: ReadonlyArray<Finding> } | { readonly problem: string };
 
+const STARTS_AS_JSON = /^\s*(?:```(?:json)?\s*)?(?:\{|\[\s*[{\]])/;
+const WRONG_JSON =
+  "Atsakyme nėra punktų su pavadinimais. Paprašykite testuotojo juos surašyti sąrašu, po vieną eilutėje.";
+
+/** Reads the JSON of the testing agent, or the plain list that a person wrote. */
 export const parseFindings = (text: string): ParsedFindings => {
-  const json = extractJson(text);
-  if (json === undefined) return { problem: "Tekste nėra galiojančio JSON." };
-  const parsed = findingsSchema.safeParse(json);
-  return parsed.success
-    ? { findings: parsed.data }
-    : {
-        problem:
-          "JSON neatitinka formato: laukiama „findings“ sąrašo su „title“, „detail“ ir „fixPrompt“.",
-      };
+  const parsed = findingsSchema.safeParse(extractJson(text));
+  if (parsed.success) return { findings: parsed.data };
+  if (STARTS_AS_JSON.test(text)) return { problem: WRONG_JSON };
+  const findings = parsePlainFindings(text);
+  return findings.length > 0
+    ? { findings }
+    : { problem: "Punktų nerasta. Kiekvieną problemą rašykite atskiroje eilutėje." };
 };
 
 type StoredItem = Pick<VerificationItem, "id" | "title" | "status">;
@@ -73,7 +88,7 @@ export const planFindingsImport = (
     const item = byTitle.get(key);
     if (!item) plan.added.push(finding);
     else {
-      const status = item.status === "rejected" ? "rejected" : "waiting";
+      const status = item.status === "rejected" ? "rejected" : finding.isDone ? "done" : "waiting";
       plan.updated.push({ id: item.id, status, finding });
     }
   }

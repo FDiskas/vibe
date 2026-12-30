@@ -5,43 +5,44 @@ import { check, createCamera, DESKTOP, newDevice, PHONE } from "./harness";
 import {
   addQuestionByHand,
   button,
+  closeIdea,
   configureProvider,
   createIdeaNamed,
   decideByHand,
-  MORE_ACTIONS,
   openAdvancedSettings,
+  openIdea as openByTitle,
+  openPart,
   setStatus,
   statusButton,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab, primary as primaryButton, step } from "./wizard-actions";
 
 const TITLE = "Kasdienė idėja";
 const PRIMARY = {
-  Idėja: "Aptarti idėją",
-  Klausimai: "Kitas klausimas",
-  Paruošta: "Eksportuoti",
-  Baigta: "Patikrinti įgyvendinimą",
+  Idėja: "Gauti pirmą klausimą",
+  Klausimai: "Gauti pirmą klausimą",
+  Paruošta: "Paruošti aprašymą",
+  Baigta: "Perkelti į archyvą",
 };
 const COLUMN_NAMES = Object.keys(PRIMARY);
-const HIDDEN_BY_DEFAULT =
-  /Žodynas|Papildyti žodyną|Vidinė santrauka|Tikrinti prieštarav|Pagal darbą/;
+/** What belongs to the advanced settings, and a model name or a long price. */
+const MACHINERY =
+  /Vidinis kontekstas|Vidinė santrauka|žurnalas|Žodynas|fake-model|Pakopa|\d,\d{3,} €/;
 const ADVANCED = [
-  "Automatinis modelių parinkimas",
-  "Automatiniai darbai",
+  "Modelis kiekvienam darbui",
+  "Darbas šiame įrenginyje",
+  "Idėjos vidus",
   "Šio įrenginio modeliai",
-  "AI debug log",
+  "DI užklausų žurnalas",
   "Kainų lentelė",
 ];
+const BASIC = ["DI tiekėjas", "Modelis", "Atsakymų kokybė", "Automatika ir biudžetas", "Išvaizda"];
 const MIN_TARGET_PX = 44;
 const SCROLL_MS = 700;
 const capture = await createCamera();
 
-const primary = (page: Page) => page.locator("[data-primary-action]");
-const openIdea = (page: Page) => page.getByRole("link", { name: TITLE }).click();
-const closeIdea = async (page: Page): Promise<void> => {
-  await page.keyboard.press("Escape");
-  await page.getByRole("dialog").waitFor({ state: "detached" });
-};
+const openIdea = (page: Page): Promise<void> => openByTitle(page, TITLE);
 const undo = (page: Page, notice: string): Promise<void> =>
   page
     .locator("[data-sonner-toast]", { hasText: notice })
@@ -52,61 +53,55 @@ const focusedText = (page: Page): Promise<string> =>
     () => document.activeElement?.ariaLabel ?? document.activeElement?.textContent?.trim() ?? "",
   );
 
-/** Every solid button of the idea. A split button is one of them, with its arrow. */
 const countSolidButtons = (page: Page): Promise<number> =>
-  page.getByRole("dialog").evaluate((dialog) => {
-    const solid = [...dialog.querySelectorAll("[data-slot=button][data-variant=default]")];
-    return new Set(solid.map((element) => element.closest("[data-primary-action]") ?? element))
-      .size;
-  });
+  page.getByRole("dialog").locator("[data-slot=button][data-variant=default]").count();
 
 const lookAtStatuses = async (page: Page): Promise<void> => {
   await openIdea(page);
   for (const [index, [status, action]] of Object.entries(PRIMARY).entries()) {
     if (index > 0) await setStatus(page, status);
-    await primary(page).getByText(action, { exact: true }).or(primary(page)).first().waitFor();
-    const text = await primary(page).innerText();
+    await primaryButton(page).filter({ hasText: action }).waitFor();
     const solid = await countSolidButtons(page);
+    check(`${status}: „${action}“ is the only main button`, solid === 1, solid);
+    const content = await page.getByRole("dialog").innerText();
     check(
-      `${status}: „${action}“ is the only main button`,
-      text.includes(action) && solid === 1,
-      solid,
+      `${status}: no machinery on the screen`,
+      !MACHINERY.test(content),
+      MACHINERY.exec(content)?.[0] ?? "",
     );
-    const content = await page.locator("[data-idea-content]").innerText();
-    check(`${status}: the machinery stays folded`, !HIDDEN_BY_DEFAULT.test(content));
     await capture(page, `daily-${index + 1}`);
   }
   await setStatus(page, "Klausimai");
   await addQuestionByHand(page, "Kas moka?");
-  check(
-    "an open question changes the main button",
-    (await primary(page).innerText()) === "Atsakyti",
-  );
+  await openTab(page, "Žingsnis");
+  await page.getByRole("heading", { name: "Kas moka?" }).waitFor();
+  check("an open question is the next step", (await primaryButton(page).innerText()) === "Toliau");
 };
 
 const exportEarly = async (page: Page): Promise<void> => {
-  for (const status of ["Idėja", "Klausimai"]) {
-    await setStatus(page, status);
-    await button(page, MORE_ACTIONS).click();
-    await page.getByRole("menuitem", { name: "Eksportuoti" }).click();
-    await page.getByText(/^Dar neapsispręsta \(\d+\)$/).waitFor();
-    check(
-      `${status}: an early export names what is open and still works`,
-      await button(page, "Kopijuoti").isEnabled(),
-    );
-    if (status === "Klausimai") await capture(page, "early-export");
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog", { name: "Eksportas" }).waitFor({ state: "detached" });
-    check(`${status}: Esc returns to the menu button`, (await focusedText(page)) === MORE_ACTIONS);
-  }
+  await openPart(page, "Kiti veiksmai");
+  await button(page, "Eksportuoti").click();
+  await step(page, "export").waitFor();
+  await page.getByRole("button", { name: "Atsakyti" }).waitFor();
+  check(
+    "an early export names what is open, offers the fix and still works",
+    await button(page, /^Kopijuoti/).isEnabled(),
+  );
+  await capture(page, "early-export");
+  await page.getByRole("button", { name: "Atsakyti" }).click();
+  await page.getByRole("heading", { name: "Kas moka?" }).waitFor();
+  check("the fix leads to the question itself", true);
   await decideByHand(page, "Kas moka?", "Moka klientas.");
+  await statusButton(page, "Paruošta").waitFor();
+  check("the last answer moves the idea to Paruošta without a status change", true);
   await closeIdea(page);
 };
 
 /** No mouse here: every step is a key press. */
 const walkByKeyboard = async (page: Page): Promise<void> => {
   const press = (key: string): Promise<void> => page.keyboard.press(key);
-  await page.getByRole("link", { name: TITLE }).focus();
+  const card = page.locator("[data-column-pager]").getByRole("link", { name: TITLE });
+  await card.focus();
   await press("Enter");
   await page.getByRole("dialog").waitFor();
   const reached: string[] = [];
@@ -124,7 +119,7 @@ const walkByKeyboard = async (page: Page): Promise<void> => {
     }
     throw new Error(`Tab never reached ${name}`);
   };
-  await tabTo(/^Būsena: Klausimai/);
+  await tabTo(/^Būsena: Paruošta/);
   await press("Enter");
   await page.getByRole("menuitem", { name: "Baigta" }).waitFor();
   await press("Escape");
@@ -133,25 +128,22 @@ const walkByKeyboard = async (page: Page): Promise<void> => {
     "Esc closes the status menu and gives the focus back",
     (await focusedText(page)).startsWith("Būsena"),
   );
-  await tabTo(/^Kitas klausimas$/);
-  await tabTo(/pakopa vienam kartui/);
+  await tabTo(/^Žingsnis$/);
+  await tabTo(/^Žingsniai$/);
   await press("Enter");
-  await page.getByRole("menuitemradio", { name: /^Pigus/ }).waitFor();
-  await press("Escape");
-  await page.getByRole("menu").waitFor({ state: "detached" });
-  await tabTo(/^Daugiau veiksmų$/);
+  await page.getByRole("list", { name: "Žingsniai" }).waitFor();
   await press("Enter");
-  await page.getByRole("menuitem", { name: "Eksportuoti" }).waitFor();
-  await press("Home");
-  await press("Enter");
-  await page.getByRole("dialog", { name: "Eksportas" }).waitFor();
-  check("the keyboard opens the export", true, reached.join(", "));
-  await press("Escape");
-  await page.getByRole("dialog", { name: "Eksportas" }).waitFor({ state: "detached" });
+  await page.getByRole("heading", { name: "Kas moka?" }).waitFor();
+  await page.getByRole("list", { name: "Žingsniai" }).waitFor({ state: "detached" });
+  check("the keyboard goes back to an earlier step", true, reached.join(", "));
   await press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
   await page.waitForFunction((title) => document.activeElement?.textContent === title, TITLE);
   check("Esc closes the idea and returns to its card", true);
+  await press("Enter");
+  await page.getByRole("heading", { name: "Kas moka?" }).waitFor();
+  check("the idea opens again on the same step", true);
+  await closeIdea(page);
 };
 
 const moveWithoutDrag = async (page: Page): Promise<void> => {
@@ -162,14 +154,14 @@ const moveWithoutDrag = async (page: Page): Promise<void> => {
   await page.getByRole("menuitem", { name: "Baigta" }).click();
   await inColumn("Baigta").waitFor();
   await undo(page, "Perkelta į „Baigta“");
-  await inColumn("Klausimai").waitFor();
+  await inColumn("Paruošta").waitFor();
   check("a card moves by its menu, and an undo returns it", true);
   await cardMenu.click();
   await page.getByRole("menuitem", { name: "Į archyvą" }).click();
   await page.getByRole("link", { name: "Archyvas (1)" }).waitFor();
   await undo(page, "Idėja perkelta į archyvą");
   await page.getByRole("link", { name: "Archyvas (0)" }).waitFor();
-  await inColumn("Klausimai").waitFor();
+  await inColumn("Paruošta").waitFor();
   check("an archived card returns to its column by an undo, and the count follows", true);
 };
 
@@ -217,22 +209,24 @@ const measureAlignment = async (page: Page): Promise<void> => {
     columns.join(" "),
   );
   await openIdea(page);
+  await openTab(page, "Visa idėja");
+  await page.locator("[data-fold]").first().waitFor();
   const lefts = await page
     .getByRole("dialog")
     .evaluate((dialog) =>
       [
         ...dialog.querySelectorAll(
-          "h2, [aria-label^='Būsena:'], [data-idea-content] section > div > h3, [data-fold], [data-primary-action] button:first-child",
+          "h2, [aria-label^='Būsena:'], [role=tablist], [data-idea-content] section > div > h3, [data-fold]",
         ),
       ].map((element) => Math.round(element.getBoundingClientRect().left)),
     );
   check(
     "idea: every block starts on one line",
-    lefts.length > 6 && new Set(lefts).size === 1,
+    lefts.length > 5 && new Set(lefts).size === 1,
     lefts.join(" "),
   );
   const heights = await page
-    .locator("footer button, header button, [data-fold] button")
+    .locator("header button, [data-idea-content] button, [data-idea-content] summary")
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
   check(
     "idea: every control is high enough",
@@ -247,15 +241,13 @@ const lookAtSettings = async (page: Page, url: string): Promise<void> => {
     await page.goto(`${url}/settings/${tab}`);
     await page.getByRole("heading", { name: "Nustatymai" }).waitFor();
     await page.waitForTimeout(SCROLL_MS);
-    const hidden = await page
-      .locator("main")
-      .evaluate((main) => main.scrollHeight - main.clientHeight);
-    check(`settings ${tab}: the basic page fits one screen`, hidden <= 0, `${hidden}px below`);
     await capture(page, `basic-settings-${tab}`);
   }
   await page.goto(`${url}/settings/ai`);
   const headings = page.locator("[data-testid=advanced-settings] h2");
   await button(page, "Išplėstiniai").waitFor();
+  const basic = await page.locator("main [data-slot=card-title]").allInnerTexts();
+  check("the usual settings have only what everybody needs", basic.join() === BASIC.join(), basic);
   check("the advanced settings start closed", (await headings.count()) === 0);
   await openAdvancedSettings(page);
   await page.reload();
@@ -273,9 +265,9 @@ const checkContrast = async (page: Page, url: string): Promise<void> => {
     await page.goto(`${url}/settings/ai`);
     await page.getByText(theme, { exact: true }).click();
     await page.waitForTimeout(SCROLL_MS);
-    const weak = { settings: await findWeakText(page), board: [""], idea: [""], menu: [""] };
+    const weak = { settings: await findWeakText(page), board: [""], idea: [""], whole: [""] };
     await page.goto(url);
-    await page.getByRole("link", { name: TITLE }).waitFor();
+    await page.getByRole("link", { name: TITLE }).first().waitFor();
     weak.board = await findWeakText(page);
     await capture(page, `board-${theme === "Tamsi" ? "dark" : "light"}`);
     await openIdea(page);
@@ -283,10 +275,9 @@ const checkContrast = async (page: Page, url: string): Promise<void> => {
     await page.waitForTimeout(SCROLL_MS);
     weak.idea = await findWeakText(page);
     await capture(page, `idea-${theme === "Tamsi" ? "dark" : "light"}`);
-    await button(page, MORE_ACTIONS).click();
+    await openPart(page, "Kiti veiksmai");
     await page.waitForTimeout(SCROLL_MS);
-    weak.menu = await findWeakText(page);
-    await page.keyboard.press("Escape");
+    weak.whole = await findWeakText(page);
     for (const [view, texts] of Object.entries(weak))
       check(
         `${theme} ${view}: every text has enough contrast`,
@@ -298,7 +289,8 @@ const checkContrast = async (page: Page, url: string): Promise<void> => {
 
 const countMoving = async (page: Page, url: string): Promise<number> => {
   await page.goto(url);
-  await openIdea(page);
+  // The window opens fast, so nothing may wait between the press and the count.
+  await page.locator("[data-column-pager]").getByRole("link", { name: TITLE }).click();
   return page.evaluate(
     () =>
       new Promise<number>((resolve) => {

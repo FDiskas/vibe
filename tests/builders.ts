@@ -8,6 +8,7 @@ import type {
   TechnologyItem,
   VerificationItem,
 } from "@/db/rows";
+import { summarizeCards, type BoardRows, type CardSummary } from "@/features/board/card-summary";
 import type { Pricing } from "@/features/costs/charge";
 
 /** Prices as they are before the user, the catalog or the ECB adds something. */
@@ -37,6 +38,10 @@ export const buildIdea = (changes: Partial<Idea> = {}): Idea => ({
   implementationNotes: null,
   acceptedPromptMarkdown: null,
   acceptedPromptStale: 0,
+  isTitleGenerated: null,
+  settledKey: null,
+  isAnalysisSkipped: null,
+  exportedAt: null,
   ...changes,
 });
 
@@ -57,6 +62,9 @@ export const buildQuestion = (changes: Partial<Question> = {}): Question => ({
   technologyArea: null,
   adrReason: null,
   decisionRole: null,
+  optionsJson: null,
+  postponedAt: null,
+  isRecommendationAccepted: null,
   ...changes,
 });
 
@@ -81,6 +89,9 @@ export const buildConflict = (changes: Partial<Conflict> = {}): Conflict => ({
   status: "open",
   resolutionJson: null,
   isUncertain: null,
+  topic: null,
+  recommendedSide: null,
+  recommendedReason: null,
   ...changes,
 });
 
@@ -104,6 +115,7 @@ export const buildTechnologyItem = (changes: Partial<TechnologyItem> = {}): Tech
   choice: "React 19",
   reason: "Didelė ekosistema, bet daugiau kodo nei su Svelte.",
   alternativesMarkdown: "- Svelte 5",
+  alternativesJson: null,
   sourcesMarkdown: null,
   status: "pending",
   isEdited: 0,
@@ -145,3 +157,23 @@ export const buildJob = (changes: Partial<JobLog> = {}): JobLog =>
     note: null,
     ...changes,
   }) as JobLog;
+
+/** What the board shows about one idea with the given rows. */
+export const cardOf = ({
+  idea = buildIdea(),
+  ...rows
+}: Partial<Omit<BoardRows, "ideas">> & { readonly idea?: Idea }): CardSummary =>
+  summarizeCards({
+    ideas: [idea],
+    questions: [],
+    conflicts: [],
+    items: [],
+    proposals: [],
+    reports: [],
+    technologyItems: [],
+    attachments: [],
+    jobs: [],
+    eurPerUsd: NO_PRICING.eurPerUsd,
+    now: Date.parse(CREATED_AT),
+    ...rows,
+  }).get(idea.id)!;

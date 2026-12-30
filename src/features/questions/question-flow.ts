@@ -3,11 +3,6 @@ import type { CommentId } from "@/db/schema";
 import { comparePositions } from "@/db/values";
 import { normalizeText } from "@/lib/text";
 
-/** One question at a time: the oldest open one. */
-export const currentQuestion = <Q extends Pick<Question, "status" | "position">>(
-  questions: ReadonlyArray<Q>,
-): Q | null => questions.toSorted(comparePositions).find(({ status }) => status === "open") ?? null;
-
 /** Unanswered questions come first; the rest follow from the newest. */
 export const sortQuestions = <Q extends Pick<Question, "status" | "position">>(
   questions: ReadonlyArray<Q>,

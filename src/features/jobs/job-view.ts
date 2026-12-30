@@ -1,5 +1,4 @@
 import type { JobLog } from "@/db/rows";
-import { isAutomatic } from "@/features/routing/route";
 import type { ErrorDescription } from "@/lib/api";
 import { JOB_SLOW_AFTER_MS, JOB_STUCK_AFTER_MS } from "@/shared/limits";
 import type { JobKind } from "@/shared/statuses";
@@ -12,7 +11,7 @@ export const JOB_KIND_LABELS: Record<JobLog["jobKind"], { active: string; name: 
   replay: { active: "Pakartojama užklausa", name: "Užklausos pakartojimas" },
   embeddings: { active: "Amber lygina sprendimus", name: "Sprendimų panašumas" },
   glossary: { active: "Amber renka terminus", name: "Terminų rinkimas" },
-  title: { active: "Amber kuria antraštę", name: "Vidinė antraštė" },
+  title: { active: "Amber kuria pavadinimą", name: "Idėjos pavadinimas" },
   summary: { active: "Amber trumpina tekstą", name: "Vidinė santrauka" },
   duplicate: { active: "Amber ieško pasikartojimų", name: "Pasikartojimai" },
   topics: { active: "Amber žymi temas", name: "Temų žymėjimas" },
@@ -109,20 +108,6 @@ export const jobErrorOf = ({
 }: Pick<JobLog, "errorName" | "errorMessage">): ErrorDescription | null =>
   errorMessage ? { name: errorName ?? "Error", message: errorMessage } : null;
 
-export interface ActiveJob {
-  readonly kind: JobLog["jobKind"];
-  readonly state: "waiting" | "running";
-}
-
-/** The job to show when there is place for one: a running job wins over a waiting one. */
-export const findActiveJob = (jobs: ReadonlyArray<JobLog>, now: number): ActiveJob | null => {
-  const active = jobs.flatMap((job): ActiveJob[] => {
-    const { state } = toJobView(job, now);
-    return state === "waiting" || state === "running" ? [{ kind: job.jobKind, state }] : [];
-  });
-  return active.find(({ state }) => state === "running") ?? active[0] ?? null;
-};
-
 export const latestJob = (
   jobs: ReadonlyArray<JobLog>,
   kind: JobKind,
@@ -142,25 +127,9 @@ const newestOpenJobs = (jobs: ReadonlyArray<JobLog>): JobLog[] =>
     .flatMap((same) => same.toSorted((a, b) => a.queuedAt.localeCompare(b.queuedAt)).at(-1) ?? [])
     .filter((job) => !isJobSettled(job));
 
-const newestAutomaticJobs = (jobs: ReadonlyArray<JobLog>): JobLog[] =>
-  newestOpenJobs(jobs).filter(isAutomatic);
-
-export type JobSignalState = "active" | "problem" | null;
-
-/** What a closed place must tell about its jobs: AI works there, or a job there needs the user. */
-export const jobSignalOf = (jobs: ReadonlyArray<JobLog>, now: number): JobSignalState => {
-  const views = newestOpenJobs(jobs).map((job) => toJobView(job, now));
-  if (views.some(isJobActive)) return "active";
-  return views.some(isJobProblem) ? "problem" : null;
-};
-
 /** The jobs of the idea itself that run, or that stopped and wait for a decision. */
 export const openIdeaJobs = (jobs: ReadonlyArray<JobLog>, now: number): JobLog[] =>
   newestOpenJobs(jobs).filter((job) => {
     const view = toJobView(job, now);
     return job.targetId === null && (isJobActive(view) || isJobProblem(view));
   });
-
-export const countStoppedAutomaticJobs = (jobs: ReadonlyArray<JobLog>): number =>
-  newestAutomaticJobs(jobs).filter(({ status }) => status === "failed" || status === "stuck")
-    .length;

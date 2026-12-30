@@ -14,17 +14,20 @@ import {
 } from "@/features/technology/technology-answer";
 import {
   isTechnologyChosen,
+  listTechnologyDecisions,
   withoutTechnologySection,
   withTechnologySection,
 } from "@/features/technology/technology-decisions";
-import { toItemViews } from "@/features/technology/item-state";
-import { recommendTechnology } from "@/features/technology/technology-job";
 import {
-  acceptItems,
-  editItem,
-  rejectItems,
-  turnItemIntoQuestion,
-} from "@/features/technology/technology-store";
+  FIRST_PICK,
+  NOT_NEEDED,
+  OWN_CHOICE,
+  selectionOf,
+} from "@/features/technology/technology-pick";
+import { choicesOf } from "@/features/questions/question-options";
+import { sortByArea } from "@/features/technology/item-state";
+import { recommendTechnology } from "@/features/technology/technology-job";
+import { acceptItems, rejectItems } from "@/features/technology/technology-store";
 import { asId, buildIdea, buildProposal, buildQuestion, buildTechnologyItem } from "./builders";
 import { createMemoryDb } from "./memory-db";
 
@@ -33,7 +36,7 @@ const DESCRIPTION = "Programėlė sudaro bėgimo planą.";
 const recommend = (changes: Partial<RecommendedTechnology> = {}): RecommendedTechnology => ({
   area: "stack",
   choice: "React 19",
-  alternatives: ["Svelte 5"],
+  alternatives: [{ name: "Svelte 5", tradeOff: "Mažiau kodo, bet mažesnė ekosistema." }],
   tradeOff: "Didelė ekosistema, bet daugiau kodo.",
   sources: ["https://react.dev/versions"],
   ...changes,
@@ -47,7 +50,11 @@ const name = (changes: Partial<NamedTechnology> = {}): NamedTechnology => ({
   sources: [],
   ...changes,
 });
-const HOSTING = recommend({ area: "hosting", choice: "Fly.io", alternatives: ["Hetzner"] });
+const HOSTING = recommend({
+  area: "hosting",
+  choice: "Fly.io",
+  alternatives: [{ name: "Hetzner", tradeOff: "Pigiau, bet daugiau priežiūros." }],
+});
 const BLOCKED = name({
   isBlocker: true,
   finding: "Neveikia be tinklo, o programėlė turi veikti.",
@@ -170,13 +177,15 @@ describe("an idea without technologies", () => {
     const idea = openIdea();
     await analyze(idea, { recommendation: [recommend(), HOSTING] });
     const [stack] = idea.read.items();
-    acceptItems(idea.db, [stack!], idea.read.questions());
-    acceptItems(idea.db, [stack!], idea.read.questions());
+    const selection = selectionOf(stack!, FIRST_PICK)!;
+    acceptItems(idea.db, [selection], idea.read.questions());
+    acceptItems(idea.db, [selection], idea.read.questions());
     expect(idea.read.questions()).toMatchObject([
       {
         status: "resolved",
         decisionMarkdown: "React 19",
         decisionSource: "ai-suggested",
+        isRecommendationAccepted: 1,
         technologyArea: "stack",
         adrReason: recommend().tradeOff,
       },
@@ -188,13 +197,35 @@ describe("an idea without technologies", () => {
     expect(exported).not.toContain("Fly.io");
   });
 
-  test("keeps the text that the user edited", async () => {
-    const idea = openIdea({}, { technologyItem: [buildTechnologyItem()] });
-    editItem(idea.db, asId("technology-1"), { choice: "Vue 3", reason: "Komanda jį moka." });
-    acceptItems(idea.db, idea.read.items(), []);
-    expect(idea.read.questions()).toMatchObject([
-      { decisionMarkdown: "Vue 3", adrReason: "Komanda jį moka.", decisionSource: "manual" },
+  test("keeps an alternative with its own trade-off, and its cards for a later change", async () => {
+    const idea = openIdea();
+    await analyze(idea, { recommendation: [recommend()] });
+    const [item] = idea.read.items();
+    acceptItems(idea.db, [selectionOf(item!, { id: "Svelte 5", text: "" })!], []);
+    const [question] = idea.read.questions();
+    expect(question).toMatchObject({
+      decisionMarkdown: "Svelte 5",
+      adrReason: "Mažiau kodo, bet mažesnė ekosistema.",
+      decisionSource: "ai-suggested",
+      isRecommendationAccepted: 0,
+    });
+    expect(choicesOf(question!).options.map(({ label }) => label)).toEqual([
+      "React 19",
+      "Svelte 5",
     ]);
+  });
+
+  test("keeps the words of the user", () => {
+    const idea = openIdea({}, { technologyItem: [buildTechnologyItem()] });
+    const [item] = idea.read.items();
+    acceptItems(idea.db, [selectionOf(item!, { id: OWN_CHOICE, text: " Vue 3 " })!], []);
+    expect(idea.read.questions()).toMatchObject([
+      { decisionMarkdown: "Vue 3", decisionSource: "manual", isRecommendationAccepted: 0 },
+    ]);
+  });
+
+  test("takes no choice for a part that the product does not need", () => {
+    expect(selectionOf(buildTechnologyItem(), { id: NOT_NEEDED, text: "" })).toBeNull();
   });
 
   test("changes no decision and no export when everything is rejected", async () => {
@@ -252,31 +283,24 @@ describe("another variant", () => {
   });
 });
 
-test("a rejected item becomes a question only through its own action", async () => {
-  const idea = openIdea({}, { technologyItem: [buildTechnologyItem({ status: "rejected" })] });
-  await turnItemIntoQuestion(idea.db, idea.read.items()[0]!);
-  expect(idea.read.idea().status).toBe("questions");
-  expect(idea.read.questions()).toMatchObject([{ status: "open", technologyArea: "stack" }]);
+test("the list of technologies shows the decision that the question holds now", async () => {
+  const idea = openIdea({}, { technologyItem: [buildTechnologyItem()] });
+  acceptItems(idea.db, [selectionOf(idea.read.items()[0]!, FIRST_PICK)!], []);
   const [question] = idea.read.questions();
   await decideQuestion(idea.db, question!, { markdown: "Svelte 5", source: "manual" });
-  expect(toItemViews(idea.read.items(), idea.read.questions())).toMatchObject([
-    { state: "accepted", choice: "Svelte 5" },
-  ]);
+  expect(listTechnologyDecisions(idea.read.questions())).toContain("Svelte 5");
 });
 
 test("items stand in the order of the areas", () => {
   const hosting = buildTechnologyItem({ id: asId("a"), area: "hosting", position: "a0" });
   const stack = buildTechnologyItem({ id: asId("b"), area: "stack", position: "a1" });
-  expect(toItemViews([hosting, stack], []).map(({ item }) => item.area)).toEqual([
-    "stack",
-    "hosting",
-  ]);
+  expect(sortByArea([hosting, stack]).map(({ area }) => area)).toEqual(["stack", "hosting"]);
 });
 
 describe("cleanTechnology", () => {
   const state = { questions: [], items: [], hasWebSearch: true };
   test.each([
-    ["no alternative", recommend({ alternatives: [" "] })],
+    ["no alternative", recommend({ alternatives: [{ name: " ", tradeOff: "" }] })],
     ["no trade-off", recommend({ tradeOff: "" })],
     ["no choice", recommend({ choice: " " })],
   ])("drops an item with %s and says so", (_, item) => {
@@ -284,9 +308,11 @@ describe("cleanTechnology", () => {
     expect([value.recommendation.length, dropped.length]).toEqual([0, 1]);
   });
   test("keeps at most two alternatives", () => {
-    const item = recommend({ alternatives: ["A", "B", "C"] });
+    const item = recommend({
+      alternatives: ["A", "B", "C"].map((each) => ({ name: each, tradeOff: "X" })),
+    });
     const { value } = cleanTechnology({ named: [], recommendation: [item] }, state);
-    expect(value.recommendation[0]!.alternatives).toEqual(["A", "B"]);
+    expect(value.recommendation[0]!.alternatives.map((each) => each.name)).toEqual(["A", "B"]);
   });
   test("keeps no link without a web search", () => {
     const answer = { named: [name({ sources: ["https://a.lt"] })], recommendation: [HOSTING] };

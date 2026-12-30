@@ -1,3 +1,4 @@
+import { nameIdea } from "@/features/board/title-job";
 import { generateBatch } from "@/features/questions/batch-job";
 import { internalJob } from "@/features/routing/internal-jobs";
 import { suggest } from "@/features/questions/suggestion-job";
@@ -14,7 +15,7 @@ import type { JobHandlers } from "./job-runner";
 export const jobHandlers: JobHandlers = {
   embeddings: internalJob,
   glossary: internalJob,
-  title: internalJob,
+  title: nameIdea,
   summary: internalJob,
   duplicate: internalJob,
   topics: internalJob,

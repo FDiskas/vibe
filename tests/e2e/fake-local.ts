@@ -40,6 +40,7 @@ export interface FakeLocal {
 const ANSWERS: ReadonlyArray<readonly [marker: string, answer: object]> = [
   ["proposedDescription", { reply: "Vietinis atsakymas.", proposedDescription: null }],
   ["cancelReason", { reply: "Vietinis atsakymas.", suggestedDecision: null, cancelReason: null }],
+  ["Name this product idea", { title: "Vietinis pavadinimas" }],
   ["vectors null", { vectors: null, related: [] }],
 ];
 

@@ -7,44 +7,51 @@ import {
   addQuestionByHand,
   button,
   chooseAction,
-  chooseActionOnTier,
   configureProvider,
   createIdeaNamed,
   decideByHand,
-  openFold,
+  decideMetaByHand,
+  openIdea,
+  openInternals,
+  openPart,
+  setTier,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab, option, step } from "./wizard-actions";
 
 const META_TITLE = "Kokie sprendimai jau priimti?";
 const NOTHING_DECIDED = "No decisions have been made yet.";
+const SEARCH_TITLE = "Ar reikia paieškos?";
 const SYNC_TITLE = "Kaip sinchronizuoti?";
 const SYNC = "Užrašai sinchronizuojami per serverį.";
 const PRIVACY = "Užrašai niekada nepalieka įrenginio.";
 const CONFLICT = { statementA: SYNC, labelA: "Q1", statementB: PRIVACY, labelB: "Q2" };
 const REAL_CONFLICT = JSON.stringify({ conflicts: [CONFLICT], affectedLabels: ["Q9"] });
 const CHECK = "Tikrinti prieštaravimus";
+const PAID_RETRY = /Bandyti su stipresniu modeliu/;
 const LOCAL_CHECK_MARKER = "affectedLabels";
 const SETTLE_MS = 800;
 const capture = await createCamera();
 
-/** The count in the header of the idea. It exists only while a contradiction is open. */
-const mark = (page: Page) => page.getByRole("button", { name: /^\d+ prieštaravim/ });
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Prieštaravimai" });
-const history = (page: Page) => page.locator("summary", { hasText: "Išspręsti ir atmesti" });
+/** Each decision that takes part in a contradiction carries this mark. */
+const marks = (page: Page) => page.getByRole("button", { name: "Prieštarauja", exact: true });
+const conflictStep = (page: Page) => step(page, "conflict:");
 
-const openConflicts = async (page: Page): Promise<void> => {
-  await mark(page).click();
-  await dialog(page).getByText("Teiginiai prieštarauja vienas kitam").waitFor();
+const openConflict = async (page: Page): Promise<void> => {
+  await openTab(page, "Visa idėja");
+  await marks(page).first().click();
+  await conflictStep(page).waitFor();
 };
-const closeConflicts = async (page: Page): Promise<void> => {
-  await page.keyboard.press("Escape");
-  await dialog(page).waitFor({ state: "detached" });
+const waitUntilSettled = async (page: Page): Promise<void> => {
+  await conflictStep(page).waitFor({ state: "detached" });
+  await openTab(page, "Visa idėja");
+  await marks(page).first().waitFor({ state: "detached" });
 };
 const undoFromHistory = async (page: Page): Promise<void> => {
-  await openFold(page, "Vidinis kontekstas");
-  await history(page).click();
+  await openPart(page, "Istorija");
+  await openPart(page, "Išspręsti ir atmesti");
   await button(page, "Grąžinti").click();
-  await mark(page).waitFor();
+  await marks(page).first().waitFor();
 };
 
 const setUp = async (page: Page, { url, ai }: Stack): Promise<void> => {
@@ -52,10 +59,11 @@ const setUp = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await configureProvider(page, { url, aiUrl: ai.url, model: "fake-model" });
   await page.goto(url);
   await createIdeaNamed(page, "Notes", "Paprasti užrašai.");
-  await page.getByRole("link", { name: "Notes" }).click();
-  await addQuestionByHand(page, "Ar reikia paieškos?");
+  await openIdea(page, "Notes");
+  await addQuestionByHand(page, SEARCH_TITLE);
+  await addQuestionByHand(page, META_TITLE);
+  await decideMetaByHand(page, META_TITLE, NOTHING_DECIDED);
   for (const [title, decision] of [
-    [META_TITLE, NOTHING_DECIDED],
     [SYNC_TITLE, SYNC],
     ["Kur saugomi užrašai?", PRIVACY],
   ] as const) {
@@ -72,30 +80,22 @@ const runCheck = async (page: Page, answer: string, { ai }: Stack): Promise<void
 };
 
 const excludeMeta = async (page: Page, stack: Stack): Promise<void> => {
-  const meta = page.locator("[data-question-status]").filter({ hasText: META_TITLE });
-  await meta.getByText("Meta", { exact: true }).waitFor();
+  await openTab(page, "Visa idėja");
+  await page.locator('[data-question-role="meta"]').getByText(META_TITLE).waitFor();
   check(
-    "only the meta question is marked and has a cancel action",
+    "only the meta question stands apart and has a cancel action",
     (await page.getByRole("button", { name: "Atšaukti šį klausimą" }).count()) === 1,
   );
   await capture(page, "meta-question");
-  check("without a contradiction the idea does not mention any", (await mark(page).count()) === 0);
+  check("without a contradiction no decision has a mark", (await marks(page).count()) === 0);
   await runCheck(page, REAL_CONFLICT, stack);
-  await mark(page).waitFor();
-  const decisionMark = page.getByRole("button", { name: "Prieštarauja", exact: true });
-  check(
-    "the header counts the contradiction and both decisions carry a mark",
-    (await mark(page).innerText()).trim() === "1 prieštaravimas" &&
-      (await decisionMark.count()) === 2,
-  );
+  await marks(page).first().waitFor();
+  check("both decisions of the contradiction carry a mark", (await marks(page).count()) === 2);
   await capture(page, "conflict-marks");
-  await decisionMark.first().click();
-  await dialog(page).getByText(PRIVACY).first().waitFor();
-  await capture(page, "conflict-dialog");
-  await closeConflicts(page);
+  await openConflict(page);
   check(
-    "a mark opens the details, and Esc returns the focus to it",
-    await decisionMark.first().evaluate((element) => element === document.activeElement),
+    "a mark opens both statements side by side",
+    (await option(page, SYNC).isVisible()) && (await option(page, PRIVACY).isVisible()),
   );
   const sent = stack.ai.requests.at(-1)?.user ?? "";
   check(
@@ -111,52 +111,47 @@ const excludeMeta = async (page: Page, stack: Stack): Promise<void> => {
 };
 
 const dismissAndRepeat = async (page: Page, stack: Stack): Promise<void> => {
-  await openConflicts(page);
-  await button(page, "Tai ne prieštaravimas").click();
-  await mark(page).waitFor({ state: "detached" });
-  await closeConflicts(page);
+  await openConflict(page);
+  await option(page, "Tinka abu").click();
+  await waitUntilSettled(page);
   const sent = stack.ai.requests.length;
   for (let run = 2; run <= 4; run += 1) await runCheck(page, REAL_CONFLICT, stack);
-  await page.getByText("Modelis nekviestas").waitFor();
+  await page.getByText("Modelis nekviestas").first().waitFor();
   check("four equal checks send one request", stack.ai.requests.length === sent);
-  check("the dismissed warning stays away", (await mark(page).count()) === 0);
-  await openFold(page, "DI darbų žurnalas");
+  check("the dismissed warning stays away", (await marks(page).count()) === 0);
+  await openInternals(page, stack.url, "Darbų žurnalas");
   const cached = page
     .locator("li", { hasText: "Atsako laikas" })
     .filter({ hasText: "Iš talpyklos" });
+  await cached.first().waitFor();
   check("the job log marks the three cached checks", (await cached.count()) === 3);
   await capture(page, "cached-checks");
+  await page.goto(stack.url);
+  await openIdea(page, "Notes");
 
-  await decideByHand(page, "Ar reikia paieškos?", "Paieška pagal žodį.");
+  await decideByHand(page, SEARCH_TITLE, "Paieška pagal žodį.");
   await runCheck(page, REAL_CONFLICT.replaceAll("Q2", "Q3").replaceAll("Q1", "Q2"), stack);
   check(
     "after a new decision the model runs, and knows the dismissed pair",
     stack.ai.requests.length === sent + 1 &&
       Boolean(stack.ai.requests.at(-1)?.user.includes("Settled pairs: Q")),
   );
-  check("the reported pair does not come back", (await mark(page).count()) === 0);
+  check("the reported pair does not come back", (await marks(page).count()) === 0);
 };
 
 const resolveAndUndo = async (page: Page, stack: Stack): Promise<void> => {
   await undoFromHistory(page);
   check("an undo opens a dismissed pair again", true);
-
-  await openConflicts(page);
-  await page.getByRole("button", { name: "Teisingas šis" }).nth(1).click();
-  await mark(page).waitFor({ state: "detached" });
+  await openConflict(page);
+  await option(page, PRIVACY).click();
+  await waitUntilSettled(page);
   await capture(page, "conflict-resolved");
-  await closeConflicts(page);
-  const syncDecision = async (): Promise<string> => {
-    const question = page.locator("[data-question-status]").filter({ hasText: SYNC_TITLE });
-    const row = question.getByRole("button", { name: SYNC_TITLE });
-    if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
-    await question.getByText("Sprendimas", { exact: true }).first().waitFor();
-    return question.innerText();
-  };
+  const syncDecision = (): Promise<string> =>
+    page.locator("[data-decision]").filter({ hasText: SYNC_TITLE }).innerText();
   check("the losing decision takes the chosen text", (await syncDecision()).includes(PRIVACY));
 
   await runCheck(page, REAL_CONFLICT.replaceAll("Q2", "Q3").replaceAll("Q1", "Q2"), stack);
-  check("a resolved pair does not come back", (await mark(page).count()) === 0);
+  check("a resolved pair does not come back", (await marks(page).count()) === 0);
 
   await undoFromHistory(page);
   check("an undo gives the losing decision back", (await syncDecision()).includes(SYNC));
@@ -164,12 +159,24 @@ const resolveAndUndo = async (page: Page, stack: Stack): Promise<void> => {
 
 const cancelMeta = async (page: Page): Promise<void> => {
   await button(page, "Atšaukti šį klausimą").click();
-  const cancelled = page.locator('[data-question-status="cancelled"]');
-  await cancelled.filter({ hasText: META_TITLE }).waitFor({ state: "attached" });
-  check("one press cancels the meta question", true);
+  await page.locator("[data-question-role]").waitFor({ state: "detached" });
+  await openPart(page, "Istorija");
+  await openPart(page, "Atšaukti klausimai");
+  check(
+    "one press cancels the meta question, and the history keeps it",
+    await page.getByText(META_TITLE).isVisible(),
+  );
+};
+
+/** The check runs only by hand here, so each request in the count comes from a press. */
+const checkLocally = async (page: Page, { url }: Stack): Promise<void> => {
+  await setTier(page, url, { work: "Nuoseklumo patikra", tier: "Lokalus", trigger: "manual" });
+  await page.goto(url);
+  await openIdea(page, "Notes");
 };
 
 const stopLocalLoop = async (page: Page, stack: Stack, local: FakeLocal): Promise<void> => {
+  await checkLocally(page, stack);
   // The app keeps the result for the present decisions, so only a new one starts a model.
   await addQuestionByHand(page, "Ar reikia žymų?");
   await decideByHand(page, "Ar reikia žymų?", "Žymas rašo naudotojas.");
@@ -181,12 +188,12 @@ const stopLocalLoop = async (page: Page, stack: Stack, local: FakeLocal): Promis
     confidence: 0,
   });
   const alert = page.getByRole("alert").filter({ hasText: "Nuoseklumo patikra: nepavyko" });
-  await chooseActionOnTier(page, CHECK, "Lokalus");
-  await alert.getByText("same text").waitFor();
+  await chooseAction(page, CHECK);
+  await alert.getByText("same text").waitFor({ state: "attached" });
   check("a self-conflict stops after one local call", localChecks().length === 1);
 
-  await chooseActionOnTier(page, CHECK, "Lokalus");
-  await alert.getByText("dar kartą nekviestas").waitFor();
+  await chooseAction(page, CHECK);
+  await alert.getByText("dar kartą nekviestas").waitFor({ state: "attached" });
   const logged = (await readDebugEntries(page)).filter(
     ({ jobKind, tier }) => jobKind === "consistency" && tier === "local",
   );
@@ -196,10 +203,11 @@ const stopLocalLoop = async (page: Page, stack: Stack, local: FakeLocal): Promis
     `${localChecks().length} calls, ${logged.length} entries`,
   );
   check(
-    "only the escalation is left, and it waits for a click",
-    (await alert.getByRole("button", { name: /Eskaluoti/ }).isVisible()) &&
-      (await alert.getByRole("button", { name: "Bandyti dar kartą lokaliai" }).count()) === 0 &&
+    "only the paid retry is left, and it waits for a click",
+    (await alert.getByRole("button", { name: PAID_RETRY }).isVisible()) &&
+      (await alert.getByRole("button", { name: "nemokamai" }).count()) === 0 &&
       stack.ai.requests.length === sent,
+    await alert.innerText(),
   );
   await capture(page, "repeated-local-failure");
 };

@@ -118,10 +118,6 @@ const UNKNOWN_PRICES = {
 export const formatCost = ({ known, unknown }: CostSum): string =>
   unknown === 0 ? euro(known) : `${euro(known)} + ${plural(unknown, UNKNOWN_PRICES)}`;
 
-/** One number for a card and a header. It still tells that a part of the price is unknown. */
-export const formatShortCost = ({ known, unknown }: CostSum): string =>
-  `DI ${euro(known)}${unknown > 0 ? " + nežinoma" : ""}`;
-
 export const costOfJobs = (jobs: ReadonlyArray<JobLog>, eurPerUsd: number): CostSum =>
   sumCosts(jobs.flatMap((job) => entriesOf(job, eurPerUsd)));
 

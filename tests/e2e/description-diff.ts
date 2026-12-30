@@ -3,8 +3,9 @@ import type { Locator, Page } from "playwright";
 import { findClippedText } from "./clipping";
 import { findWeakText } from "./contrast";
 import { check, DESKTOP, newDevice, outDir, PHONE, waitForAnimations } from "./harness";
-import { button, chooseAction, configureProvider, createIdeaNamed } from "./page-actions";
+import { button, configureProvider, createIdeaNamed, openIdea, openStep } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { step } from "./wizard-actions";
 
 const TITLE = "Rezervacijų programėlė";
 const SMALL_PHONE = { width: 320, height: 700 };
@@ -20,14 +21,14 @@ const before = await readFixture("description-before.md");
 const after = await readFixture("description-after.md");
 
 const panelOf = (page: Page): Locator =>
-  page.locator("[data-slot=card]", { hasText: "Paruoštas tikslus aprašymas" });
+  step(page, "description").filter({ hasText: "Ar aprašymas tikslus?" });
 
 const checkList = (name: string, found: ReadonlyArray<string>): void =>
   check(name, found.length === 0, found.join("; "));
 
 const offerDescription = async (page: Page, { ai }: Stack, description: string): Promise<void> => {
   ai.nextAnswer = JSON.stringify({ description });
-  await chooseAction(page, "Paruošti tikslų aprašymą");
+  await button(page, /^(Paruošti aprašymą|Parašyti iš naujo)/).click();
   await panelOf(page).waitFor();
 };
 
@@ -35,10 +36,12 @@ const prepareDiff = async (page: Page, stack: Stack): Promise<void> => {
   await configureProvider(page, { url: stack.url, aiUrl: stack.ai.url, model: "fake-model" });
   await page.goto(stack.url);
   await createIdeaNamed(page, TITLE, "Laikinas tekstas.");
-  await page.getByRole("link", { name: TITLE }).click();
+  await openIdea(page, TITLE);
+  await button(page, "Tęsti be klausimų").click();
   await offerDescription(page, stack, before.trim());
   await button(page, "Patvirtinti").click();
   await panelOf(page).waitFor({ state: "detached" });
+  await openStep(page, "Aprašymas");
   await offerDescription(page, stack, after.trim());
   await page.getByRole("tab", { name: "Pakeitimai" }).click();
   await page.locator("[data-diff-summary]").waitFor();
@@ -103,7 +106,7 @@ const checkNavigation = async (page: Page): Promise<void> => {
   await next.focus();
   const visited: number[] = [];
   const unseen: number[] = [];
-  for (let step = 0; step < CHANGE_COUNT; step += 1) {
+  for (let press = 0; press < CHANGE_COUNT; press += 1) {
     await page.keyboard.press("Enter");
     const seen = await panel.evaluate((element) => {
       const changes = [...element.querySelectorAll("[data-change]")];
@@ -119,8 +122,8 @@ const checkNavigation = async (page: Page): Promise<void> => {
     });
     visited.push(seen.index);
     if (!seen.isOnTop) unseen.push(seen.index);
-    if (step === 1 || step === 7)
-      await page.screenshot({ path: `${outDir}/diff-outline-${step + 1}.png` });
+    if (press === 1 || press === 7)
+      await page.screenshot({ path: `${outDir}/diff-outline-${press + 1}.png` });
     await waitForAnimations(page);
   }
   const expected = Array.from({ length: CHANGE_COUNT }, (_, index) => index);
@@ -191,9 +194,9 @@ const checkTheme = async (page: Page, url: string, name: keyof typeof THEMES): P
 /** The other two tabs show the same two texts, and looking at the diff stores nothing. */
 const checkOtherTabs = async (page: Page): Promise<void> => {
   const panel = panelOf(page);
-  await page.getByRole("tab", { name: "Rezultatas" }).click();
+  await page.getByRole("tab", { name: "Naujas" }).click();
   const result = await panel.locator(".markdown").innerText();
-  await page.getByRole("tab", { name: "Dabartinis" }).click();
+  await page.getByRole("tab", { name: "Ankstesnis" }).click();
   const original = await panel.locator(".markdown").innerText();
   check(
     "the result and the current text stay as they were",

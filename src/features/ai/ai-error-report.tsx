@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/disclosure";
 import type { ErrorDescription } from "@/lib/api";
 import { adviseOnAiError } from "./explain-ai-error";
 
@@ -12,10 +13,18 @@ export const OriginalError = ({
   </pre>
 );
 
-/** Shows a failed AI call in the same way for a job and for the connection test. */
-export const AiErrorReport = ({ error }: { readonly error: ErrorDescription }) => (
-  <>
-    <OriginalError error={error} />
-    <p>{adviseOnAiError(error).text}</p>
-  </>
-);
+/**
+ * Shows a failed AI call in the same way for a job and for the connection test. The plain reason
+ * comes first. The original text starts open only when the app does not know the reason.
+ */
+export const AiErrorReport = ({ error }: { readonly error: ErrorDescription }) => {
+  const { text, isKnown } = adviseOnAiError(error);
+  return (
+    <>
+      <p>{text}</p>
+      <Disclosure title="Klaidos tekstas" className="w-full" open={!isKnown}>
+        <OriginalError error={error} />
+      </Disclosure>
+    </>
+  );
+};

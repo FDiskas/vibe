@@ -15,13 +15,15 @@ interface SuggestedQuestionsProps {
   readonly idea: Idea;
   /** The questions that wait for an answer to "ask this or not". */
   readonly questions: ReadonlyArray<Question>;
+  readonly onAccepted: () => void;
 }
 
 /** The analysis only suggests. The idea goes back to its questions when the user accepts one. */
-export const SuggestedQuestions = ({ idea, questions }: SuggestedQuestionsProps) => {
+export const SuggestedQuestions = ({ idea, questions, onAccepted }: SuggestedQuestionsProps) => {
   const db = useEvolu();
   const accept = async (question: Question): Promise<void> => {
     await acceptSuggestedQuestion(db, question);
+    onAccepted();
     notifyWithUndo("Klausimas pridėtas, idėja grąžinta į „Klausimai“", () => {
       restoreSuggestedQuestion(db, question);
       saveIdeaState(db, idea.id, idea);

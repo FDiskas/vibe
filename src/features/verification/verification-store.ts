@@ -60,7 +60,7 @@ export const importFindings = async (
     db.insert("verificationItem", {
       ideaId,
       ...toContent(finding),
-      status: "waiting",
+      status: finding.isDone ? "done" : "waiting",
       position,
     });
     position = positionBetween(position, null);

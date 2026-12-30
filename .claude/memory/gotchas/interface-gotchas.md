@@ -2,7 +2,7 @@
 name: interface-gotchas
 description: Causes of a cut-looking Į, a cut select list, and notices that cover or close a dialog
 keywords: [keyboard, mobile, viewport, font, noto sans, segoe ui, ogonek, į, sonner, toast, notice, dialog, select, popper, radix, tooltip, link]
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 ### Rule / Fact
@@ -10,7 +10,7 @@ updated: 2026-12-29
 - The ink of "J" in Noto Sans starts about 2 px left of its text box. A container with `overflow: hidden`, `truncate` or `line-clamp` and no side padding cuts it. Use `-mx-1 px-1` on that container.
 - Sonner sets its own font family, so the toaster needs `font-sans!`.
 - A Radix modal turns off pointer events on `body` and closes on a press outside. The toaster needs `pointer-events-auto`, and `DialogContent` ignores presses inside it.
-- `--notice-space` in `globals.css` makes dialogs shorter while a notice shows.
+- `--notice-space` in `globals.css` makes dialogs shorter while a notice shows. A notice with a description is taller and has its own value. `e2e:budget` measures it.
 - A notice shows at the bottom centre, above every open list. The status menu is at the right end of the idea header, so its list stays clear of the notice on a low screen.
 - Chrome on Android lays the keyboard over the page, and `dvh` ignores it. `interactive-widget=resizes-content` in `index.html` shrinks the page instead, so a dialog can scroll. Safari on iOS does not support it.
 - The variant `keyboard-open:` finds the idea window by `data-idea-content`, so keep that attribute. It applies while the person types in the idea window on a phone screen lower than 30rem.

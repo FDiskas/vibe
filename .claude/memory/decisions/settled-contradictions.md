@@ -28,4 +28,4 @@ updated: 2026-12-30
 - `bun run e2e:notes` replays the logged loop. Keep it green.
 - The claim match is lexical. A paraphrase with other words can pass it; the short list in the prompt is the second guard.
 
-Related: [[manual-ai-checks]], [[binding-cost-label]], [[token-limits]]
+Related: [[ai-checks]], [[binding-cost-label]], [[token-limits]]

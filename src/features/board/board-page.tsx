@@ -10,7 +10,7 @@ import {
   type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { ArchiveIcon } from "lucide-react";
 import { Link } from "@/app/link";
@@ -20,10 +20,11 @@ import { Card } from "@/components/ui/card";
 import { useAllRows } from "@/db/queries";
 import type { Idea } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
-import { comparePositions } from "@/db/values";
+import { AutomationNote } from "@/features/automation/automation-note";
 import { FirstRun } from "@/features/onboarding/first-run";
 import { IDEA_STATUSES, type IdeaStatus } from "@/shared/statuses";
 import { BoardColumn } from "./board-column";
+import { orderCards } from "./board-order";
 import { ColumnIndicator, useColumnPager } from "./column-pager";
 import { IdeaCard, IdeaCardContent } from "./idea-card";
 import type { BoardTarget } from "./idea-store";
@@ -31,6 +32,7 @@ import { NewIdeaDialog } from "./new-idea-dialog";
 import { StatusNotice } from "./status-notice";
 import { useCardSummaries } from "./use-card-summaries";
 import { useIdeaActions } from "./use-idea-actions";
+import { WaitingLine } from "./waiting-line";
 
 const MOUSE_DRAG_DISTANCE_PX = 8;
 /** A short press starts a drag, so a swipe still scrolls the board. */
@@ -44,15 +46,17 @@ const detectCollision: CollisionDetection = (args) => {
   return underPointer.length > 0 ? underPointer : closestCorners(args);
 };
 
-const BoardToolbar = ({
-  archivedCount,
-  hasIdeas,
-}: {
+interface BoardToolbarProps {
   readonly archivedCount: number;
   readonly hasIdeas: boolean;
-}) => (
-  <div className="flex items-center justify-between gap-2 px-4 pt-3 max-md:pb-2">
+  /** Where the user is needed. */
+  readonly children: ReactNode;
+}
+
+const BoardToolbar = ({ archivedCount, hasIdeas, children }: BoardToolbarProps) => (
+  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-3 max-md:pb-2">
     {hasIdeas && <NewIdeaDialog />}
+    {hasIdeas && <div className="min-w-0 max-md:order-last max-md:w-full">{children}</div>}
     <Button variant="ghost" className="ml-auto" asChild>
       <Link href={archivePath}>
         <ArchiveIcon />
@@ -76,9 +80,9 @@ export const BoardPage = () => {
   );
   const ideas = useMemo(() => allIdeas.filter(({ isArchived }) => !isArchived), [allIdeas]);
   const columns = useMemo(() => {
-    const groups = Map.groupBy(ideas.toSorted(comparePositions), ({ status }) => status);
+    const groups = Map.groupBy(orderCards(ideas, summaryOf), ({ status }) => status);
     return (status: IdeaStatus): ReadonlyArray<Idea> => groups.get(status) ?? [];
-  }, [ideas]);
+  }, [ideas, summaryOf]);
 
   const finishDrag = ({ active, over }: DragEndEvent): void => {
     setDraggedId(null);
@@ -96,7 +100,10 @@ export const BoardPage = () => {
       onDragCancel={() => setDraggedId(null)}
     >
       <StatusNotice />
-      <BoardToolbar archivedCount={allIdeas.length - ideas.length} hasIdeas={ideas.length > 0} />
+      <BoardToolbar archivedCount={allIdeas.length - ideas.length} hasIdeas={ideas.length > 0}>
+        <WaitingLine ideas={ideas} summaryOf={summaryOf} />
+      </BoardToolbar>
+      <AutomationNote />
       {ideas.length === 0 && <FirstRun />}
       <ColumnIndicator
         current={pager.current}

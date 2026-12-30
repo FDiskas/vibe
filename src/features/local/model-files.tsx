@@ -7,7 +7,8 @@ import { DownloadProgress } from "./download-progress";
 import { dropDownload, isRunning, showCard, useDownload } from "./download-store";
 import { useInstalls, usePartialBytes } from "./installs";
 import type { LocalModel } from "./local-model";
-import { useCardFromAddress } from "./model-card-link";
+import { useCardFromAddress } from "@/features/settings/settings-link";
+import { modelCardHash } from "./model-card-link";
 import { deleteModel, ensureDownloaded } from "./model-download";
 import { StoppedDownload } from "./stopped-download";
 
@@ -69,7 +70,7 @@ const FilesState = ({ model, canDownload, onReplaced }: FilesStateProps) => {
 export const ModelFiles = ({ model, canDownload }: ModelFilesProps) => {
   const card = useRef<HTMLDivElement>(null);
   const isStopped = useDownload(model.id)?.phase === "stopped";
-  useCardFromAddress(model.id, card);
+  useCardFromAddress(modelCardHash(model.id), card);
   useEffect(() => showCard(model.id), [model.id]);
   useEffect(() => {
     // The card tells it from the note, so the chip has nothing more to say.

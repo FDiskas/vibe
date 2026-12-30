@@ -28,7 +28,6 @@ interface IdeaMenuProps {
 }
 
 const StatusItems = ({ idea, actions }: IdeaMenuProps) => {
-  const canBeImplementing = idea.status === "ready" || idea.status === "done";
   return (
     <>
       <DropdownMenuLabel>Būsena</DropdownMenuLabel>
@@ -48,7 +47,7 @@ const StatusItems = ({ idea, actions }: IdeaMenuProps) => {
         );
       })}
       <DropdownMenuSeparator />
-      {canBeImplementing && (
+      {idea.status === "ready" && (
         <DropdownMenuCheckboxItem
           checked={hasImplementationMark(idea)}
           onCheckedChange={(isChecked) => actions.markImplementing(idea, isChecked)}

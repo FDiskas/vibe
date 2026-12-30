@@ -10,7 +10,7 @@ import { normalizeQuote } from "./claim";
 import { settleConflict } from "./conflict-store";
 import { replaceStatement } from "./replace-statement";
 import { parseResolution, type AddedQuestion, type ReplacedDecision } from "./resolution";
-import { acceptedDecision } from "./resolve-conflict";
+import { acceptedDecision } from "./accepted-decision";
 
 const resolutionOf = (conflict: Conflict, { id }: Pick<Question, "id">): AddedQuestion | null => {
   const resolution = parseResolution(conflict);

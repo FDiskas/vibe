@@ -6,13 +6,14 @@ import { LOCAL_CONTEXT_TOKENS, usableContext } from "@/features/local/local-mode
 import type { ProviderId } from "@/shared/providers";
 import { INTERNAL_KINDS, type JobKind } from "@/shared/statuses";
 import { JOB_LIMITS } from "./job-limits";
+import { DEFAULT_QUALITY, tierOfPreset } from "./quality";
 import type { Route, Tier } from "./route";
 
 export const internal = (kind: JobKind) => INTERNAL_KINDS.some((k) => k === kind);
 export const defaults: Record<JobKind, [Tier, string]> = {
   embeddings: ["local", "Panašumui pakanka trumpų skaitinių vektorių."],
   glossary: ["local", "Terminai renkami tik vidiniam kontekstui."],
-  title: ["local", "Trumpa žyma skirta vidinei paieškai."],
+  title: ["local", "Trumpam pavadinimui pakanka mažo modelio."],
   summary: ["local", "Santrauka naudojama tik kaip kontekstas."],
   duplicate: ["local", "Lyginamos jau žinomos temos."],
   topics: ["local", "Temų žymos lieka vidinės."],
@@ -70,6 +71,12 @@ export const localBlocker = (kind: JobKind, local: string | null): string | null
   return JOB_LIMITS[kind].answer >= usableContext(model) ? reasons.context : null;
 };
 
+/** The matrix of the advanced settings wins over the preset. */
+export const usualTier = (
+  kind: JobKind,
+  { policy, quality }: Pick<Settings, "policy" | "quality">,
+): Tier => policy[kind] ?? tierOfPreset(quality ?? DEFAULT_QUALITY, kind, defaults[kind][0]);
+
 const SEARCH_KINDS: ReadonlySet<JobKind> = new Set(["analysis", "technology", "idea-discussion"]);
 
 /**
@@ -85,7 +92,7 @@ export const routeJob = (
 ): Route => {
   const models = modelsFor(settings, local);
   const why: string[] = [];
-  let tier = override ?? settings.policy[kind] ?? defaults[kind][0];
+  let tier = override ?? usualTier(kind, settings);
   if (!override) {
     const blocker = tier === "local" ? localBlocker(kind, local) : null;
     if (blocker) {
@@ -101,7 +108,8 @@ export const routeJob = (
   return {
     tier,
     models,
-    language: internal(kind) ? "en" : settings.answerLanguage,
+    // The user reads the title, although a small model writes it.
+    language: internal(kind) && kind !== "title" ? "en" : settings.answerLanguage,
     provider: settings.providerId,
     reasons: why,
     estimate: null,

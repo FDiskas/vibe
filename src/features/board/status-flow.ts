@@ -14,7 +14,7 @@ export const confirmReady = async (db: Db, ideaId: IdeaId): Promise<boolean> => 
   if (count === 0) return true;
   return confirm({
     title: `Neišspręsti prieštaravimai: ${count}`,
-    description: "Prieštaravimus rasite idėjos viršuje. Aprašyme jie gali likti abu.",
+    description: "Atverkite idėją ir išspręskite juos. Kitaip aprašyme gali likti abu teiginiai.",
     actionLabel: "Vis tiek perkelti",
   });
 };

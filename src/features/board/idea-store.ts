@@ -1,21 +1,33 @@
 import type { Db } from "@/db/evolu";
 import { fromStoredIdea, type IdeaState } from "@/db/idea-status";
 import { loadStatusHistory } from "@/db/legacy-ideas";
-import { loadAllRows } from "@/db/queries";
+import { loadAllRows, loadIdeaRows } from "@/db/queries";
 import type { Idea } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { comparePositions, lastPosition, positionBetween, toFlag } from "@/db/values";
 import { announce } from "@/features/automation/events";
+import { productSetVersion } from "@/features/consistency/decision-set";
 import type { IdeaStatus } from "@/shared/statuses";
 
 export interface NewIdea {
   readonly title: string;
   readonly descriptionMarkdown: string;
+  /** True when the app made the title, so that it may find a better one. */
+  readonly isTitleGenerated?: boolean;
 }
 
-export const createIdea = (db: Db, input: NewIdea, ideas: ReadonlyArray<Idea>): IdeaId => {
+export const createIdea = (
+  db: Db,
+  { isTitleGenerated = false, ...input }: NewIdea,
+  ideas: ReadonlyArray<Idea>,
+): IdeaId => {
   const position = lastPosition(ideas.filter((idea) => idea.status === "idea"));
-  const { id } = db.insert("idea", { ...input, status: "idea", position });
+  const { id } = db.insert("idea", {
+    ...input,
+    isTitleGenerated: toFlag(isTitleGenerated),
+    status: "idea",
+    position,
+  });
   announce({ event: "idea-created", ideaId: id });
   return id;
 };
@@ -29,7 +41,10 @@ export const updateIdea = (
   changes: Partial<Pick<Idea, "title" | "implementationUrl" | "implementationNotes">>,
 ): void => {
   db.update("idea", { id, ...changes });
-  if (changes.title !== undefined) announce({ event: "inputs-changed", ideaId: id });
+  if (changes.title === undefined) return;
+  // The user named the idea, so no job may rename it.
+  db.update("idea", { id, isTitleGenerated: toFlag(false) });
+  announce({ event: "inputs-changed", ideaId: id });
 };
 
 /** The accepted export no longer matches the idea once a decision or the description changes. */
@@ -76,6 +91,12 @@ export const saveIdeaState = (
   { status, position, isArchived, isImplementing }: IdeaState,
 ): void => {
   db.update("idea", { id, status, position, isArchived, isImplementing });
+};
+
+/** The user chose the status for these decisions, so the app does not move the idea again. */
+export const keepSettled = async (db: Db, id: IdeaId): Promise<void> => {
+  const questions = await loadIdeaRows(db, "question", id);
+  db.update("idea", { id, settledKey: productSetVersion(questions) });
 };
 
 export const moveIdeaToStatus = async (db: Db, id: IdeaId, status: IdeaStatus): Promise<void> => {

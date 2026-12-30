@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import type { Conflict } from "@/db/rows";
 
 /** Opens the contradictions, so it receives the pressed element for the return of the focus. */
-export type OpenConflicts = (opener: HTMLElement) => void;
+type OpenConflicts = (opener: HTMLElement) => void;
 
 interface ConflictMarkProps {
   readonly label: string;

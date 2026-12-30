@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import type { Idea, Question } from "@/db/rows";
 import {
   acceptedMarkChanges,
-  currentQuestion,
   findAcceptedComment,
   sortQuestions,
 } from "@/features/questions/question-flow";
 import {
   acceptSuggestedQuestion,
+  addQuestion,
   rejectSuggestedQuestion,
   suggestQuestions,
 } from "@/features/questions/question-store";
@@ -29,25 +29,28 @@ test("unanswered questions come first, then the newest answers", () => {
   expect(sorted.map(({ title }) => title)).toEqual(["atviras", "naujas", "senas"]);
 });
 
-describe("currentQuestion", () => {
-  test("is the oldest open question", () => {
-    const questions = [
-      buildQuestion({ title: "antras", position: "a2", status: "open" }),
-      buildQuestion({ title: "pirmas", position: "a1", status: "open" }),
-      buildQuestion({ title: "atsakytas", position: "a0" }),
-    ];
-    expect(currentQuestion(questions)?.title).toBe("pirmas");
-  });
-  test("ignores a question that the analysis only suggests", () => {
-    expect(currentQuestion([buildQuestion({ status: "suggested" })])).toBeNull();
-  });
-});
-
 const openStore = () => createMemoryDb({ idea: [buildIdea({ status: "ready" })], question: [] });
 
 const readState = ({ read: readRows }: ReturnType<typeof openStore>) => ({
   status: readRows<Idea>("idea")[0]!.status,
   questions: readRows<Question>("question").map(({ title, status }) => ({ title, status })),
+});
+
+describe("a new question of the user", () => {
+  test("moves the idea back, and lets it go on again without a new decision", async () => {
+    const idea = buildIdea({ status: "ready", settledKey: "earlier" });
+    const { db, read } = createMemoryDb({ idea: [idea], question: [] });
+    await addQuestion(db, idea.id, { title: "Kas moka?", bodyMarkdown: "" });
+    expect(read<Idea>("idea")[0]).toMatchObject({ status: "questions", settledKey: null });
+  });
+  test("leaves the idea where it is when it asks about the work itself", async () => {
+    const store = openStore();
+    await addQuestion(store.db, asId("idea-1"), {
+      title: "Kokie sprendimai jau priimti?",
+      bodyMarkdown: "",
+    });
+    expect(readState(store).status).toBe("ready");
+  });
 });
 
 describe("a suggested question", () => {

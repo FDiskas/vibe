@@ -1,4 +1,6 @@
+import { AUTOMATION_LEVELS } from "@/features/automation/level";
 import { TRIGGERS } from "@/features/automation/triggers";
+import { QUALITY_PRESETS } from "@/features/routing/quality";
 import { TIERS } from "@/features/routing/route";
 import { createIdFromString } from "@evolu/common";
 import { useMemo } from "react";
@@ -28,10 +30,18 @@ const settingSchemas = {
   policy: z.record(z.string(), z.enum(TIERS)).catch({}),
   cheapModels: z.record(z.string(), z.string()).catch({}),
   triggers: z.record(z.string(), z.enum(TRIGGERS)).catch({}),
-  /** Paid tiers start by themselves only with this permission and a monthly budget. */
-  paidAutomation: z.boolean().catch(false),
+  /** How much Amber does by itself. Null until the user chooses. */
+  automationLevel: z.enum(AUTOMATION_LEVELS).nullable().catch(null),
+  /** The permission of earlier versions. A stored "no" stays valid until the user picks a level. */
+  paidAutomation: z.boolean().nullable().catch(null),
+  /** True after the one question about the budget, also when the user put it off. */
+  isBudgetAsked: z.boolean().catch(false),
+  /** Local work stops while the user is in another tab. */
+  pausesWhenHidden: z.boolean().catch(true),
+  quality: z.enum(QUALITY_PRESETS).nullable().catch(null),
   batteryThreshold: z.number().min(0).max(100).catch(DEFAULT_BATTERY_PERCENT),
-  budget: z.number().nonnegative().catch(0),
+  /** Euros for a month. Null until the user chooses. */
+  budget: z.number().nonnegative().nullable().catch(null),
   rates: z
     .record(
       z.string(),

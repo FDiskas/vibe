@@ -6,7 +6,7 @@ import { useEvolu } from "@/db/evolu";
 import { euro } from "@/features/costs/money";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { CollapsibleBlock } from "@/features/settings/settings-block";
-import { confirmPaid } from "@/features/routing/confirm-paid";
+import { confirmReplay } from "@/features/routing/confirm-paid";
 import { tiers, type Tier } from "@/features/routing/route";
 import { confirm } from "@/lib/confirm";
 import { formatDateTime } from "@/lib/format";
@@ -85,11 +85,7 @@ function Entries() {
   async function run(entry: DebugEntry, tier: Tier) {
     setBusy(true);
     try {
-      if (
-        tier !== "local" &&
-        !(await confirmPaid("Užklausos pakartojimas", await planReplay(db, entry, tier)))
-      )
-        return;
+      if (tier !== "local" && !(await confirmReplay(await planReplay(db, entry, tier)))) return;
       const result = await replay(db, entry, tier);
       setSource(entry);
       select(result.id);
@@ -104,7 +100,7 @@ function Entries() {
   async function clear() {
     if (
       await confirm({
-        title: "Išvalyti logą?",
+        title: "Išvalyti žurnalą?",
         description: "Iš šios naršyklės bus pašalinti visi šios paskyros DI žurnalo įrašai.",
         actionLabel: "Išvalyti",
         isDestructive: true,
@@ -163,7 +159,7 @@ export function DebugLog() {
   const { appOwner } = useEvolu();
   return (
     <CollapsibleBlock
-      title="AI debug log"
+      title="DI užklausų žurnalas"
       summary="Paskutinės DI užklausos ir atsakymai"
       info="10 paskutinių DI užklausų šioje naršyklėje. Jos nesinchronizuojamos ir nepatenka į kopijas. Įraše gali būti privačių duomenų. Prieš siunčiant pakartojimą į API, matysite modelį ir kainą. Idėja nesikeičia."
     >

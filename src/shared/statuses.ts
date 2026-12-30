@@ -42,8 +42,16 @@ export type GlossarySource = (typeof GLOSSARY_SOURCES)[number];
 export const CONFLICT_STATUSES = ["open", "dismissed", "resolved", "turned-into-question"] as const;
 export type ConflictStatus = (typeof CONFLICT_STATUSES)[number];
 
+export const CONFLICT_SIDES = ["A", "B"] as const;
+export type ConflictSide = (typeof CONFLICT_SIDES)[number];
+
 export const VERIFICATION_STATUSES = ["waiting", "done", "rejected"] as const;
 export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
+export const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
+  waiting: "Laukia",
+  done: "Padaryta",
+  rejected: "Atmesta",
+};
 
 export const ATTACHMENT_OWNER_KINDS = [
   "description",

@@ -8,7 +8,7 @@ import type { PreparedImage } from "@/features/attachments/prepare-image";
 import { useStoreImages } from "@/features/attachments/use-staged-images";
 import { CommentComposer } from "@/features/comments/comment-composer";
 import { CommentThread } from "@/features/comments/comment-thread";
-import { useJob } from "@/features/jobs/job-status";
+import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
 import { ProposalPanel } from "@/features/proposals/proposal-panel";
 import { pendingProposal } from "@/features/proposals/proposal-store";
@@ -51,11 +51,20 @@ export const DiscussionSection = ({
   };
 
   return (
-    <>
+    <div className="grid min-w-0 gap-4">
       {comments.length === 0 && (
-        <EmptyState icon={MessagesSquareIcon} title="Paklauskite Amber, ar idėja verta dėmesio" />
+        <EmptyState icon={MessagesSquareIcon} title="Paklauskite Amber, ar idėja verta dėmesio">
+          <Generate
+            kind="idea-discussion"
+            ideaId={idea.id}
+            label="Gauti Amber nuomonę"
+            disabledReason={busyReason}
+          />
+        </EmptyState>
       )}
       <CommentThread comments={comments} attachments={attachments} />
+      <JobStatus jobs={jobs} kind="idea-discussion" />
+      <JobStatus jobs={jobs} kind="idea-reply" />
       {proposal && (
         <ProposalPanel
           key={proposal.id}
@@ -69,7 +78,7 @@ export const DiscussionSection = ({
         <Generate
           kind="idea-reply"
           ideaId={idea.id}
-          label="Generuoti atsakymą"
+          label="Gauti atsakymą"
           disabledReason={busyReason}
         />
       )}
@@ -79,6 +88,6 @@ export const DiscussionSection = ({
         lockReason={isBusy ? "Palaukite atsakymo" : null}
         onSend={send}
       />
-    </>
+    </div>
   );
 };

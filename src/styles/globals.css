@@ -131,6 +131,15 @@
   :root:has([data-sonner-toast][data-removed="false"]) {
     --notice-space: 7.5rem;
   }
+  :root:has([data-sonner-toast][data-removed="false"] [data-description]) {
+    --notice-space: 11rem;
+  }
+  /* The same text takes more lines on the narrowest phones. */
+  @media (width < 22rem) {
+    :root:has([data-sonner-toast][data-removed="false"] [data-description]) {
+      --notice-space: 13.5rem;
+    }
+  }
 }
 
 /* Markdown looks the same in the editor and in read-only text. */

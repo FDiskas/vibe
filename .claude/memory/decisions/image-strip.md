@@ -23,4 +23,4 @@ Without the hash of the original, a large file that is picked again and stored i
 - Sent comments use `SentImages`, where only the lightbox removes an image.
 - `bun run e2e:images` and `bun run e2e:stored-images` prove this.
 
-Related: [[calm-layout]], [[evolu-gotchas]], [[interface-gotchas]]
+Related: [[guided-path]], [[evolu-gotchas]], [[interface-gotchas]]

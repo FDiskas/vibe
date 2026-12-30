@@ -7,21 +7,26 @@ import type { JobHandler } from "@/features/jobs/job-runner";
 import { focusedContext } from "@/features/routing/context";
 import { normalizeText } from "@/lib/text";
 import { isMetaQuestion, NO_META_QUESTIONS, productQuestions } from "./meta-question";
+import { checkOptions, OPTION_RULES, optionFields, toStoredOptions } from "./options-answer";
 import { addQuestion } from "./question-store";
 
 const batch = z.object({
   questions: z.array(
     z.object({
       title: z.string().describe(LENGTHS.questionTitle),
-      body: z.string().describe(LENGTHS.batchBody),
+      body: z.string().describe(LENGTHS.questionBody),
+      ...optionFields,
     }),
   ),
 });
+/** More questions with their options would not fit into one answer. */
+const MAX_QUESTIONS = 6;
+
 export function newTopics(
   existing: readonly { title: string }[],
   proposed: readonly { title: string }[],
 ) {
-  if (proposed.length > 10) return "Return at most ten questions.";
+  if (proposed.length > MAX_QUESTIONS) return `Return at most ${MAX_QUESTIONS} questions.`;
   const seen = new Set(existing.map((q) => normalizeText(q.title)));
   for (const { title } of proposed) {
     const key = normalizeText(title);
@@ -42,11 +47,14 @@ export const generateBatch: JobHandler = async ({ db, ideaId, ask }) => {
     name: "question_batch",
     schema: batch,
     instructions:
-      "Ask up to ten distinct high-impact product questions in priority order. Never reopen covered topics or invent filler. No implementation or prompt-engineering questions. " +
-      NO_META_QUESTIONS,
+      "Ask up to six distinct high-impact product questions in priority order. Never reopen covered topics or invent filler. No implementation or prompt-engineering questions. " +
+      `${OPTION_RULES} ${NO_META_QUESTIONS}`,
     context:
       (await focusedContext(db, idea, questions, terms)) + "\n" + describeBlockers(reports.at(-1)),
-    check: (result) => newTopics(questions, result.questions),
+    check: ({ questions: asked }) =>
+      newTopics(questions, asked) ??
+      asked.map(checkOptions).find((problem) => problem !== null) ??
+      null,
     clean: (result) => ({
       value: { ...result, questions: productQuestions(result.questions) },
       dropped: result.questions
@@ -56,6 +64,11 @@ export const generateBatch: JobHandler = async ({ db, ideaId, ask }) => {
   });
   const current = await loadIdeaRows(db, "question", ideaId);
   const added = answer.questions.filter(({ title }) => !newTopics(current, [{ title }]));
-  for (const { title, body } of added) await addQuestion(db, ideaId, { title, bodyMarkdown: body });
+  for (const question of added)
+    await addQuestion(db, ideaId, {
+      title: question.title,
+      bodyMarkdown: question.body,
+      options: toStoredOptions(question),
+    });
   return { found: added.length };
 };

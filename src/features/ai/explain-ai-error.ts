@@ -4,9 +4,11 @@ export interface AiErrorAdvice {
   /** What the user can do about the error. */
   readonly text: string;
   readonly isFixedInSettings: boolean;
+  /** False when no rule matches, so only the original error tells what happened. */
+  readonly isKnown: boolean;
 }
 
-interface AdviceRule extends AiErrorAdvice {
+interface AdviceRule extends Omit<AiErrorAdvice, "isKnown"> {
   readonly statuses?: ReadonlyArray<number>;
   readonly pattern: RegExp;
 }
@@ -103,6 +105,7 @@ const RULES: ReadonlyArray<AdviceRule> = [
 const FALLBACK: AiErrorAdvice = {
   text: "Patikrinkite ryšį DI nustatymuose. Jei ryšys veikia, šios užklausos nepriima pats modelis, todėl pasirinkite kitą.",
   isFixedInSettings: true,
+  isKnown: false,
 };
 
 /** Providers put the HTTP status at the end of the name, at the start of the message or in its JSON. */
@@ -113,14 +116,15 @@ const statusOf = ({ name, message }: ErrorDescription): number | null => {
   return status ? Number(status) : null;
 };
 
-/** Adds advice to the provider's own error. The error itself is always shown next to it. */
+/** Adds advice to the provider's own error. The error itself is always one press away. */
 export const adviseOnAiError = (error: ErrorDescription): AiErrorAdvice => {
   const status = statusOf(error);
   const text = `${error.name} ${error.message}`;
-  return (
-    RULES.find(
-      ({ statuses, pattern }) =>
-        pattern.test(text) || (status !== null && statuses?.includes(status)),
-    ) ?? FALLBACK
+  const rule = RULES.find(
+    ({ statuses, pattern }) =>
+      pattern.test(text) || (status !== null && statuses?.includes(status)),
   );
+  return rule
+    ? { text: rule.text, isFixedInSettings: rule.isFixedInSettings, isKnown: true }
+    : FALLBACK;
 };

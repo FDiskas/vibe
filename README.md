@@ -7,21 +7,38 @@ A local-first board that turns a raw idea into a precise product description for
 - AI requests go from the browser straight to the provider, with the user's own key.
 - The app server (Bun) only serves files and hands over pairing codes. It gets no ideas and no keys, so many people can use one small server.
 
-## Statuses
+## The guided path
 
-The board has four columns: **Idėja**, **Klausimai**, **Paruošta** and **Baigta**. Each status has one main button, so the next step is never a guess.
+An idea opens as a wizard: one screen, one question, one main button. [wizard-step.ts](src/features/wizard/wizard-step.ts) finds the next step from the stored rows alone, so every device shows the same one.
 
-| Status | Main button |
+| Step | What the user does |
 | --- | --- |
-| Idėja | Aptarti idėją |
-| Klausimai | Kitas klausimas, or Atsakyti while a question is open. When no question is left: Paruošti tikslų aprašymą |
-| Paruošta | Eksportuoti |
-| Baigta | Patikrinti įgyvendinimą |
+| New idea | Writes one sentence. The title comes from the text |
+| Klausimai | Picks one of the offered answers, or **Kitaip**. **Praleisti** postpones the question |
+| Prieštaravimai | Picks the right one of two statements. This step shows only when there is a contradiction |
+| Aprašymas | Confirms or edits the precise description, or asks for a new one, with a word diff |
+| Analizė | Reads the findings and picks the technologies |
+| Eksportas | Copies or downloads the implementation task as Markdown. **Kiti variantai** has the other formats |
+| Įgyvendinimas | Adds the link to the product and records the result of the tester |
+| Baigta | Sees the outcome and can archive the idea |
 
-- **Daugiau veiksmų** holds every other action, for example the check before the export, the glossary and the summary. Export is there in every status.
-- An idea that somebody builds has the badge **Įgyvendinama**. It opens the link to the product.
-- **Archyvas** next to the board holds the ideas that you put away. **Grąžinti** gives an idea its last status back.
-- A status change, an archive and a restore can be undone from their notice.
+- **Atgal** and the list **Žingsniai** open any completed step. The device remembers the step of each idea.
+- Choices are radio groups. The arrow keys move, a number selects and Enter goes on. The recommended choice is preselected, and the decision keeps a note when it was accepted unchanged.
+- A changed answer first shows which later steps become stale. Its notice has an undo.
+- The progress names an exact total only when no more questions come. Before that it shows the usual range of your finished ideas, or only the number of the question.
+- The tabs **Visa idėja** and **Aptarimas** hold the idea as a document, its history, the other actions and the discussion.
+
+### Statuses
+
+The board has four columns: **Idėja**, **Klausimai**, **Paruošta** and **Baigta**. The app moves an idea by itself and says so in a notice with an undo:
+
+- All questions are answered: the idea moves to **Paruošta**.
+- The link to the product is added: the idea gets the badge **Įgyvendinama**. A finished idea never has this badge.
+- Every verification item is done: the app suggests **Baigta**.
+
+The status menu stays as a manual way. Each card shows the next step in plain words, and **Laukia jūsų** when the idea waits for the user. Those cards come first, and a line above the board opens the next one.
+
+**Archyvas** next to the board holds the ideas that you put away. **Grąžinti** gives an idea its last status back.
 
 ### Ideas from the version with seven statuses
 
@@ -45,7 +62,7 @@ To run two projects at once, set another `PORT` in one of them.
 | `bun run build` | Production files in `dist/` |
 | `bun run start` | Production server; needs a build first |
 | `bun run test` | Unit tests |
-| `bun run e2e` | Browser tests with a fake AI provider; needs a build, Docker and Chrome. `E2E_FIRST_PORT` moves them from port 3100. Only `e2e:devices` and `e2e:debug` need Docker |
+| `bun run e2e` | Browser tests with a fake AI provider; needs a build, Docker and Chrome. `E2E_FIRST_PORT` moves them from port 3100. Only `e2e:devices` and `e2e:debug` need Docker. `e2e:wizard` and `e2e:budget` cover the guided path |
 | `bun run benchmark:tokens` | Tokens of one whole idea, with a simulated Gemini |
 | `bun run benchmark` | Ten-decision browser benchmark with a local test provider |
 | `bun run verify` | Type check, lint, unit tests and build |
@@ -95,30 +112,30 @@ An OpenAI-compatible service must allow requests from other websites (CORS). For
 
 ### Choosing a model
 
-A paid job starts only with a button, unless you allow paid automation. **Kitas klausimas** prepares one question. **Daugiau veiksmų** also offers up to ten questions at once, and the consistency check.
+**Nustatymai → Pagrindiniai → Atsakymų kokybė** has three presets: **Greita**, **Subalansuota** and **Geriausia**. **Išplėstiniai** below opens the rare settings, and the device remembers that choice. **Modelis kiekvienam darbui** there sets the tier of each job, and a cheaper model for the same provider. For a custom endpoint the cheap tier uses the selected model until you specify a different one.
 
-**Nustatymai → Pagrindiniai → Išplėstiniai** opens the rare settings, and the device remembers that choice. **Automatinis modelių parinkimas** there lets you change the default tier per job and set a cheaper model for the same provider. For a custom endpoint the cheap tier uses the selected model until you specify a different one. The arrow next to an AI button picks another tier for one run. For an action in **Daugiau veiksmų**, **Pakopa vienam kartui** does the same. The label of a button is binding: the job uses that tier and that model, and it asks once. When a job fails, or the answer is invalid or has a confidence score below 0.6, the job stops and shows the error. A retry on the same device and an escalation to an API are separate buttons, and an escalation first asks you to confirm the tier, the model and the estimated cost. Only a model whose id ends in `:free` repeats a bad answer once by itself, because it costs nothing.
+A paid button shows a rounded price, and it asks once. The model, the tier and the exact price are only in **Išplėstiniai**. When a job fails, or the answer is invalid or has a confidence score below 0.6, the job stops and shows the reason in plain words. A retry on the same device and an escalation to an API are separate buttons, and an escalation first asks you to confirm the cost. Only a model whose id ends in `:free` repeats a bad answer once by itself, because it costs nothing.
 
-**Vidinis DI kontekstas** creates English hints on this device. Images are reduced to 1024 px for their reusable description.
+**Išplėstiniai → Idėjos vidus** holds the internal context, the glossary and the job log of each idea. The internal context creates English hints on this device. Images are reduced to 1024 px for their reusable description.
 
 ### Contradictions
 
-- An idea without contradictions shows nothing about them. Otherwise the header of the idea shows their number, and each affected decision has a mark. Both open the details.
-- A conflict is identified by its two sources and its two quotes, in any order. **Tai ne prieštaravimas** keeps that pair for the idea. Later checks tell the model about it, and the app drops the pair when a model still reports it. A changed text makes a new pair.
-- **Teisingas šis** puts the chosen text into the losing decision or term in the same step. When no text has to change, the pair counts as dismissed.
-- **Vidinis kontekstas → Išspręsti ir atmesti** lists the settled pairs. **Grąžinti** opens a pair again and restores the replaced text, unless you changed that text later.
+- An idea without contradictions shows nothing about them. Otherwise each one is a step of the wizard, with the topic in plain words and both statements side by side.
+- A conflict is identified by its two sources and its two quotes, in any order. **Tinka abu** keeps that pair for the idea as no contradiction. Later checks tell the model about it, and the app drops the pair when a model still reports it. A changed text makes a new pair.
+- The chosen text goes into the losing decision or term in the same step. When no text has to change, the pair counts as dismissed.
+- **Visa idėja → Istorija** lists the settled pairs. **Grąžinti** opens a pair again and restores the replaced text, unless you changed that text later.
 - A question about the work itself, such as "Kokie sprendimai jau priimti?", gets the mark **Meta**. Its answer stays out of the checks, the precise description and the export. [meta-question.ts](src/features/questions/meta-question.ts) holds the rules.
 - An equal input gets the stored answer, and the job log says **Iš talpyklos**. The key covers the model, the provider and the texts, but not the hints for the model.
 - A local answer that fails its checks gets one more attempt with a correction. After that the same input does not go to the same local model again.
 
 ### Technologies
 
-Product decisions say what to build. Technology decisions say how to build it, and the analysis prepares them. **Patikrinti prieš eksportą** starts the analysis of an idea in **Paruošta**. Its report stays with the idea, so reading it again costs nothing.
+Product decisions say what to build. Technology decisions say how to build it, and the analysis prepares them. The analysis is the wizard step after the description, and **Patikrinti įgyvendinamumą** starts it. Its report stays with the idea, so reading it again costs nothing.
 
 - The analysis first checks the product. In the same request it then verifies the technologies that the idea names, or recommends some for the open areas: stack, runtime, storage and sync, libraries, hosting and external APIs.
 - A named technology gets no replacement. If it has a blocker, the report suggests one question that holds the evidence. The next analysis asks about the next blocker.
 - A suggested question changes nothing until you accept it. Then it opens, and the idea returns to **Klausimai**.
-- A recommendation is only a proposal. Each item has alternatives and a trade-off, and can be accepted, edited or rejected. **Siūlyti kitą variantą** is a separate, cheaper job that replaces only the items that still wait.
+- A recommendation is only a proposal. Each area is a radio choice: the recommended technology, its alternatives, an own choice, or none. **Priimti visas** accepts what is selected. **Siūlyti kitas technologijas** is a separate, cheaper job that replaces only the items that still wait.
 - An accepted item becomes a normal decision with the mark **ADR** and its reason. The code, not the AI, writes the accepted items into the section "Pasirinktos technologijos" of the precise description and the export.
 - An export without technologies shows the note "Technologijos nepasirinktos" and still works. The app knows about a technology that only the description names after an analysis.
 
@@ -144,22 +161,34 @@ Product decisions say what to build. Technology decisions say how to build it, a
 - The answer schema is in a request once, as structured output. Only a model without structured output, such as a local model, gets it as text instead.
 - Question, suggestion and discussion requests get one line for each decision, with more text for up to four related ones, and the names of the glossary terms. The precise description, the analysis, the technology recommendation and the consistency checks get whole decisions and definitions, because they apply or quote them.
 
-`bun run benchmark:tokens` measures one whole idea and checks these rules. `BASELINE_DIST` names an older build to compare with.
+`bun run benchmark:tokens` measures one whole idea and checks these rules. `BASELINE_DIST` names another build of the same interface to compare with.
 
 ### Automatic jobs
 
-The same table has a trigger for each job: **Rankinis** (button only), **Automatinis** (starts on its event) or **Išjungtas** (not offered).
+Automation is on by default. Until the user chooses, it runs at the level **Įprasta** with a cap of 5 € for a month, and the board says so. The question about the budget appears once, after the first idea, and never blocks it. **Nustatymai → Pagrindiniai → Automatika ir biudžetas** holds both choices.
 
-| Event | Automatic jobs |
+| Level | What starts by itself |
 | --- | --- |
-| A new idea | Internal title, topic tags |
-| A saved decision | Embeddings at once; glossary, summary and pre-check once, 10 seconds after the last decision |
-| A message in a discussion | The reply, when its tier is **Lokalus** |
+| Išjungta | Nothing |
+| Įprasta | The steps in the next table, without the analysis |
+| Visa | The analysis too |
 
-- By default only the local tier runs automatically, and only after you download its model. The final consistency check is always manual.
-- Automatic jobs run while the tab is visible. A phone also needs a charger or the battery level from Settings. A phone browser that does not report the battery runs no automatic jobs.
-- Local jobs run one at a time. The list button in the header shows the queue, and each job has a stop button. A job whose inputs changed is replaced by a new one.
-- Paid tiers run automatically only with **Leisti automatinius mokamus darbus** and a monthly budget. A job does not start when its price is unknown or when it could exceed the budget.
+| When | Automatic jobs |
+| --- | --- |
+| A new idea | Title, then the first question |
+| An answer | The next question, one ahead of the user |
+| 30 seconds after the last answer, or at once when the questions end | Contradiction check |
+| 10 seconds after the last decision | Glossary and summary |
+| The questions end | Precise description, which waits for a confirmation |
+| A message in a discussion | The reply |
+
+- [pipeline.ts](src/features/automation/pipeline.ts) decides from the state of the idea, not from the last event. A job that failed or that the user stopped does not start again by itself.
+- An automatic job shows one line in the wizard, with its time and a stop button. Glossary, summary and title run silently, and only the queue shows them.
+- A job does not start when its price is unknown or when it could exceed the budget. One notice then tells that the automation stopped, and the buttons with a price stay.
+- When a model runs on this device, it does the small jobs for free. Without one they go to the provider, inside the budget. Topic tags and embeddings run only on the device.
+- Local jobs run one at a time. **Išplėstiniai → Darbas šiame įrenginyje** sets whether they pause in a hidden tab and at a low battery. Jobs at a provider always continue.
+- **DI darbai** in the header shows the queue, and each job has a stop button. A job whose inputs changed is replaced by a new one.
+- **Išplėstiniai** has a trigger for each job: **Rankinis** (button only), **Automatinis** or **Išjungtas** (not offered).
 
 ### Offline models
 
@@ -182,7 +211,7 @@ Inference runs in a cancellable dedicated worker. Model files stay in the browse
 
 ### Cost accounting
 
-The idea card, the header of an idea and Stats sum call amounts saved in the job log. Nullable fields preserve existing rows. The card and the header show one number, such as `DI 0,84 €`, and add `+ nežinoma` when a price is unknown. A click opens the explanation. Stats has the split by job kind. A price is unknown when the model is not in the price table or the provider sent no usage. When the usage leaves out the input tokens, the app takes the total without the thoughts and the answer, and marks the input as derived (**išvestinė**). Local calls, result cache hits, `:free` models and requests that the provider refused cost zero. Web search is off for `:free` models, because OpenRouter charges for it separately. Each estimate uses up to 20 recent priced calls for that job kind, tier and model, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. OpenRouter estimates work differently, see below. Stats reports mean absolute error in euros and warns at 80% of a positive monthly budget, using UTC months. The table of AI jobs shows the share of thoughts in all tokens, and the average thoughts of a request next to its limit.
+Every call saves its amount in the job log. Nullable fields preserve existing rows. **Automatika ir biudžetas** shows what this month cost, as one rounded number, and warns with a fix when a price is unknown. The split by job kind and by idea is in **Išplėstiniai**. A price is unknown when the model is not in the price table or the provider sent no usage. When the usage leaves out the input tokens, the app takes the total without the thoughts and the answer, and marks the input as derived (**išvestinė**). Local calls, result cache hits, `:free` models and requests that the provider refused cost zero. Web search is off for `:free` models, because OpenRouter charges for it separately. Each estimate uses up to 20 recent priced calls for that job kind, tier and model, excluding cache hits. With no history it uses 1,500 input and up to 600 output tokens at the configured rate. OpenRouter estimates work differently, see below. The budget warns at 80%, and months are in UTC. Stats reports the mean absolute error of the estimates in euros. The table of AI jobs shows the share of thoughts in all tokens, and the average thoughts of a request next to its limit.
 
 [prices.ts](src/features/costs/prices.ts) records effective dates and USD rates per million tokens from [OpenAI](https://developers.openai.com/api/docs/pricing), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [Google](https://aistudio.google.com/docs/pricing). Set custom input, cached input and output rates in euros in the price table, under **Tarifai**. Each new call stores its price version and computed amount. Future changes leave historical totals intact. Provider invoices may differ due to exchange rates, search fees, taxes or discounts.
 
@@ -233,6 +262,7 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 | `src/features/routing`, `local`, `costs` | Policy and generation controls, model workers, pricing and cost views |
 | `src/features/jobs`, `automation` | The job queue and its status, and the events that start jobs automatically |
 | `src/db` | Evolu schema and queries |
+| `src/features/wizard` | The path of an idea: its next step, its progress and one screen for each step |
 | `src/features/<domain>` | One folder per domain, with its logic, store and components |
 | `src/app` | Shell, routes, theme, update handling |
 | `src/components` | shadcn/ui parts and the Markdown editor and viewer |
@@ -248,11 +278,11 @@ A restart of the app server cancels QR codes that are still open. Run one instan
 
 - **Paid requests run in the service worker.** They are stored as `jobLog` rows. A reload does not cancel a request and does not send it again: the page runs the job from its start, and the worker returns the running or stored answer. The worker keeps the answer on the device, without the key, until a page collects it.
 - **The browser limits background work.** After the last tab closes, the browser can stop the worker, usually within minutes. Such a job shows as interrupted and waits for the user, because a new request can cost money.
-- **Stopping a job** changes its `jobLog` row, so it works from any tab or device. "Sustabdyti DI darbus" in the header stops all jobs.
+- **Stopping a job** changes its `jobLog` row, so it works from any tab or device. The stop button in the header stops all jobs. On a phone it is in the list **DI darbai**.
 - **`bun dev` has no service worker.** There, requests run in the page, and a reload interrupts them.
 - **The consistency check** combines deterministic rules with a model review. It highlights changed decisions and leaves discussions out.
-- **The export** is built from data by code, not written by AI. The consistency check has its own button. An accepted correction from the analysis replaces only the description part, and it is dropped when the description or a decision changes.
-- **Export warnings** tell about an unconfirmed description, open questions, and conflicts that are open or not checked. They never block a copy or a download, and they go to the file only when the user ticks the box.
+- **The export** is built from data by code, not written by AI. An accepted correction from the analysis replaces only the description part, and it is dropped when the description or a decision changes.
+- **Export warnings** tell about an unconfirmed description, an unread analysis, open questions, and conflicts that are open or not checked. Each one has its fix beside it. They never block a copy or a download, and they go to the file only when the user ticks the box.
 - **A new notice replaces the last one of its type**, and an open dialog makes room for it. All notices go through `src/lib/notify.ts`.
 - **The font is Noto Sans**, served by the app. Segoe UI draws the hook of "Į" so thin that the letter looks cut.
 - **A finding that is imported again** after it was marked done goes back to waiting. A rejected finding stays rejected.

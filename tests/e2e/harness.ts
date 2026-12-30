@@ -76,7 +76,19 @@ const auditLayout = (page: Page) =>
         const { width, height } = element.getBoundingClientRect();
         return `${element.tagName} "${(element.ariaLabel ?? element.textContent ?? "").trim().slice(0, 30)}" ${Math.round(width)}x${Math.round(height)}`;
       });
-    return { overflow: scrollWidth - clientWidth, small: [...new Set(small)] };
+    // A window that hides its overflow must not hold more than it shows, or the focus scrolls it.
+    const hidden = [...document.querySelectorAll<HTMLElement>("[role=dialog]")]
+      .filter((dialog) => getComputedStyle(dialog).overflowY === "hidden")
+      .flatMap((dialog) => {
+        const { bottom } = dialog.getBoundingClientRect();
+        if (dialog.scrollHeight <= dialog.clientHeight + 1) return [];
+        const outside = [...dialog.querySelectorAll<HTMLElement>("*")]
+          .filter((element) => element.offsetParent === dialog || element.parentElement === dialog)
+          .filter((element) => element.getBoundingClientRect().bottom > bottom + 1)
+          .map((element) => `${element.tagName}.${element.className.toString().slice(0, 60)}`);
+        return [`${dialog.scrollHeight - dialog.clientHeight}px: ${outside.join(", ")}`];
+      });
+    return { overflow: scrollWidth - clientWidth, small: [...new Set(small)], hidden };
   }, MIN_TOUCH_TARGET);
 
 /** A busy computer opens a dialog slowly, and a control that still grows measures too small. */
@@ -98,7 +110,8 @@ export const createCamera = async () => {
     await page.waitForTimeout(OPEN_ANIMATION_MS);
     await waitForAnimations(page);
     await page.screenshot({ path: path.join(outDir, `${name}.png`) });
-    const { overflow, small } = await auditLayout(page);
+    const { overflow, small, hidden } = await auditLayout(page);
+    if (hidden.length > 0) check(`layout ${name}: the window fits`, false, hidden.join("; "));
     if (overflow > 0) check(`layout ${name}: no sideways scroll`, false, `${overflow}px`);
     if (small.length > 0) check(`layout ${name}: touch targets`, false, small.join("; "));
   };

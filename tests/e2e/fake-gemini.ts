@@ -30,6 +30,22 @@ interface GeminiRequest {
   readonly generationConfig?: Record<string, unknown>;
 }
 
+/** The recommended option holds the whole decision, so one press records it. */
+const questionOf = ({ title, body, rule, edge, decision }: (typeof TOPICS)[number]) => ({
+  title,
+  body,
+  options: [
+    { label: rule, tradeOff: edge, decision },
+    {
+      label: "Sprendžia administratorius",
+      tradeOff: "Lanksčiau, bet daugiau darbo",
+      decision: edge,
+    },
+  ],
+  recommended: rule,
+  why: "Taisyklę lengva paaiškinti",
+});
+
 /** The first question in a batch, and the others one by one, as the interface asks for them. */
 const createAnswers = (isContradictionOpen: () => boolean) => {
   let asked = 0;
@@ -40,12 +56,10 @@ const createAnswers = (isContradictionOpen: () => boolean) => {
       : { topic: undefined, index: 0 };
     switch (kind) {
       case "question-batch":
-        return { questions: topic ? [{ title: topic.title, body: topic.body }] : [] };
+        return { questions: topic ? [questionOf(topic)] : [] };
       case "question-generation":
         return {
-          question: topic
-            ? { title: topic.title, body: topic.body, suggestedDecision: topic.decision }
-            : null,
+          question: topic ? questionOf(topic) : null,
           glossary: topic ? [termOf(index)] : [],
         };
       case "consistency": {
@@ -75,7 +89,7 @@ const MARKERS: ReadonlyArray<readonly [marker: string, kind: JobKind]> = [
   ["affectedLabels", "consistency"],
   ["precise and complete", "precise-description"],
   ["ONE most important", "question-generation"],
-  ["ten distinct", "question-batch"],
+  ["up to six distinct", "question-batch"],
   ["proposedDescription", "idea-discussion"],
 ];
 

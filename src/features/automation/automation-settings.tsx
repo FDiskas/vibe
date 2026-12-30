@@ -1,71 +1,57 @@
-import { useEffect, useState } from "react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
-import { readBattery } from "@/features/jobs/job-conditions";
-import { isPhone } from "@/features/local/device-info";
-import { CollapsibleBlock } from "@/features/settings/settings-block";
+import { useAllRows } from "@/db/queries";
+import { BudgetInput } from "@/features/costs/budget-input";
+import { BudgetUse } from "@/features/costs/budget-use";
+import { costOfJobs } from "@/features/costs/ledger";
+import { useExchangeRate } from "@/features/costs/use-exchange-rate";
+import { useIsPriceUnknown } from "@/features/routing/use-price-unknown";
+import { SettingsBlock } from "@/features/settings/settings-block";
+import { openPrices } from "@/features/settings/settings-link";
 import { saveSettings, useSettings } from "@/features/settings/setting-store";
+import { plural } from "@/lib/plural";
+import { LevelChoice } from "./level-choice";
+import { automationPlanOf } from "./level";
 
-/** A phone that hides its charge never runs automatic jobs, and the user must know why. */
-const useHidesCharge = (): boolean => {
-  const [hidesCharge, setHidesCharge] = useState(false);
-  useEffect(() => {
-    if (isPhone()) void readBattery().then((battery) => setHidesCharge(battery === null));
-  }, []);
-  return hidesCharge;
+const JOBS = { one: "darbo", few: "darbų", other: "darbų" };
+
+/** Tells that the sum is too small, and leads to the place where a price can be added. */
+const UnknownCosts = () => {
+  const { eurPerUsd } = useExchangeRate();
+  const { unknown } = costOfJobs(useAllRows("jobLog"), eurPerUsd);
+  const isPriceUnknown = useIsPriceUnknown();
+  if (!isPriceUnknown && unknown === 0) return null;
+  return (
+    <div role="note" className="grid justify-items-start gap-2 rounded-md border p-3 text-sm">
+      <p>
+        {isPriceUnknown
+          ? "Pasirinkto modelio kaina nežinoma, todėl mokami darbai patys nepasileidžia."
+          : `Suma nepilna: ${plural(unknown, JOBS)} kaina nežinoma. Naujų darbų kaina jau žinoma.`}
+      </p>
+      <Button variant="outline" onClick={openPrices}>
+        {isPriceUnknown ? "Įrašyti kainą" : "Peržiūrėti kainas"}
+      </Button>
+    </div>
+  );
 };
 
 export const AutomationSettings = () => {
   const db = useEvolu();
-  const { paidAutomation, budget, batteryThreshold } = useSettings();
-  const hidesCharge = useHidesCharge();
+  const { level, cap } = automationPlanOf(useSettings());
   return (
-    <CollapsibleBlock
-      title="Automatiniai darbai"
-      summary={
-        paidAutomation
-          ? "Patys pasileidžia lokalūs ir mokami darbai"
-          : "Patys pasileidžia tik nemokami lokalūs darbai"
-      }
-      info="Lokalūs darbai pasileidžia patys, kai modelis atsisiųstas ir ši kortelė matoma. Vienu metu veikia vienas lokalus darbas. Nepavykęs darbas sustoja ir klausia jūsų."
+    <SettingsBlock
+      title="Automatika ir biudžetas"
+      info="Biudžetas riboja tik tai, ką Amber paleidžia pati. Kai jis baigiasi, automatika sustoja, o mygtukai su kaina lieka."
     >
-      <label htmlFor="battery-threshold" className="grid gap-1 text-sm">
-        Telefone be įkroviklio: mažiausias baterijos lygis (%)
-        <Input
-          id="battery-threshold"
-          key={batteryThreshold}
-          type="number"
-          min="0"
-          max="100"
-          required
-          defaultValue={batteryThreshold}
-          onBlur={({ target }) => {
-            if (target.validity.valid) saveSettings(db, { batteryThreshold: Number(target.value) });
-          }}
-        />
-      </label>
-      {hidesCharge && (
-        <p className="text-sm text-muted-foreground">
-          Ši naršyklė nerodo baterijos lygio, todėl šiame telefone automatiniai darbai
-          nepasileidžia.
-        </p>
-      )}
-      <Label className="min-h-11 cursor-pointer justify-between">
-        Leisti automatinius mokamus darbus
-        <Switch
-          checked={paidAutomation}
-          onCheckedChange={(isAllowed) => saveSettings(db, { paidAutomation: isAllowed })}
-        />
-      </Label>
-      {paidAutomation && (
-        <p className="text-sm text-muted-foreground">
-          {budget > 0
-            ? "Mokamas darbas nepasileis pats, jei viršytų mėnesio biudžetą arba jei jo kaina nežinoma."
-            : "Įrašykite mėnesio biudžetą šio puslapio viršuje. Be jo mokami darbai patys nepasileidžia."}
-        </p>
-      )}
-    </CollapsibleBlock>
+      <LevelChoice
+        value={level}
+        onChange={(automationLevel) =>
+          saveSettings(db, { automationLevel, budget: cap, isBudgetAsked: true })
+        }
+      />
+      <BudgetInput />
+      <BudgetUse />
+      <UnknownCosts />
+    </SettingsBlock>
   );
 };

@@ -1,11 +1,12 @@
 - [stack-decisions](stack-decisions.md) — Bun only, cn package, secrets sync via Evolu, Dokploy; these win over the spec. tags: vite, tailwind, spec
 - [ai-access](ai-access.md) — AI runs in the browser (jobs in the service worker) with own keys; why no subscriptions and no AI on the server. tags: claude, background, chatgpt, openrouter, oauth, cors, tanstack
 - [ai-rejected-options](ai-rejected-options.md) — provider terms on subscriptions, AI on the server, ai-react. tags: claude, chatgpt, google, siwc, terms
-- [manual-ai-checks](manual-ai-checks.md) — both checks start only by hand; one stored result per decision version. tags: consistency, wording, export
+- [ai-checks](ai-checks.md) — contradictions checked automatically, wording by hand; one stored result per decision version. tags: consistency, wording, export
 - [token-limits](token-limits.md) — thought and answer caps per job, one schema copy, compact context, derived usage. tags: tokens, thinking, budget, schema, usage, gemini
-- [binding-cost-label](binding-cost-label.md) — a button's tier, model and price are binding; escalation asks; local automation. tags: cost, free, budget, trigger
+- [binding-cost-label](binding-cost-label.md) — rounded price on a button, one request per click, escalation asks. tags: cost, free, tier
 - [openrouter-prices](openrouter-prices.md) — catalog, price snapshots, real charge in USD, ECB rate, ranges. tags: openrouter, price, usd, eur, ecb, estimate
-- [calm-layout](calm-layout.md) — one main button per status; the rest in a menu, a fold or advanced settings. tags: ui, layout, clutter, disclosure
+- [guided-path](guided-path.md) — wizard with one next step, choice cards, own status moves, honest progress. tags: ui, wizard, layout, step, board
+- [automation-budget](automation-budget.md) — automation on by default under a monthly cap, levels, blockers. tags: automation, budget, pipeline, trigger
 - [image-strip](image-strip.md) — one tray for all image inputs, staged or stored; equal images, undo and focus rules. tags: attachment, image, thumbnail, undo, paste
 - [description-diff](description-diff.md) — word diff in one block, what counts as a change, a move or formatting. tags: diff, proposal, markdown, summary
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay

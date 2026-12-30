@@ -63,12 +63,12 @@ export const toLegacyStatus = ({
   return status === "ready" && isImplementing ? "implementing" : status;
 };
 
-/** Shows that somebody builds the product, on a card that has come that far. */
+/** Shows that somebody builds the product now, so a finished idea never has the mark. */
 export const hasImplementationMark = ({
   status,
   isImplementing,
   implementationUrl,
 }: Pick<IdeaState, "status" | "isImplementing"> &
   Pick<StoredIdeaState, "implementationUrl">): boolean =>
-  (status === "ready" || status === "done") &&
+  status === "ready" &&
   (isImplementing === null ? implementationUrl !== null : Boolean(isImplementing));

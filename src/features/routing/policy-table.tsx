@@ -1,4 +1,5 @@
 import { useEvolu } from "@/db/evolu";
+import { automationPlanOf } from "@/features/automation/level";
 import {
   canBeAutomatic,
   TRIGGER_LABELS,
@@ -9,7 +10,7 @@ import {
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import { saveSettings, useSettings } from "@/features/settings/setting-store";
 import { INTERNAL_KINDS, JOB_KINDS, type JobKind } from "@/shared/statuses";
-import { defaults, internal, localKindBlocker } from "./policy";
+import { internal, localKindBlocker, usualTier } from "./policy";
 import { TIERS, tiers, type Tier } from "./route";
 
 const COLUMNS =
@@ -17,7 +18,7 @@ const COLUMNS =
 
 const TierChoice = ({ kind, tier }: { readonly kind: JobKind; readonly tier: Tier }) => {
   const db = useEvolu();
-  const { policy } = useSettings();
+  const settings = useSettings();
   return (
     <label className="grid min-h-11 cursor-pointer place-items-center has-checked:bg-primary/10 has-disabled:cursor-not-allowed">
       <input
@@ -26,8 +27,8 @@ const TierChoice = ({ kind, tier }: { readonly kind: JobKind; readonly tier: Tie
         name={kind}
         aria-label={`${JOB_KIND_LABELS[kind].name} · ${tiers[tier]}`}
         disabled={tier === "local" && localKindBlocker(kind) !== null}
-        checked={(policy[kind] ?? defaults[kind][0]) === tier}
-        onChange={() => saveSettings(db, { policy: { ...policy, [kind]: tier } })}
+        checked={usualTier(kind, settings) === tier}
+        onChange={() => saveSettings(db, { policy: { ...settings.policy, [kind]: tier } })}
       />
     </label>
   );
@@ -59,14 +60,15 @@ const TriggerChoice = ({ kind }: { readonly kind: JobKind }) => {
 };
 
 const useRowNotes = (kind: JobKind): string[] => {
-  const { policy, triggers, paidAutomation, budget } = useSettings();
+  const settings = useSettings();
+  const { level, cap } = automationPlanOf(settings);
   const blocker = localKindBlocker(kind);
   const notes = blocker ? [`Lokalus negalimas: ${blocker}`] : [];
-  const isPaid = (policy[kind] ?? defaults[kind][0]) !== "local";
-  if (!isPaid || triggerOf(kind, triggers) !== "auto") return notes;
+  const isPaid = usualTier(kind, settings) !== "local";
+  if (!isPaid || triggerOf(kind, settings.triggers) !== "auto") return notes;
   return [
     ...notes,
-    paidAutomation && budget > 0
+    level !== "off" && cap > 0
       ? "Automatiškai naudos mokamą API, kol užteks biudžeto"
       : "Automatiškai veiks tik su pakopa „Lokalus“",
   ];

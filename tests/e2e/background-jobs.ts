@@ -1,8 +1,16 @@
 /** Proves that AI jobs live outside the page, can be stopped, and show their numbers in the log. */
 import type { BrowserContext, Page } from "playwright";
 import { check, createCamera, newDevice } from "./harness";
-import { button, configureProvider, createIdeaNamed, openFold } from "./page-actions";
+import {
+  askAmber,
+  button,
+  configureProvider,
+  createIdeaNamed,
+  openIdea as openFromBoard,
+  openInternals,
+} from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab } from "./wizard-actions";
 
 const SECRET_KEY = "sk-e2e-BACKGROUND-1234567890";
 const TITLES = ["Pirma idėja", "Antra idėja"];
@@ -17,25 +25,20 @@ const configureAi = async (page: Page, { url, ai }: Stack): Promise<void> => {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
 };
 
-/** After a problem, the retry button of the job takes the place of the usual one. */
-const discussButton = (page: Page) => button(page, /Aptarti idėją|Bandyti dar kartą/);
-
 const startDiscussion = async (page: Page, { ai }: Stack): Promise<void> => {
   const before = ai.requests.length;
-  await discussButton(page).click();
+  await askAmber(page);
   while (ai.requests.length === before) await page.waitForTimeout(50);
 };
 
-/** A stopped job needs nothing from the user, so it leaves the screen and stays in the log. */
-const waitUntilStopped = async (page: Page): Promise<void> => {
-  await page.getByText(/praėjo/).waitFor({ state: "detached" });
-  await openFold(page, "DI darbų žurnalas");
-  await page.locator("[data-fold=logs]").getByText("Sustabdyta", { exact: true }).first().waitFor();
-};
+/** A stopped job needs nothing from the user, so it leaves the screen. */
+const waitUntilStopped = (page: Page): Promise<void> =>
+  page.getByText(/praėjo/).waitFor({ state: "detached" });
 
 const openIdea = async (page: Page, { url }: Stack, title: string): Promise<void> => {
   await page.goto(url);
-  await page.getByRole("link", { name: title }).click();
+  await openFromBoard(page, title);
+  await openTab(page, "Aptarimas");
 };
 
 const readRunRecords = (page: Page): Promise<string[]> =>
@@ -60,6 +63,7 @@ const surviveReload = async (page: Page, stack: Stack): Promise<void> => {
     .getByText(/praėjo/)
     .first()
     .waitFor();
+  await openTab(page, "Aptarimas");
   await page.getByText(ANSWER).waitFor();
   check(
     "a reload does not cancel a job or send it again",
@@ -86,12 +90,12 @@ const surviveClosedTab = async (context: BrowserContext, page: Page, stack: Stac
 const readLog = async (page: Page, stack: Stack): Promise<void> => {
   stack.ai.delayMs = 300;
   stack.ai.failNext(`Quota exceeded for key ${SECRET_KEY}`);
-  await button(page, "Aptarti idėją").click();
+  await askAmber(page);
   await page
     .getByRole("alert")
     .getByText(/nepavyko/)
     .waitFor();
-  await openFold(page, "DI darbų žurnalas");
+  await openInternals(page, stack.url, "Darbų žurnalas");
   const entries = page.locator("li", { hasText: "Atsako laikas" });
   const failed = await entries.nth(0).innerText();
   const done = await entries.nth(1).innerText();
@@ -108,16 +112,18 @@ const readLog = async (page: Page, stack: Stack): Promise<void> => {
   );
   await entries.nth(0).scrollIntoViewIfNeeded();
   await capture(page, "job-log");
+  await openIdea(page, stack, TITLES[0]!);
 };
 
 const waitOffline = async (context: BrowserContext, page: Page, stack: Stack): Promise<void> => {
   const sent = stack.ai.requests.length;
   const answers = await page.getByText(ANSWER).count();
   await context.setOffline(true);
-  await discussButton(page).click();
+  await askAmber(page);
   await page.getByText(/laukia interneto/).waitFor();
   await page.reload();
   await page.getByText(/laukia interneto/).waitFor();
+  await openTab(page, "Aptarimas");
   const sentOffline = stack.ai.requests.length - sent;
   await context.setOffline(false);
   await page.getByText(ANSWER).nth(answers).waitFor();
@@ -136,6 +142,12 @@ const stopOne = async (page: Page, stack: Stack): Promise<void> => {
   await page.waitForTimeout(SLOW_ANSWER_MS + 500);
   check("a stopped job adds no answer", (await page.getByText(ANSWER).count()) === 0);
   await capture(page, "job-stopped");
+  await openInternals(page, stack.url, "Darbų žurnalas");
+  await page.locator("#internals-idea").click();
+  await page.getByRole("option", { name: TITLES[1]! }).click();
+  await page.locator("summary", { hasText: "Darbų žurnalas" }).click();
+  await page.getByText("Sustabdyta", { exact: true }).first().waitFor();
+  check("the log keeps the stopped job", true);
 };
 
 /** One tab starts two jobs, and another tab of the same browser stops both. */

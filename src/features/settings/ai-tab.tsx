@@ -1,5 +1,5 @@
-import { BudgetInput } from "@/features/costs/budget-input";
-import { DownloadedModels } from "@/features/local/downloaded-models";
+import { AutomationSettings } from "@/features/automation/automation-settings";
+import { QualitySettings } from "@/features/routing/quality-settings";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -144,13 +144,11 @@ export const AiTab = () => {
               )}
             </SettingsBlock>
           )}
+          <QualitySettings />
         </SettingsColumn>
         <SettingsColumn>
-          <SettingsBlock title="Biudžetas">
-            <BudgetInput />
-          </SettingsBlock>
+          <AutomationSettings />
           <ThemeSettings />
-          <DownloadedModels />
         </SettingsColumn>
       </SettingsGrid>
       <AdvancedSettings />

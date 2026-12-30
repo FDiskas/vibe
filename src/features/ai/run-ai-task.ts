@@ -43,6 +43,19 @@ const confidenceField = z
   .nullable()
   .describe("How sure you are, from 0 to 1. Below 0.6 when you are unsure.");
 
+/**
+ * OpenAI refuses a request when one property is not required. A `nullish` field already allows null,
+ * so here it only has to be named. The check of the answer still forgives a missing one.
+ */
+const toAnswerSchema = (schema: z.ZodObject): Record<string, unknown> => {
+  const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema, {
+    override: ({ jsonSchema: node }) => {
+      if (node.properties) node.required = Object.keys(node.properties);
+    },
+  });
+  return jsonSchema;
+};
+
 type TaskRequest = Omit<CompletionRequest, "maxTokens" | "thinkingBudget">;
 
 export const toRequest = <Schema extends z.ZodObject>(
@@ -50,10 +63,7 @@ export const toRequest = <Schema extends z.ZodObject>(
   setup: AiSetup,
 ): TaskRequest => {
   const { credential, model, capabilities, language } = setup;
-  const { $schema: _, ...jsonSchema } = z.toJSONSchema(
-    schema.extend({ confidence: confidenceField }),
-  );
-  const output = { name, schema: jsonSchema };
+  const output = { name, schema: toAnswerSchema(schema.extend({ confidence: confidenceField })) };
   const system = [
     "You are Amber, an experienced product analyst who helps one person develop a product idea.",
     instructions,

@@ -3,19 +3,22 @@ import type { Page } from "playwright";
 import { ENDPOINT, installFakeOpenRouter, QWEN, type FakeOpenRouter } from "./fake-openrouter";
 import { check, createCamera, newDevice, PHONE } from "./harness";
 import {
+  askAmber,
   button,
-  chooseTier,
   createIdeaNamed,
   openAdvancedSettings,
-  openFold,
+  openIdea,
+  openInternals,
   openModelList,
-  routeOf,
+  setLevel,
+  setTier,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab } from "./wizard-actions";
 
 const TITLE = "OpenRouter kaina";
-const PAID_ANSWER = "Idėja verta dėmesio";
-const COST_BADGE = /^DI \d/;
+const PAID_ANSWER = "Idėja verta dėmesio. Panašių";
+const ROUNDED_COST = "0,02 €";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FIRST_COST = 0.0123;
 const SECOND_COST = 0.0045;
@@ -71,8 +74,7 @@ const pickQwen = async (page: Page): Promise<void> => {
 
 const discuss = async (page: Page, router: FakeOpenRouter, cost: number, count: number) => {
   router.cost = cost;
-  await chooseTier(page, "Aptarti idėją", "Pagrindinis");
-  await button(page, "Aptarti idėją").click();
+  await askAmber(page);
   await page
     .getByText(PAID_ANSWER)
     .nth(count - 1)
@@ -80,27 +82,28 @@ const discuss = async (page: Page, router: FakeOpenRouter, cost: number, count: 
 };
 
 const readStats = async (page: Page, url: string): Promise<string> => {
-  await page.goto(`${url}/settings/stats`);
+  await page.goto(`${url}/settings/ai`);
+  await openAdvancedSettings(page);
   const block = page.locator("[data-slot=card]", { hasText: "Visų idėjų DI išlaidos" });
   await block.getByText("ECB").or(block.getByText("įrašytas ranka")).first().waitFor();
   return plain(await block.innerText());
 };
 
 const runJobs = async (page: Page, { url }: Stack, router: FakeOpenRouter): Promise<string> => {
+  // Amber must start nothing here, so that the sum holds only the two requests of the test.
+  await setLevel(page, url, "Išjungta");
+  for (const work of ["Idėjos aptarimas", "Atsakymas apie idėją"])
+    await setTier(page, url, { work, tier: "Pagrindinis" });
   await page.goto(url);
   await createIdeaNamed(page, TITLE, "Aprašymas.");
-  await page.getByRole("link", { name: TITLE }).click();
-  await chooseTier(page, "Aptarti idėją", "Pagrindinis");
-  const label = plain(await routeOf(button(page, "Aptarti idėją")));
-  check(
-    "the button shows a price range",
-    new RegExp(`${QWEN} · apie 0,\\d+-0,\\d+ €`).test(label),
-    label,
-  );
+  await openIdea(page, TITLE);
+  await openTab(page, "Aptarimas");
+  const label = plain(await button(page, "Gauti Amber nuomonę").innerText());
+  check("the button shows a rounded price and no model", label.endsWith("· iki 0,01 €"), label);
   await discuss(page, router, FIRST_COST, 1);
   await discuss(page, router, SECOND_COST, 2);
 
-  await openFold(page, "DI darbų žurnalas");
+  await openInternals(page, url, "Darbų žurnalas");
   const entry = page.locator("li", { hasText: "Atsako laikas" }).last();
   await entry.locator("summary", { hasText: "Modeliai, žetonai ir tarifai" }).click();
   const log = plain(await entry.innerText());
@@ -114,17 +117,19 @@ const runJobs = async (page: Page, { url }: Stack, router: FakeOpenRouter): Prom
   await capture(page, "openrouter-log", entry);
 
   const total = plain(euros((FIRST_COST + SECOND_COST) * EUR_PER_USD));
-  const header = plain(await page.getByRole("dialog").getByText(COST_BADGE).innerText());
-  await page.keyboard.press("Escape");
-  await page.getByRole("dialog").waitFor({ state: "detached" });
-  const card = plain(await page.getByText(COST_BADGE).innerText());
+  await page.goto(url);
+  await page.getByRole("button", { name: ROUNDED_COST }).waitFor();
+  check("the card shows the rounded sum of the charges", true, ROUNDED_COST);
   const stats = await readStats(page, url);
   check(
-    "the card, the idea and Stats show the sum of the charges without an unknown part",
-    card === `DI ${total}` && header === card && stats.includes(total) && !stats.includes("+ "),
-    [card, header, total].join(" | "),
+    "the settings show the exact sum without an unknown part",
+    stats.includes(total) && !stats.includes("+ "),
+    total,
   );
-  check("Stats show the rate and its day", stats.includes("1 USD = 0,9379 € · ECB, 2026-12-29"));
+  check(
+    "the settings show the rate and its day",
+    stats.includes("1 USD = 0,9379 € · ECB, 2026-12-29"),
+  );
   await capture(page, "openrouter-stats");
   return total;
 };
@@ -158,7 +163,7 @@ const changeRate = async (page: Page, { url }: Stack): Promise<void> => {
   const field = page.getByLabel(/Savas kursas/);
   await field.fill(MANUAL_RATE);
   await field.blur();
-  await page.getByText("įrašytas ranka").waitFor();
+  await page.getByText("įrašytas ranka").first().waitFor();
   await capture(page, "openrouter-rate", field);
   const stats = await readStats(page, url);
   check(

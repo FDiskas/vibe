@@ -3,11 +3,10 @@ import { ActionButton } from "@/components/action-button";
 import type { JobLog } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { useRequestJob } from "@/features/ai/use-request-job";
-import { describePrice } from "@/features/costs/estimate";
+import { describeRoundedPrice } from "@/features/costs/rounded-price";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
 import type { JobKind } from "@/shared/statuses";
 import { confirmPaid } from "./confirm-paid";
-import { nameModel } from "./describe-route";
 import { Generate } from "./generate";
 import { MissingModelNote } from "./missing-model-note";
 import { tierAbove } from "./policy";
@@ -22,10 +21,8 @@ interface FollowUpActionsProps {
 
 const NO_BREAK_SPACE = "\u00a0";
 
-const labelEscalation = (route: Route): string =>
-  route.estimate === 0
-    ? "Eskaluoti į nemokamą API modelį (0 €)"
-    : `Eskaluoti į mokamą API (${describePrice(route).replaceAll(" ", NO_BREAK_SPACE)})`;
+const labelEscalation = ({ estimate }: Route): string =>
+  `Bandyti su stipresniu modeliu · ${describeRoundedPrice(estimate).replaceAll(" ", NO_BREAK_SPACE)}`;
 
 /** What the user can do after a job did not finish. Nothing here starts without a click. */
 export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => {
@@ -60,7 +57,7 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
           onClick={() => start(plan("local"))}
         >
           <RotateCcwIcon />
-          Bandyti dar kartą lokaliai · {nameModel(plan("local"))}
+          Bandyti dar kartą · nemokamai
         </ActionButton>
       )}
       {!isLocal && (
@@ -79,7 +76,7 @@ export const FollowUpActions = ({ job, kind, ideaId }: FollowUpActionsProps) => 
           type="button"
           variant="outline"
           className="h-auto min-h-11 max-w-full whitespace-normal"
-          disabledReason={hasApi ? null : "Mokamam API pirma nustatykite DI tiekėją"}
+          disabledReason={hasApi ? null : "Pirma nustatykite DI tiekėją"}
           onClick={() => escalate(escalation)}
         >
           <ArrowUpIcon />

@@ -8,8 +8,8 @@ export const OFFLINE_NOTE = "offline";
 
 /** Why an automatic job waits, although nothing else runs. */
 export const WAIT_LABELS = {
-  hidden: "laukia, kol grįšite į kortelę",
-  battery: "laukia įkrovimo",
+  hidden: "pristabdyta: vietinis modelis nedirba, kol atverta kita kortelė",
+  battery: "laukia, kol įkrausite telefoną",
 } as const;
 export type WaitReason = keyof typeof WAIT_LABELS;
 

@@ -21,4 +21,4 @@ Evolu keeps the newest write of each column. A bulk write at start could replace
 - Never write the status alone, or an old value and a new mark mix.
 - `tests/idea-status.test.ts` and `bun run e2e:migration` cover all seven old statuses.
 
-Related: [[calm-layout]], [[evolu-gotchas]]
+Related: [[guided-path]], [[evolu-gotchas]]

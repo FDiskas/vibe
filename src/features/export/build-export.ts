@@ -60,6 +60,9 @@ export const buildExport = (input: ExportInput): string =>
     .join("\n\n")
     .concat("\n");
 
+/** The analysis waits for the user, or it is older than a decision. */
+export type AnalysisDoubt = "unreviewed" | "outdated";
+
 export type ExportWarning =
   | {
       readonly kind: "conflict";
@@ -70,6 +73,7 @@ export type ExportWarning =
   | { readonly kind: "stale-prompt" }
   | { readonly kind: "unconfirmed-description" }
   | { readonly kind: "no-technology" }
+  | { readonly kind: "analysis"; readonly state: AnalysisDoubt }
   | { readonly kind: "open-questions"; readonly count: number }
   | { readonly kind: "unchecked-conflicts"; readonly state: Exclude<ConsistencyState, "fresh"> };
 
@@ -82,6 +86,7 @@ export interface ExportReadiness {
   readonly isPreciseConfirmed: boolean;
   readonly isTechnologyChosen: boolean;
   readonly consistency: ConsistencyState;
+  readonly analysisDoubt?: AnalysisDoubt | null;
 }
 
 /** Tells what the user may want to finish first. A warning never blocks the export. */
@@ -93,10 +98,12 @@ export const findExportWarnings = ({
   isPreciseConfirmed,
   isTechnologyChosen,
   consistency,
+  analysisDoubt = null,
 }: ExportReadiness): ExportWarning[] => [
   ...(isPreciseConfirmed || freshAcceptedText({ idea }) !== null
     ? []
     : [{ kind: "unconfirmed-description" } as const]),
+  ...(analysisDoubt ? [{ kind: "analysis", state: analysisDoubt } as const] : []),
   ...(isTechnologyChosen ? [] : [{ kind: "no-technology" } as const]),
   ...(openQuestions > 0 ? [{ kind: "open-questions", count: openQuestions } as const] : []),
   ...(idea.acceptedPromptMarkdown && idea.acceptedPromptStale
@@ -123,6 +130,10 @@ export const describeWarning = (warning: ExportWarning): string => {
       return "Tikslus aprašymas dar nepatvirtintas";
     case "no-technology":
       return "Technologijos nepasirinktos";
+    case "analysis":
+      return warning.state === "unreviewed"
+        ? "Analizės išvados dar neperžiūrėtos"
+        : "Sprendimai keitėsi po paskutinės analizės";
     case "open-questions":
       return `Yra neišspręstų klausimų: ${warning.count}`;
     case "unchecked-conflicts":

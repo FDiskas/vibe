@@ -1,29 +1,48 @@
 /** Opens every dialog, menu and page at desktop and phone width and looks for cut-off letters. */
 import type { Page } from "playwright";
 import { findClippedText } from "./clipping";
+import { optionsFor, QUESTION_TITLES } from "./fake-ai";
 import { installFakeLocal } from "./fake-local";
 import { check, DESKTOP, newDevice, outDir, PHONE } from "./harness";
 import {
-  addQuestionByHand,
   button,
+  chooseAction,
   configureProvider,
   createIdeaNamed,
-  chooseAction,
-  MORE_ACTIONS,
   openAdvancedSettings,
-  openFold,
-  setStatus,
-  statusButton,
+  openIdea,
+  openInternals,
   openModelList,
+  openStep,
+  statusButton,
 } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab, option, primary, step, waitForQuestion } from "./wizard-actions";
 
 /** "J" reaches out of its box on the left, so it shows a missing padding first. */
 const TITLE = "Jūrų žvejybos jūreivių jungtinė rezervacijos programėlė Jonavoje";
 const TEXT = "Jei jūra rami, jūreivis jungiasi. ".repeat(12);
 const SMALL_PHONE = { width: 320, height: 700 };
 const ANIMATION_MS = 300;
-const FOLD_COUNT = 5;
+const [FIRST, SECOND] = QUESTION_TITLES;
+const CONFLICT = {
+  statementA: optionsFor(FIRST!).options[0]!.decision,
+  labelA: "Q1",
+  statementB: optionsFor(SECOND!).options[0]!.decision,
+  labelB: "Q2",
+  topic: TITLE,
+  recommended: "A",
+  recommendedReason: TEXT,
+};
+const RECOMMENDATION = [
+  {
+    area: "stack",
+    choice: "React 19",
+    alternatives: [{ name: "Svelte 5", tradeOff: TEXT }],
+    tradeOff: TEXT,
+    sources: [],
+  },
+];
 
 const findSidewaysScroll = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
@@ -97,16 +116,6 @@ const openEverything = async (page: Page): Promise<void> => {
   while ((await closed.count()) > 0) await closed.first().click();
 };
 
-const auditFolds = async (page: Page): Promise<void> => {
-  const titles = await page.locator("[data-fold] > h3 button > span:first-of-type").allInnerTexts();
-  check("a ready idea has its folded parts", titles.length === FOLD_COUNT, titles.join(", "));
-  for (const [index, title] of titles.entries()) {
-    await openFold(page, title);
-    await openEverything(page);
-    await audit(page, `idea-${index + 1}`);
-  }
-};
-
 const auditDialog = async (page: Page, name: string): Promise<void> => {
   await page.locator("[role=dialog]").nth(1).waitFor();
   await audit(page, `${name}-dialog`);
@@ -114,27 +123,96 @@ const auditDialog = async (page: Page, name: string): Promise<void> => {
   await page.locator("[role=dialog]").nth(1).waitFor({ state: "detached" });
 };
 
-const importFinding = async (page: Page): Promise<void> => {
-  await button(page, "Importuoti").click();
-  await page
-    .getByLabel("Radiniai JSON formatu")
-    .fill(JSON.stringify([{ title: TITLE, detail: TEXT, fixPrompt: TEXT }]));
-  await page.getByRole("dialog").last().getByRole("button", { name: "Importuoti" }).click();
-  await page.locator("[data-item-status]").scrollIntoViewIfNeeded();
+const auditStep = async (page: Page, name: string): Promise<void> => {
+  await step(page, name).waitFor();
+  await openEverything(page);
+  await audit(page, `step-${name}`);
 };
 
-const auditIdea = async (page: Page, { url }: Stack): Promise<void> => {
-  await page.goto(url);
+const answerQuestions = async (page: Page, { ai }: Stack): Promise<void> => {
+  await audit(page, "step-start");
+  await button(page, "Gauti pirmą klausimą").click();
+  await waitForQuestion(page, FIRST!);
+  await option(page, "Kitaip").click();
+  await auditStep(page, "question");
+  await option(page, "Tik nariai").click();
+  await primary(page).click();
+  await step(page, "description").waitFor();
+  await chooseAction(page, "Ieškoti dar vieno klausimo");
+  await openTab(page, "Žingsnis");
+  await waitForQuestion(page, SECOND!);
+  await primary(page).click();
+  await step(page, "description").waitFor();
+  ai.plantConflict = true;
+  await chooseAction(page, "Tikrinti prieštaravimus");
+  await openTab(page, "Žingsnis");
+  await auditStep(page, "conflict");
+  ai.plantConflict = false;
+  await primary(page).click();
+};
+
+const finishIdea = async (page: Page): Promise<void> => {
+  await button(page, "Paruošti aprašymą").click();
+  await button(page, "Patvirtinti").waitFor();
+  await auditStep(page, "description");
+  await button(page, "Patvirtinti").click();
+  await button(page, "Patikrinti įgyvendinamumą").click();
+  await page.locator("[data-technology-area]").first().waitFor();
+  await auditStep(page, "analysis");
+  await button(page, /^Priimti visas/).click();
+  await auditStep(page, "export");
+  await button(page, "Kopijuoti").click();
+  await openStep(page, "Įgyvendinimas");
+  await page.getByLabel("Produkto adresas").fill(`example.com/${"rezervacija".repeat(8)}`);
+  await button(page, "Įrašyti nuorodą").click();
+  await button(page, "Įrašyti patikros rezultatą").click();
+  const dialog = page.getByRole("dialog").last();
+  await dialog.getByRole("textbox").fill(`- [x] ${TITLE}\n- [ ] ${TEXT}`);
+  await dialog.getByRole("checkbox").nth(1).waitFor();
+  await audit(page, "import-dialog");
+  await dialog.getByRole("button", { name: "Įrašyti punktus (2)" }).click();
+  await page.locator("[data-item-status]").nth(1).waitFor();
+  await auditStep(page, "build");
+  await button(page, "Užbaigti idėją").click();
+  await auditStep(page, "done");
+};
+
+const auditIdea = async (page: Page, stack: Stack): Promise<void> => {
+  stack.ai.conflict = CONFLICT;
+  stack.ai.recommendation = RECOMMENDATION;
+  await page.goto(stack.url);
   await button(page, "Nauja idėja").click();
   await audit(page, "new-idea");
   await page.keyboard.press("Escape");
   await createIdeaNamed(page, TITLE, TEXT);
   await audit(page, "board");
   await auditMenu(page, "idea-menu", () => button(page, /veiksmai/).click());
+  await openIdea(page, TITLE);
+  await answerQuestions(page, stack);
+  await finishIdea(page);
+  await auditMenu(page, "step-list", () => button(page, "Žingsniai").click());
+  await auditMenu(page, "status-list", () => statusButton(page).click());
+  await openTab(page, "Visa idėja");
+  await openEverything(page);
+  await audit(page, "whole-idea");
+  await chooseAction(page, "Įrašyti klausimą pačiam");
+  await auditDialog(page, "question");
+  await openTab(page, "Aptarimas");
+  await openEverything(page);
+  await audit(page, "discussion");
+};
 
-  await page.getByRole("link", { name: TITLE }).click();
-  await audit(page, "idea-default");
-  await openFold(page, "Vidinis kontekstas");
+const auditFailure = async (page: Page, { ai }: Stack): Promise<void> => {
+  ai.failNext("Jungtis nutrūko");
+  await button(page, "Gauti Amber nuomonę").click();
+  await button(page, "Bandyti dar kartą").waitFor();
+  await audit(page, "failed-job");
+};
+
+const auditInternals = async (page: Page, { url }: Stack): Promise<void> => {
+  await page.goto(url);
+  await createIdeaNamed(page, TITLE, TEXT);
+  await openInternals(page, url, "Vidinis kontekstas");
   await page.getByText("Prie aprašymo nėra pridėto vaizdo").waitFor();
   await page.getByText("Dar nėra priimtų sprendimų, kuriuos būtų galima lyginti").waitFor();
   const missingNotes = page.getByText(/^Modelis .* neatsisiųstas/);
@@ -143,29 +221,11 @@ const auditIdea = async (page: Page, { url }: Stack): Promise<void> => {
   const missing = await missingNotes.count();
   check("an action says that its model is missing", missing > 0, `${missing} notes`);
   await auditMenu(page, "tier-menu", () =>
-    page.getByRole("button", { name: "Aptarti idėją · pakopa vienam kartui" }).click(),
+    page
+      .getByRole("button", { name: /pakopa vienam kartui/ })
+      .first()
+      .click(),
   );
-  await addQuestionByHand(page, "Jei jūra audringa, ar jūreivis plaukia?");
-  await setStatus(page, "Paruošta");
-  await auditFolds(page);
-  await auditMenu(page, "status-list", () => statusButton(page).click());
-  await auditMenu(page, "more-actions", () => button(page, MORE_ACTIONS).click());
-  await chooseAction(page, "Klausimas ranka");
-  await auditDialog(page, "question");
-  await button(page, "Eksportuoti").click();
-  await auditDialog(page, "export");
-  await button(page, "Importuoti").click();
-  await auditDialog(page, "import");
-  await importFinding(page);
-  await audit(page, "verification-item");
-  await setStatus(page, "Idėja");
-};
-
-const auditFailure = async (page: Page, { ai }: Stack): Promise<void> => {
-  ai.failNext("Jungtis nutrūko");
-  await button(page, "Aptarti idėją").click();
-  await button(page, "Bandyti dar kartą").waitFor();
-  await audit(page, "failed-job");
 };
 
 const auditSettings = async (page: Page, { url }: Stack): Promise<void> => {
@@ -175,10 +235,6 @@ const auditSettings = async (page: Page, { url }: Stack): Promise<void> => {
     await page.waitForTimeout(2 * ANIMATION_MS);
     if (tab === "ai") await openAdvancedSettings(page);
     await openEverything(page);
-    if (tab === "ai") {
-      await page.getByRole("switch", { name: "Leisti automatinius mokamus darbus" }).click();
-      await page.getByText("Įrašykite mėnesio biudžetą").waitFor();
-    }
     await audit(page, `settings-${tab}`);
   }
   await page.goto(`${url}/settings/ai`);
@@ -203,7 +259,7 @@ const auditFirstRun = async ({ browser, url }: Stack): Promise<void> => {
   await button(page, "Nauja idėja").waitFor();
   await openEverything(page);
   await audit(page, "first-run");
-  await page.goto(`${url}/archive`);
+  await page.goto(`${url}/archyvas`);
   await page.getByText("Archyvas tuščias").waitFor();
   await audit(page, "archive-empty");
 };
@@ -212,6 +268,7 @@ await runWithStack({ name: "clipping", portOffset: 10, hasRelay: false }, async 
   await Promise.all([
     auditFirstRun(stack),
     openConfiguredApp(stack, "clipping-settings").then((page) => auditSettings(page, stack)),
+    openConfiguredApp(stack, "clipping-internals").then((page) => auditInternals(page, stack)),
     openConfiguredApp(stack, "clipping-idea").then(async (page) => {
       await auditIdea(page, stack);
       await auditFailure(page, stack);

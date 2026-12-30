@@ -46,7 +46,7 @@ describe("ideas of the board with seven columns", () => {
     ["ready", "ready", false, true],
     ["analyzing", "ready", false, true],
     ["implementing", "ready", false, true],
-    ["done", "done", false, true],
+    ["done", "done", false, false],
     ["cancelled", "ready", true, true],
   ] as const)("%s opens as %s", async (old, status, isArchived, isImplementing) => {
     const { db, read } = seedEveryStatus();
@@ -158,7 +158,8 @@ test.each([
   ["/idea/abc/cancelled", "/idea/abc"],
   ["/idea/abc", "/idea/abc"],
   ["/analyzing", "/"],
-  ["/archive", "/archive"],
+  ["/archive", "/archyvas"],
+  ["/archyvas", "/archyvas"],
   ["/settings/appearance", "/settings/ai"],
 ])("the address %s leads to %s", (old, current) => {
   expect(canonicalPath(old)).toBe(current);

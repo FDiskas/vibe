@@ -5,7 +5,8 @@ import type { JobLogId } from "@/db/schema";
 import { nowIso, toNumber } from "@/db/values";
 import { forgetInBackground } from "@/features/ai/background/ask-in-background";
 import { capabilitiesFor } from "@/features/ai/execute-call";
-import { paidAutomationBlocker } from "@/features/automation/paid-automation";
+import { announce } from "@/features/automation/events";
+import { BLOCKER_TEXTS, paidAutomationBlocker } from "@/features/automation/paid-automation";
 import { loadPricing } from "@/features/costs/pricing";
 import { loadIdea } from "@/features/board/idea-store";
 import { isPaidJob, parseRoute, type Route } from "@/features/routing/route";
@@ -100,7 +101,7 @@ const checkPaidAutomation = async (db: Db, id: JobLogId, route: Route): Promise<
   const { eurPerUsd } = await loadPricing(db);
   const now = Date.now();
   const blocker = paidAutomationBlocker({ settings, route, jobs: others, eurPerUsd, now });
-  if (blocker) throw new Error(blocker);
+  if (blocker) throw new Error(BLOCKER_TEXTS[blocker]);
 };
 
 interface ExecuteOptions {
@@ -151,11 +152,11 @@ export const executeJob = async (
       await waitUntilOnline(abort.signal);
       await checkPaidAutomation(db, id, route);
     }
-    const { batteryThreshold } = readSettings(await loadAllRows(db, "setting"));
+    const rules = readSettings(await loadAllRows(db, "setting"));
     const result = await takeTurn(
       {
         route,
-        batteryThreshold,
+        rules,
         signal: abort.signal,
         onWait: (note) => db.update("jobLog", { id, status: "queued", startedAt: null, note }),
       },
@@ -183,5 +184,6 @@ export const executeJob = async (
   }
   // The read proves that the result is saved. Until then a reload still needs the stored answer.
   await loadJob(db, id);
+  if (job.ideaId) announce({ event: "job-finished", ideaId: job.ideaId });
   await forgetInBackground(id);
 };

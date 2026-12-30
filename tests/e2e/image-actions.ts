@@ -85,7 +85,7 @@ export const measureStrip = (area: Locator) =>
       const picture = tile.firstElementChild!.getBoundingClientRect();
       return { left: picture.left, top: picture.top, width: picture.width, height: picture.height };
     });
-    const editor = strip.parentElement!.querySelector(".tiptap")?.closest(".rounded-md");
+    const editor = strip.parentElement!.querySelector(".tiptap, textarea")?.closest(".rounded-md");
     return {
       boxes,
       stripLeft: strip.getBoundingClientRect().left,

@@ -11,6 +11,15 @@ import { createMemoryDb } from "./memory-db";
 const META = "Kokie sprendimai jau priimti?";
 const PRODUCT = "Kas gali kviesti narius?";
 
+const OPTIONS = {
+  options: [
+    { label: "Tik autorius", tradeOff: "Saugiau, bet lėčiau", decision: "Kviečia tik autorius." },
+    { label: "Visi nariai", tradeOff: "Greičiau, bet gali prisirinkti svetimų", decision: "Visi." },
+  ],
+  recommended: "Tik autorius",
+  why: "Grupės mažos.",
+};
+
 /** Applies the check and the cleanup of a task to a scripted answer, as the runner does. */
 const answerWith = (answer: object) => {
   const dropped: string[] = [];
@@ -37,8 +46,8 @@ describe("a generated question about the state of the decisions", () => {
   test("is left out of a set, and the others stay", async () => {
     const { titles, dropped } = await run(generateBatch, {
       questions: [
-        { title: META, body: "" },
-        { title: PRODUCT, body: "" },
+        { title: META, body: "", ...OPTIONS },
+        { title: PRODUCT, body: "", ...OPTIONS },
       ],
     });
     expect(titles).toEqual([PRODUCT]);

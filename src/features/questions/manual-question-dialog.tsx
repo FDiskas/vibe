@@ -12,19 +12,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEvolu } from "@/db/evolu";
 import type { IdeaId } from "@/db/schema";
 import { useDraft } from "@/lib/use-draft";
-import type { OpenedDialogProps } from "@/lib/use-opened-dialog";
+import { useOpenedDialog, type OpenedDialogProps } from "@/lib/use-opened-dialog";
 import { addQuestion } from "./question-store";
 
 interface ManualQuestionDialogProps extends OpenedDialogProps {
   readonly ideaId: IdeaId;
 }
 
-export const ManualQuestionDialog = ({
+const ManualQuestionDialog = ({
   ideaId,
   isOpen,
   onOpenChange,
@@ -83,5 +84,23 @@ export const ManualQuestionDialog = ({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+};
+
+/** The way on without Amber: the user writes the question that matters. */
+export const OwnQuestionButton = ({ ideaId }: { readonly ideaId: IdeaId }) => {
+  const dialog = useOpenedDialog();
+  return (
+    <>
+      <Button
+        variant="link"
+        className="px-0 text-muted-foreground"
+        onClick={({ currentTarget }) => dialog.open(currentTarget)}
+      >
+        <PlusIcon />
+        Įrašyti klausimą pačiam
+      </Button>
+      <ManualQuestionDialog ideaId={ideaId} {...dialog.props} />
+    </>
   );
 };

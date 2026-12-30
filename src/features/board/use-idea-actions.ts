@@ -7,6 +7,7 @@ import { notifyWithUndo } from "@/lib/notify";
 import { IDEA_STATUS_LABELS } from "@/shared/statuses";
 import {
   archiveIdea,
+  keepSettled,
   restoreIdea,
   saveIdeaState,
   setIdeaDeleted,
@@ -39,6 +40,7 @@ export const useIdeaActions = (ideas: ReadonlyArray<Idea>): IdeaActions => {
           status: target.status,
           position: targetPosition(ideas, ideaId, target),
         });
+        if (isNewStatus) await keepSettled(db, ideaId);
         if (isNewStatus)
           notifyWithUndo(`Perkelta į „${IDEA_STATUS_LABELS[target.status]}“`, () =>
             saveIdeaState(db, ideaId, idea),

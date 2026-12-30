@@ -24,4 +24,4 @@ updated: 2026-12-30
 - Count bytes from the network apart from stored bytes. Otherwise a resume shows a false speed.
 - `bun run e2e:download` checks places and pixels, and `bun run e2e:network` checks interruptions. Both use a fake worker. After a change in `file-parts.ts`, also run a real download of the small sentence model.
 
-Related: [[local-models]], [[calm-layout]], [[interface-gotchas]]
+Related: [[local-models]], [[guided-path]], [[interface-gotchas]]

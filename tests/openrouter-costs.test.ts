@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { JobLog } from "@/db/rows";
 import type { CompletionRequest } from "@/features/ai/ai-request";
 import { executeCall } from "@/features/ai/execute-call";
-import { summarizeCards } from "@/features/board/card-summary";
 import { charge, type Pricing } from "@/features/costs/charge";
 import { CallCosts, IdeaCosts } from "@/features/costs/cost-view";
 import { describePrice, estimateAccuracy, estimateCost } from "@/features/costs/estimate";
@@ -19,7 +18,7 @@ import { DAY_MS } from "@/lib/refresh";
 import { JOB_LIMITS } from "@/features/routing/job-limits";
 import { routeJob } from "@/features/routing/policy";
 import { readSettings } from "@/features/settings/setting-store";
-import { buildJob, NO_PRICING } from "./builders";
+import { buildJob, cardOf, NO_PRICING } from "./builders";
 import { withFakeProvider } from "./fake-provider";
 import recordedRate from "./fixtures/ecb-usd-rate.json";
 import recordedOffers from "./fixtures/openrouter-endpoints-qwen4.json";
@@ -120,9 +119,7 @@ describe("totals", () => {
 
   test("of the card, the idea and Stats are the sum of the charges, with nothing unknown", () => {
     const jobs = calls.map((call) => jobOf(call));
-    const rows = { questions: [], conflicts: [], items: [], attachments: [] };
-    const card = summarizeCards({ ...rows, jobs, eurPerUsd: 0.5 })("idea-1");
-    expect(card).toMatchObject({ cost: "DI 0,03 €", hasUnknownCost: false });
+    expect(cardOf({ jobs, eurPerUsd: 0.5 }).cost).toBe("0,03 €");
     expect(totalOf(jobs, 0.5)).toBe("0,03 €");
     const detail = createElement(IdeaCosts, { jobs, questions: [], eurPerUsd: 0.5 });
     expect(renderToStaticMarkup(detail)).toContain("0,03 €");

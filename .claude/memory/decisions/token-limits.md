@@ -3,12 +3,13 @@ name: token-limits
 description: Every AI request has a thought budget and an output cap, one schema copy, compact context and honest usage
 keywords: [token, thinking, reasoning, effort, budget, maxOutputTokens, schema, structured output, glossary, usage, promptTokenCount, thoughtSignature, benchmark]
 source: repository owner, spec "cap thinking, remove duplicated schema, honest usage"
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 ### Rule / Fact
 - `src/features/routing/job-limits.ts` holds both limits of each job kind. `providers/thinking.ts` maps the thought limit to the provider, and adds the same room to the output cap, because every provider counts thoughts as output.
 - The schema goes out once. `schema-prompt.ts` writes it as text only when `usesStructuredOutput` is false. Structured output is off by default for custom endpoints and local models.
+- OpenAI refuses a schema (HTTP 400) when one property is not in `required`. `toAnswerSchema` in `run-ai-task.ts` adds every property, so an optional field must be `nullish` or `nullable`, never only `optional`. `tests/job-requests.test.ts` checks each job kind.
 - Lengths stand only in schema descriptions, from `answer-lengths.ts`. Do not add "be concise" to a prompt.
 - Question, suggestion and discussion jobs get compact decisions and term names. Consistency and pre-check get whole text, because they quote it word for word.
 - The AI only adds glossary terms. It does not see the definitions, so it must not change them.

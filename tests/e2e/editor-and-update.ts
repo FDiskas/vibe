@@ -4,8 +4,9 @@ import path from "node:path";
 import { $ } from "bun";
 import type { Page } from "playwright";
 import { check, createCamera, newDevice, outDir } from "./harness";
-import { button, createIdeaNamed, statusButton } from "./page-actions";
+import { button, closeIdea, createIdeaNamed, openIdea, statusButton } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
+import { openTab } from "./wizard-actions";
 
 const NEXT_DIST = path.join(outDir, "next-dist");
 const UPDATE_TIMEOUT = 20_000;
@@ -30,7 +31,8 @@ const pasteHtml = (page: Page, html: string) =>
 
 const editText = async (page: Page): Promise<void> => {
   await createIdeaNamed(page, "Redaktorius");
-  await page.getByRole("link", { name: "Redaktorius" }).click();
+  await openIdea(page, "Redaktorius");
+  await openTab(page, "Visa idėja");
   await button(page, "Redaguoti").click();
   const editor = page.getByRole("textbox", { name: "Aprašymas" });
   await editor.click();
@@ -40,6 +42,7 @@ const editText = async (page: Page): Promise<void> => {
   await page.keyboard.press("Enter");
   await capture(page, "editor");
   await page.reload();
+  await openTab(page, "Visa idėja");
   await editor.locator("table").waitFor();
   check("an unsaved text survives a reload", true);
   await page.getByRole("button", { name: "Įrašyti", exact: true }).first().click();
@@ -66,18 +69,18 @@ const moveByMenu = async (page: Page, url: string): Promise<void> => {
   await page.getByText("Perkelta į „Klausimai“").waitFor();
   await page.getByRole("button", { name: "Atšaukti" }).last().click();
   await page.getByText("Perkelta į „Klausimai“").waitFor({ state: "hidden" });
-  await page.getByRole("link", { name: "Redaktorius" }).click();
+  await openIdea(page, "Redaktorius");
   const status = await statusButton(page).innerText();
   check("the keyboard moves a card and undo returns it", status.includes("Idėja"), status);
-  await page.keyboard.press("Escape");
+  await closeIdea(page);
 };
 
 const deleteAndRestore = async (page: Page): Promise<void> => {
   await button(page, /Idėjos „Redaktorius“ veiksmai/).click();
   await page.getByRole("menuitem", { name: "Į šiukšlinę" }).click();
-  await page.getByRole("link", { name: "Redaktorius" }).waitFor({ state: "detached" });
+  await page.getByRole("link", { name: "Redaktorius" }).first().waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Atšaukti" }).last().click();
-  await page.getByRole("link", { name: "Redaktorius" }).waitFor();
+  await page.getByRole("link", { name: "Redaktorius" }).first().waitFor();
   check("undo brings a deleted idea back", true);
 };
 
@@ -90,7 +93,7 @@ const updateDeployment = async ({ deploy, url }: Stack, page: Page): Promise<voi
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await reloaded;
   const { buildId } = await Bun.file(path.join(NEXT_DIST, "build.json")).json();
-  await page.getByRole("link", { name: "Redaktorius" }).waitFor();
+  await page.getByRole("link", { name: "Redaktorius" }).first().waitFor();
   const worker = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")

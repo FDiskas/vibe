@@ -13,18 +13,17 @@ import {
   card,
   checkText,
   chip,
-  closeIdea,
   focusedLabel,
   goToBoard,
   openApp,
-  openIdea,
+  openJobs,
   openModels,
   pickLargeModel,
   progressbars,
 } from "./download-page";
 import type { FakeLocal } from "./fake-local";
 import { check, createCamera, DESKTOP } from "./harness";
-import { button } from "./page-actions";
+import { button, closeIdea, openIdea } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const MOVED_TOLERANCE_PX = 0.5;
@@ -89,7 +88,8 @@ const checkNothingMoved = async (
     check(
       `${name}, ${width}: nothing moved`,
       moved.length === 0,
-      moved.join("; ") || `${count} boxes`,
+      moved.map((key) => `${key}: ${before[width]![key]} → ${after[width]![key]}`).join("; ") ||
+        `${count} boxes`,
     );
   }
 };
@@ -178,12 +178,20 @@ const walkByKeyboard = async (page: Page): Promise<void> => {
 };
 
 const checkIdea = async (page: Page, before: Record<string, Boxes>): Promise<void> => {
-  await openIdea(page);
+  await openIdea(page, TITLE);
   const dialog = page.getByRole("dialog");
   check(
     "the idea window has no progress bar and no chip",
     (await dialog.locator("[role=progressbar], progress, [data-download-chip]").count()) === 0,
   );
+  await checkText(page, "idea");
+  await capture(page, "download-idea");
+  await checkNothingMoved(page, "idea during the download", before);
+  await closeIdea(page);
+};
+
+const checkJobButton = async (page: Page): Promise<void> => {
+  await openJobs(page);
   const job = button(page, JOB);
   const reasonId = (await job.getAttribute("aria-describedby"))!.split(" ").at(-1);
   const reason = await page.locator(`[id="${reasonId}"]`).innerText();
@@ -192,15 +200,7 @@ const checkIdea = async (page: Page, before: Record<string, Boxes>): Promise<voi
     (await job.isDisabled()) && reason === "Modelis atsisiunčiamas: 34 %",
     reason,
   );
-  await checkText(page, "idea");
-  await job.scrollIntoViewIfNeeded();
-  await capture(page, "download-idea");
-  await page.locator("[data-idea-content]").evaluate((element) => element.scrollTo(0, 0));
-  await closeIdea(page);
-  await page.getByRole("link", { name: TITLE }).click();
-  await page.locator("[data-idea-content]").waitFor();
-  await checkNothingMoved(page, "idea during the download", before);
-  await closeIdea(page);
+  await goToBoard(page);
 };
 
 const queueSecond = async (page: Page, local: FakeLocal): Promise<void> => {
@@ -253,8 +253,7 @@ const useScreens = async (stack: Stack): Promise<void> => {
   const { page, local, script } = await openApp(stack, "download-screens");
   const board = await measureViews(page);
   await capture(page, "download-board-before");
-  await page.getByRole("link", { name: TITLE }).click();
-  await page.locator("[data-idea-content]").waitFor();
+  await openIdea(page, TITLE);
   const idea = await measureViews(page);
   await closeIdea(page);
 
@@ -288,10 +287,11 @@ const useScreens = async (stack: Stack): Promise<void> => {
   await checkNothingMoved(page, "board during the download", board);
   await capture(page, "download-board");
   await checkIdea(page, idea);
+  await checkJobButton(page);
   await walkByKeyboard(page);
   await goToBoard(page);
   await finishOnBoard(page, local, board);
-  await openIdea(page);
+  await openJobs(page);
   check("the job button works after the download", await button(page, JOB).isEnabled());
 };
 

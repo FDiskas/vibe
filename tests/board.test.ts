@@ -1,92 +1,80 @@
 import { describe, expect, test } from "bun:test";
-import { summarizeCards } from "@/features/board/card-summary";
-import { formatShortCost } from "@/features/costs/ledger";
-import { findActiveJob, jobSignalOf } from "@/features/jobs/job-view";
-import { DISMISSED_NOTE } from "@/features/jobs/job-note";
-import { JOB_STUCK_AFTER_MS } from "@/shared/limits";
-import { asId, buildJob } from "./builders";
+import { orderCards, waitingIdeas } from "@/features/board/board-order";
+import { titleFromText } from "@/features/board/idea-title";
+import { nameIdea } from "@/features/board/title-job";
+import type { JobContext } from "@/features/jobs/job-runner";
+import type { Idea } from "@/db/rows";
+import { buildIdea, buildJob, buildQuestion, cardOf } from "./builders";
+import { createMemoryDb } from "./memory-db";
 
-const START = Date.parse("2026-01-01T10:00:00.000Z");
-const NO_ROWS = { questions: [], conflicts: [], items: [], attachments: [], eurPerUsd: 0.9 };
+const open = buildQuestion({ status: "open", decisionMarkdown: null, resolvedAt: null });
 
-describe("unfinished jobs of a card", () => {
-  const ideaJob = buildJob({ id: asId("idea-job") });
-  const questionJob = buildJob({
-    id: asId("question-job"),
-    jobKind: "question-reply",
-    targetId: "question-1",
-  });
-  const otherIdeaJob = buildJob({ id: asId("other"), ideaId: asId("idea-2") });
-  const doneJob = buildJob({ id: asId("done"), status: "done" });
-  const summaryOf = summarizeCards({
-    ...NO_ROWS,
-    jobs: [ideaJob, questionJob, otherIdeaJob, doneJob],
-  });
+const summaryOf = (waiting: string) => (id: string) =>
+  ({ next: { label: "", turn: waiting.includes(id) ? "user" : "amber" } }) as const;
 
-  test("include the idea and its questions, but not other ideas or finished jobs", () => {
-    expect(summaryOf("idea-1").unfinishedJobs).toEqual([ideaJob, questionJob]);
-  });
-  test("are empty for an idea without jobs", () => {
-    expect(summaryOf("idea-3").unfinishedJobs).toEqual([]);
-  });
-});
+const askTitle = async () => ({ title: "„Bėgimo planas“." });
+const nameWith = async (idea: Idea) => {
+  const { db, read } = createMemoryDb({ idea: [idea] });
+  await nameIdea({ db, ideaId: idea.id, ask: askTitle } as unknown as JobContext);
+  return read<Idea>("idea")[0]!.title;
+};
 
-describe("findActiveJob", () => {
-  const waiting = buildJob({ status: "queued", startedAt: null, jobKind: "analysis" });
+describe("a card", () => {
+  const idea = buildIdea({ status: "questions" });
 
-  test("prefers a running job to a waiting one", () => {
-    expect(findActiveJob([waiting, buildJob()], START)).toEqual({
-      kind: "consistency",
-      state: "running",
+  test("names the next step and waits for the user while a question is open", () => {
+    const card = cardOf({
+      idea,
+      questions: [buildQuestion({ position: "Zz" }), { ...open, position: "a1" }],
+    });
+    expect(card).toMatchObject({
+      next: { label: "Atsakyti į klausimą", turn: "user" },
+      stage: "Atsakyta klausimų: 1",
     });
   });
-  test("shows a waiting job when nothing runs", () => {
-    expect(findActiveJob([waiting], START)).toEqual({ kind: "analysis", state: "waiting" });
+  test("tells that Amber works while the next question is on its way", () => {
+    const job = buildJob({ jobKind: "question-generation", status: "running" });
+    expect(cardOf({ idea, questions: [buildQuestion()], jobs: [job] }).next.turn).toBe("amber");
   });
-  test("ignores a job that is stuck", () => {
-    expect(findActiveJob([buildJob()], START + JOB_STUCK_AFTER_MS)).toBeNull();
-  });
-  test("is null without jobs", () => {
-    expect(findActiveJob([], START)).toBeNull();
+  test("asks nothing for a finished idea", () => {
+    expect(cardOf({ idea: buildIdea({ status: "done" }) }).next.turn).toBe("nobody");
   });
 });
 
-describe("jobSignalOf", () => {
-  const failed = buildJob({ id: asId("old"), status: "failed", queuedAt: "2026-01-01T09:00:00Z" });
-  const running = buildJob({ id: asId("new") });
+describe("the order of the cards", () => {
+  const ideas = [
+    { id: "a", position: "a0", status: "questions" },
+    { id: "b", position: "a1", status: "questions" },
+    { id: "c", position: "a2", status: "ready" },
+  ] as unknown as Idea[];
 
-  test("is null without jobs and after a finished job", () => {
-    expect(jobSignalOf([], START)).toBeNull();
-    expect(jobSignalOf([buildJob({ status: "done" })], START)).toBeNull();
+  test("puts the ones that wait for the user first and keeps the own order inside", () => {
+    expect(orderCards(ideas, summaryOf("bc")).map(({ id }) => String(id))).toEqual(["b", "c", "a"]);
   });
-  test("tells about a job that needs the user", () => {
-    expect(jobSignalOf([failed], START)).toBe("problem");
-  });
-  test("a newer attempt replaces the problem", () => {
-    expect(jobSignalOf([failed, running], START)).toBe("active");
-    expect(jobSignalOf([failed, { ...running, status: "done" }], START)).toBeNull();
-  });
-  test("ignores a problem that the user closed", () => {
-    expect(jobSignalOf([{ ...failed, note: DISMISSED_NOTE }], START)).toBeNull();
+  test("offers the idea that is closest to its end as the next one", () => {
+    expect(waitingIdeas(ideas, summaryOf("abc")).map(({ id }) => String(id))).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+    expect(waitingIdeas(ideas, summaryOf(""))).toEqual([]);
   });
 });
 
-const hasCost = (job: ReturnType<typeof buildJob>): boolean =>
-  summarizeCards({ ...NO_ROWS, jobs: [job] })("idea-1").hasCost;
-
-describe("cost on a card", () => {
-  test("shows only when something was paid or its price is unknown", () => {
-    expect(hasCost(buildJob({ status: "queued" }))).toBe(false);
-    expect(hasCost(buildJob({ status: "done", callsJson: null }))).toBe(true);
-  });
-});
-
-describe("the one cost number", () => {
+describe("the title of a new idea", () => {
   test.each([
-    [{ known: 0.84, unknown: 0 }, "DI 0,84 €"],
-    [{ known: 0.84, unknown: 2 }, "DI 0,84 € + nežinoma"],
-    [{ known: 0, unknown: 1 }, "DI 0 € + nežinoma"],
-  ])("%j shows as %s", (cost, text) => {
-    expect(formatShortCost(cost)).toBe(text);
+    ["Bėgimo treneris. Jis sudaro planą.", "Bėgimo treneris"],
+    ["  **Receptai** iš likučių\nAntra eilutė", "Receptai iš likučių"],
+    ["", ""],
+  ])("%j starts as %j", (text, title) => {
+    expect(titleFromText(text)).toBe(title);
+  });
+  test("is never longer than a card can show", () => {
+    expect(titleFromText("žodis ".repeat(40)).length).toBeLessThanOrEqual(61);
+  });
+
+  test("gets better words from Amber, but only while the user did not choose it", async () => {
+    expect(await nameWith(buildIdea({ isTitleGenerated: 1 }))).toBe("Bėgimo planas");
+    expect(await nameWith(buildIdea({ title: "Mano", isTitleGenerated: 0 }))).toBe("Mano");
   });
 });

@@ -6,11 +6,12 @@ import { copyText } from "@/lib/clipboard";
 
 const COPIED_VISIBLE_MS = 2000;
 
-const useCopy = (text: string) => {
+const useCopy = (text: string, onCopied?: () => void) => {
   const [isCopied, setIsCopied] = useState(false);
   const copy = async (): Promise<void> => {
     if (!(await copyText(text))) return;
     setIsCopied(true);
+    onCopied?.();
     setTimeout(() => setIsCopied(false), COPIED_VISIBLE_MS);
   };
   return { copy, icon: isCopied ? <CheckIcon /> : <CopyIcon /> };
@@ -21,12 +22,13 @@ interface CopyProps {
   readonly label: string;
 }
 
-export const CopyButton = ({
-  text,
-  label,
-  ...props
-}: CopyProps & Omit<ComponentProps<typeof Button>, "children" | "onClick">) => {
-  const { copy, icon } = useCopy(text);
+interface CopyButtonProps
+  extends CopyProps, Omit<ComponentProps<typeof Button>, "children" | "onClick"> {
+  readonly onCopied?: () => void;
+}
+
+export const CopyButton = ({ text, label, onCopied, ...props }: CopyButtonProps) => {
+  const { copy, icon } = useCopy(text, onCopied);
   return (
     <Button type="button" onClick={copy} {...props}>
       {icon}

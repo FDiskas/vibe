@@ -1,4 +1,5 @@
 import { isPhone } from "@/features/local/device-info";
+import type { Settings } from "@/features/settings/setting-store";
 import type { WaitReason } from "./job-note";
 
 export interface Battery extends EventTarget {
@@ -50,20 +51,20 @@ export const waitUntilOnline = async (signal: AbortSignal): Promise<void> => {
 export const isTabVisible = (): boolean => document.visibilityState === "visible";
 
 interface ConvenienceOptions {
-  readonly batteryThreshold: number;
+  readonly rules: Pick<Settings, "batteryThreshold" | "pausesWhenHidden">;
   readonly signal: AbortSignal;
   readonly onWait: (reason: WaitReason) => void;
 }
 
-/** Automatic work runs only in a visible tab, and on a phone only with enough power. */
+/** Automatic local work can stop in a hidden tab, and on a phone it needs enough power. */
 export const waitUntilConvenient = async ({
-  batteryThreshold,
+  rules: { batteryThreshold, pausesWhenHidden },
   signal,
   onWait,
 }: ConvenienceOptions): Promise<void> => {
   const battery = isPhone() ? await readBattery() : null;
   const reasonToWait = (): WaitReason | null => {
-    if (!isTabVisible()) return "hidden";
+    if (pausesWhenHidden && !isTabVisible()) return "hidden";
     return battery && !hasEnoughPower(battery, batteryThreshold) ? "battery" : null;
   };
   for (let reason = reasonToWait(); reason; reason = reasonToWait()) {

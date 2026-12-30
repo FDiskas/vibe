@@ -8,17 +8,17 @@ import { describeThread } from "@/features/ai/idea-context";
 import { focusedContext } from "@/features/routing/context";
 import { newTopics } from "./batch-job";
 import { loadIdea } from "@/features/board/idea-store";
-
 import { addNewTerms } from "@/features/glossary/glossary-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
-
 import { isMetaQuestion, NO_META_QUESTIONS } from "./meta-question";
+import { checkOptions, OPTION_RULES, optionFields, toStoredOptions } from "./options-answer";
+import { choicesOf, recommendedOption } from "./question-options";
 import { addQuestion, updateQuestionSuggestion } from "./question-store";
 
 const DOMAIN_MODELING_RULES = `Rules for the product discussion:
 - Sharpen a vague term to one canonical term. Name a conflict with an agreed term at once.
 - Test decisions with concrete edge cases.
-- Name a hard-to-reverse trade-off and its reason once, in the body or the reply, not in the decision.
+- Name a hard-to-reverse trade-off and its reason once, in a trade-off or the reply, not in the decision.
 - A decision is a plain, self-contained product statement. It never says "option A" or "as discussed".
 - Never discuss the final prompt, an export, or wording for an implementing agent.
 - Do not ask about an MVP or about prompt engineering.
@@ -30,25 +30,26 @@ const glossaryField = z
     "Only new domain terms that the decisions use and that are not in the listed glossary terms. Usually empty.",
   );
 
-const checkNextQuestion = (
-  existing: ReadonlyArray<Pick<Question, "title">>,
-  { title }: Pick<Question, "title">,
-): string | null =>
-  isMetaQuestion({ title })
-    ? `Ask about the product, not about the state of the decisions: ${title}`
-    : newTopics(existing, [{ title }]);
-
 const nextQuestionSchema = z.object({
   question: z
     .object({
       title: z.string().describe(LENGTHS.questionTitle),
       body: z.string().describe(LENGTHS.questionBody),
-      suggestedDecision: z.string().describe(LENGTHS.suggestedDecision),
+      ...optionFields,
     })
     .nullable()
     .describe("Null when no serious question remains"),
   glossary: glossaryField,
 });
+type NextQuestion = NonNullable<z.infer<typeof nextQuestionSchema>["question"]>;
+
+const checkNextQuestion = (
+  existing: ReadonlyArray<Pick<Question, "title">>,
+  question: NextQuestion,
+): string | null =>
+  isMetaQuestion({ title: question.title })
+    ? `Ask about the product, not about the state of the decisions: ${question.title}`
+    : (newTopics(existing, [question]) ?? checkOptions(question));
 
 export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
   const [idea, questions, glossary, reports] = await Promise.all([
@@ -64,7 +65,7 @@ export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
     name: "next_question",
     check: ({ question }) => (question ? checkNextQuestion(questions, question) : null),
     schema: nextQuestionSchema,
-    instructions: `Find the ONE most important open question about this product. Do not repeat or reopen a topic that a decision already closes, also when it closes the topic indirectly. Do not repeat the other covered topics. Return null when the remaining details do not change the product in a serious way.\n\n${DOMAIN_MODELING_RULES}`,
+    instructions: `Find the ONE most important open question about this product. Do not repeat or reopen a topic that a decision already closes, also when it closes the topic indirectly. Do not repeat the other covered topics. Return null when the remaining details do not change the product in a serious way. ${OPTION_RULES}\n\n${DOMAIN_MODELING_RULES}`,
     context: [
       await focusedContext(db, idea, questions, glossary),
       ...(blockers ? [`## Blockers from the feasibility analysis\n\n${blockers}`] : []),
@@ -76,7 +77,7 @@ export const generateQuestion: JobHandler = async ({ db, ideaId, ask }) => {
   await addQuestion(db, ideaId, {
     title: answer.question.title,
     bodyMarkdown: answer.question.body,
-    suggestedDecisionMarkdown: answer.question.suggestedDecision,
+    options: toStoredOptions(answer.question),
   });
   return { found: 1 };
 };
@@ -121,7 +122,7 @@ export const replyToQuestion: JobHandler = async ({ db, ideaId, targetId, ask })
         question.title + " " + comments.at(-1)?.bodyMarkdown,
       ),
       `## Current question\n\n### ${question.title}\n\n${question.bodyMarkdown}`,
-      `## Current suggested decision\n\n${question.suggestedDecisionMarkdown ?? "(none)"}`,
+      `## Current suggested decision\n\n${question.decisionMarkdown ?? recommendedOption(choicesOf(question))?.decision ?? "(none)"}`,
       describeThread(comments),
     ].join("\n\n"),
   });

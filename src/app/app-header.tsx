@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { JobQueueButton } from "@/features/jobs/job-queue";
 import { StopAllJobsButton } from "@/features/jobs/stop-all-jobs";
 import { DownloadChip } from "@/features/local/download-chip";
+import { HEADER_ITEM } from "./header-item";
 import { Link } from "./link";
 import { boardPath, settingsPath, type Route } from "./router";
 import { SyncIndicator } from "./sync-indicator";
@@ -25,12 +26,14 @@ export const AppHeader = ({ page }: Pick<Route, "page">) => (
     <div className="ml-auto flex items-center gap-1">
       <DownloadChip />
       <JobQueueButton />
-      <StopAllJobsButton />
+      {/* A phone has no room for it here, so it stands in the queue. */}
+      <StopAllJobsButton className="max-sm:hidden" />
       <SyncIndicator />
       {page !== "settings" && (
-        <Button variant="ghost" size="icon" asChild>
-          <Link href={settingsPath("ai")} aria-label="Nustatymai">
+        <Button variant="ghost" className={HEADER_ITEM} asChild>
+          <Link href={settingsPath("ai")}>
             <SettingsIcon />
+            Nustatymai
           </Link>
         </Button>
       )}

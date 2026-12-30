@@ -6,20 +6,14 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useEvolu } from "@/db/evolu";
-import type { Idea, JobLog } from "@/db/rows";
-import { CostBadge, ImplementingBadge } from "@/features/board/idea-badges";
+import type { Idea } from "@/db/rows";
+import { ImplementingBadge } from "@/features/board/idea-badges";
 import { IdeaStatusMenu } from "@/features/board/idea-menu";
 import { updateIdea } from "@/features/board/idea-store";
 import { IDEA_STATUS_ICONS } from "@/features/board/status-icons";
 import type { IdeaActions } from "@/features/board/use-idea-actions";
-import { ConflictMark, type OpenConflicts } from "@/features/consistency/conflict-mark";
-import { costOfJobs, formatShortCost } from "@/features/costs/ledger";
-import { useExchangeRate } from "@/features/costs/use-exchange-rate";
-import { plural } from "@/lib/plural";
 import { useDraft } from "@/lib/use-draft";
 import { IDEA_STATUS_LABELS } from "@/shared/statuses";
-
-const CONFLICTS = { one: "prieštaravimas", few: "prieštaravimai", other: "prieštaravimų" };
 
 const TitleEditor = ({ idea, onClose }: { readonly idea: Idea; readonly onClose: () => void }) => {
   const db = useEvolu();
@@ -85,21 +79,11 @@ const StatusButton = ({
 
 interface IdeaHeaderProps {
   readonly idea: Idea;
-  readonly jobs: ReadonlyArray<JobLog>;
   readonly actions: IdeaActions;
-  readonly conflictCount: number;
-  readonly onOpenConflicts: OpenConflicts;
 }
 
-export const IdeaHeader = ({
-  idea,
-  jobs,
-  actions,
-  conflictCount,
-  onOpenConflicts,
-}: IdeaHeaderProps) => {
+export const IdeaHeader = ({ idea, actions }: IdeaHeaderProps) => {
   const [isEditing, setIsEditing] = useState(false);
-  const cost = costOfJobs(jobs, useExchangeRate().eurPerUsd);
   return (
     <DialogHeader className="gap-1 border-b px-4 pt-3 pb-2 text-left sm:px-6">
       <div className="flex min-w-0 items-start gap-1 pr-10">
@@ -118,16 +102,12 @@ export const IdeaHeader = ({
           />
         )}
       </div>
-      <DialogDescription className="sr-only">Idėjos aprašymas ir sprendimai</DialogDescription>
+      <DialogDescription className="sr-only">
+        Kitas idėjos žingsnis, visas aprašymas ir aptarimas
+      </DialogDescription>
       <div className="flex flex-wrap items-center gap-x-2 keyboard-open:hidden">
         <StatusButton idea={idea} actions={actions} />
-        {conflictCount > 0 && (
-          <ConflictMark label={plural(conflictCount, CONFLICTS)} onOpen={onOpenConflicts} />
-        )}
         <ImplementingBadge idea={idea} />
-        {(cost.known > 0 || cost.unknown > 0) && (
-          <CostBadge cost={formatShortCost(cost)} hasUnknownCost={cost.unknown > 0} />
-        )}
       </div>
     </DialogHeader>
   );

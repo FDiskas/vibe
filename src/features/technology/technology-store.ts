@@ -2,11 +2,12 @@ import { createIdFromString } from "@evolu/common";
 import type { Db } from "@/db/evolu";
 import { loadIdeaRows } from "@/db/queries";
 import type { Question, TechnologyItem } from "@/db/rows";
-import type { IdeaId, QuestionId, TechnologyItemId } from "@/db/schema";
+import type { IdeaId, QuestionId } from "@/db/schema";
 import { lastPosition, nowIso, positionBetween, toFlag } from "@/db/values";
 import { announce } from "@/features/automation/events";
-import { returnToQuestions, suggestQuestions } from "@/features/questions/question-store";
+import { suggestQuestions } from "@/features/questions/question-store";
 import { TECHNOLOGY_AREA_LABELS } from "@/shared/statuses";
+import { technologyOptions, type TechnologySelection } from "./technology-options";
 import {
   closedAreas,
   listLines,
@@ -17,12 +18,6 @@ import {
 /** The same item always gives the same question, also after a double click or on two devices. */
 const questionIdOf = ({ id }: Pick<TechnologyItem, "id">): QuestionId =>
   createIdFromString<"Question">(`technology:${id}`);
-
-const describeItem = ({ alternativesMarkdown, sourcesMarkdown }: TechnologyItem): string =>
-  [
-    `Alternatyvos:\n\n${alternativesMarkdown}`,
-    ...(sourcesMarkdown ? [`Šaltiniai:\n\n${sourcesMarkdown}`] : []),
-  ].join("\n\n");
 
 /** New items replace the ones that still wait in the same areas. Answered items stay. */
 const saveRecommendation = async (
@@ -48,7 +43,8 @@ const saveRecommendation = async (
       area,
       choice,
       reason: tradeOff,
-      alternativesMarkdown: listLines(alternatives),
+      alternativesMarkdown: listLines(alternatives.map(({ name }) => name)),
+      alternativesJson: JSON.stringify(alternatives),
       sourcesMarkdown: sources.length > 0 ? listLines(sources) : null,
       status: "pending",
       position,
@@ -86,21 +82,24 @@ export const applyTechnology = async (
 /** An accepted item becomes a normal decision with its reason, so every later step uses it. */
 export const acceptItems = (
   db: Db,
-  items: ReadonlyArray<TechnologyItem>,
+  selections: ReadonlyArray<TechnologySelection>,
   questions: ReadonlyArray<Pick<Question, "position">>,
 ): void => {
   let position = lastPosition(questions);
-  for (const item of items) {
-    const { id, ideaId, area, choice, reason, isEdited } = item;
+  for (const { item, choice, reason, isOwnWords } of selections) {
+    const { id, ideaId, area } = item;
+    const isRecommended = choice === item.choice;
     const questionId = questionIdOf(item);
     db.upsert("question", {
       id: questionId,
       ideaId,
       title: TECHNOLOGY_AREA_LABELS[area],
-      bodyMarkdown: describeItem(item),
+      bodyMarkdown: item.sourcesMarkdown ? `Šaltiniai:\n\n${item.sourcesMarkdown}` : "",
+      optionsJson: JSON.stringify(technologyOptions(item)),
       status: "resolved",
       decisionMarkdown: choice,
-      decisionSource: isEdited ? "manual" : "ai-suggested",
+      decisionSource: isOwnWords || item.isEdited ? "manual" : "ai-suggested",
+      isRecommendationAccepted: toFlag(isRecommended && !item.isEdited),
       technologyArea: area,
       adrReason: reason,
       position,
@@ -109,7 +108,7 @@ export const acceptItems = (
     db.update("technologyItem", { id, status: "linked", questionId });
     position = positionBetween(position, null);
   }
-  const ideaId = items[0]?.ideaId;
+  const ideaId = selections[0]?.item.ideaId;
   if (ideaId) announce({ event: "decision-saved", ideaId });
 };
 
@@ -126,29 +125,3 @@ export const rejectItems = (db: Db, items: ReadonlyArray<Pick<TechnologyItem, "i
 
 export const restoreItems = (db: Db, items: ReadonlyArray<Pick<TechnologyItem, "id">>): void =>
   setItemStatus(db, items, "pending");
-
-export const editItem = (
-  db: Db,
-  id: TechnologyItemId,
-  { choice, reason }: Pick<TechnologyItem, "choice" | "reason">,
-): void => {
-  db.update("technologyItem", { id, choice, reason, isEdited: toFlag(true) });
-};
-
-/** Runs only after the user confirms it. The decision then follows the usual discussion. */
-export const turnItemIntoQuestion = async (db: Db, item: TechnologyItem): Promise<void> => {
-  const { id, ideaId, area, choice, reason } = item;
-  const questionId = questionIdOf(item);
-  const questions = await loadIdeaRows(db, "question", ideaId);
-  db.upsert("question", {
-    id: questionId,
-    ideaId,
-    title: `${TECHNOLOGY_AREA_LABELS[area]}: ką rinktis vietoj „${choice}“?`,
-    bodyMarkdown: [reason, describeItem(item)].join("\n\n"),
-    status: "open",
-    technologyArea: area,
-    position: lastPosition(questions),
-  });
-  db.update("technologyItem", { id, status: "linked", questionId });
-  await returnToQuestions(db, ideaId);
-};

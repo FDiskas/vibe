@@ -1,25 +1,30 @@
 import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import { useEvolu } from "@/db/evolu";
+import { automationPlanOf } from "@/features/automation/level";
 import { saveSettings, useSettings } from "@/features/settings/setting-store";
 
-/** The same monthly cap warns in Stats and stops paid automatic jobs. */
+/** The monthly cap of everything that Amber starts by itself. */
 export const BudgetInput = () => {
   const db = useEvolu();
-  const { budget } = useSettings();
+  const { level, cap } = automationPlanOf(useSettings());
   const id = useId();
   return (
     <label htmlFor={id} className="grid gap-1 text-sm">
-      Mėnesio biudžetas (€) · 0 – biudžeto nėra
+      Mėnesio biudžetas (€) · 0 – tik nemokami darbai
       <Input
         id={id}
-        key={budget}
+        key={cap}
         type="number"
+        inputMode="decimal"
         step="any"
         min="0"
-        defaultValue={budget}
+        required
+        defaultValue={cap}
         onBlur={({ target }) => {
-          if (target.validity.valid) saveSettings(db, { budget: Number(target.value) });
+          const budget = Number(target.value);
+          if (!target.validity.valid || budget === cap) return;
+          saveSettings(db, { budget, automationLevel: level, isBudgetAsked: true });
         }}
       />
     </label>

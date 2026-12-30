@@ -13,11 +13,9 @@ import {
   card,
   checkText,
   chip,
-  closeIdea,
   focusedLabel,
   goToBoard,
   openApp,
-  openIdea,
   openModels,
   pickLargeModel,
   picker,
@@ -25,7 +23,7 @@ import {
 } from "./download-page";
 import type { FakeLocal, ScriptedDownload } from "./fake-local";
 import { check, createCamera, DESKTOP, PHONE } from "./harness";
-import { button } from "./page-actions";
+import { button, openInternalPart } from "./page-actions";
 import { runWithStack, type Stack } from "./stack";
 
 const NETWORK_LOSS = { error: "lost", stage: "network" } as const;
@@ -64,15 +62,14 @@ const askAfterRetries = async (page: Page, script: ScriptedDownload): Promise<vo
   check(
     "a lost download shows in the chip and blocks nothing",
     (await page.locator("[data-sonner-toast], [role=alertdialog]").count()) === 0 &&
-      (await page.getByRole("link", { name: TITLE }).isVisible()),
+      (await page.getByRole("link", { name: TITLE, exact: true }).isVisible()),
     await chip(page).innerText(),
   );
-  await openIdea(page);
-  const isWorking = await button(page, JOB).isEnabled();
-  check("local jobs go back to the model that works", isWorking);
-  await closeIdea(page);
   await chip(page).click();
   await card(page).getByRole("button", { name: "Tęsti" }).waitFor();
+  await openInternalPart(page, "Vidinis kontekstas");
+  const isWorking = await button(page, JOB).isEnabled();
+  check("local jobs go back to the model that works", isWorking);
   const text = (await card(page).innerText()).replaceAll("\n", " ");
   check(
     "the card tells the reason, the stored size and the model in use",

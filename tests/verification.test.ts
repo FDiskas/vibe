@@ -49,7 +49,7 @@ describe("parseFindings", () => {
       findings: [{}, {}],
     });
   });
-  test.each(["", "labas", '{"findings":[{"title":" "}]}', '{"kita":1}'])(
+  test.each(["", "  \n ", '{"findings":[{"title":" "}]}', '{"kita":1}'])(
     "explains bad input: %s",
     (text) => {
       expect(parseFindings(text)).toHaveProperty("problem");

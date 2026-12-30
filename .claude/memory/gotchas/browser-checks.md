@@ -19,7 +19,8 @@ Test accounts that reach a real relay stay there. The e2e stack starts its own r
 - `tests/e2e/fixtures/seven-status-backup.json` comes from the version with seven statuses. `e2e:migration` needs its old values, so do not make it again with the current version.
 - `tests/e2e/fake-local.ts` replaces WebGPU and the inference worker. It does not test a real local model.
 - `context.route` does not see requests of the service worker. To fake a real provider address, open the device with `serviceWorkers: "block"`, as `tests/e2e/openrouter.ts` does. The harness gives every device the recorded ECB rate.
-- Text in a closed `<details>` is absent from `innerText`. Open it first (`openBlock`, or `openFold` in an idea), or read `textContent`.
+- Text in a closed `<details>` is absent from `innerText`. Open it first (`openPart` in an idea, `openInternals` in the settings), or read `textContent`.
+- A page load right after an image is added can stop the storing of the image. Close the idea and move inside the app instead.
 - Wait until a dialog is detached before the next click. A click during its exit animation is lost.
 - `getByRole` with a name matches part of the name. An AI button and its tier menu share a label, so use `button()` from `page-actions.ts`. For the provider's model list use `openModelList()`.
 - An open modal dialog hides the page from `getByRole`. If a visible link is "not found", look for an open dialog first.

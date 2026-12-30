@@ -2,7 +2,7 @@ import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
 import { buildIdeaContext } from "@/features/ai/idea-context";
 import { loadIdea } from "@/features/board/idea-store";
-import { buildDecisionSet, decisionSetVersion } from "@/features/consistency/decision-set";
+import { buildDecisionSet, productSetVersion } from "@/features/consistency/decision-set";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import {
   listTechnologyDecisions,
@@ -56,6 +56,6 @@ export const preparePreciseDescription: JobHandler = async ({ db, ideaId, ask })
   await offerProposal(db, ideaId, {
     kind: "precise",
     bodyMarkdown: withTechnologySection(description.trim(), questions),
-    decisionsKey: decisionSetVersion(questions),
+    decisionsKey: productSetVersion(questions),
   });
 };

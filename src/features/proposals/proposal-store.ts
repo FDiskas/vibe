@@ -3,6 +3,7 @@ import { loadIdeaRows } from "@/db/queries";
 import type { Idea, Proposal } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { toFlag } from "@/db/values";
+import { announce } from "@/features/automation/events";
 import { updateDescription } from "@/features/board/idea-store";
 import { normalizeText } from "@/lib/text";
 import type { ProposalKind } from "@/shared/statuses";
@@ -55,12 +56,19 @@ export const offerProposal = async (
   });
 };
 
+interface AcceptedProposal {
+  readonly proposal: Proposal;
+  readonly bodyMarkdown: string;
+  /** The decisions that the user confirms the text for. Left out, those it was made from. */
+  readonly decisionsKey?: string | null;
+}
+
 export const acceptProposal = (
   db: Db,
   idea: Idea,
-  { proposal, bodyMarkdown }: { readonly proposal: Proposal; readonly bodyMarkdown: string },
+  { proposal, bodyMarkdown, decisionsKey = proposal.decisionsKey }: AcceptedProposal,
 ): void => {
-  db.update("proposal", { id: proposal.id, status: "accepted", bodyMarkdown });
+  db.update("proposal", { id: proposal.id, status: "accepted", bodyMarkdown, decisionsKey });
   if (proposal.kind === "export") {
     db.update("idea", {
       id: idea.id,
@@ -68,6 +76,24 @@ export const acceptProposal = (
       acceptedPromptStale: toFlag(false),
     });
   } else updateDescription(db, idea, bodyMarkdown);
+  announce({ event: "inputs-changed", ideaId: idea.id });
+};
+
+/** The user vouches for this text, so it counts as the description of the current decisions. */
+export const confirmDescription = (
+  db: Db,
+  idea: Idea,
+  { bodyMarkdown, decisionsKey }: Required<Pick<NewProposal, "bodyMarkdown" | "decisionsKey">>,
+): void => {
+  db.insert("proposal", {
+    ideaId: idea.id,
+    kind: "precise",
+    bodyMarkdown,
+    status: "accepted",
+    decisionsKey,
+  });
+  updateDescription(db, idea, bodyMarkdown);
+  announce({ event: "inputs-changed", ideaId: idea.id });
 };
 
 export const rejectProposal = (db: Db, { id }: Proposal): void => {
