@@ -3,10 +3,11 @@ import { useMemo, type SyntheticEvent } from "react";
 import { cn } from "cn";
 import { Link } from "@/app/link";
 import { ideaPath } from "@/app/router";
+import { UnlinkedMarkdown } from "@/components/markdown/inline-markdown";
+import { toPlainText } from "@/components/markdown/plain-text";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { Idea } from "@/db/rows";
 import { AttachmentImage } from "@/features/attachments/attachment-image";
-import { toPlainText } from "@/lib/text";
 import type { CardSummary } from "./card-summary";
 import { CostBadge, ImplementingBadge } from "./idea-badges";
 import { IdeaMenu } from "./idea-menu";
@@ -39,7 +40,7 @@ export const IdeaCardContent = ({ idea, summary }: IdeaCardContentProps) => {
             draggable={false}
             className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px] focus-visible:after:ring-ring"
           >
-            {idea.title}
+            <UnlinkedMarkdown markdown={idea.title} />
           </Link>
         </CardTitle>
         {excerpt && (

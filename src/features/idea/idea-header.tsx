@@ -2,6 +2,7 @@ import { ArchiveIcon, CheckIcon, ChevronDownIcon, PencilIcon, XIcon } from "luci
 import { useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { IconButton } from "@/components/icon-button";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -90,7 +91,7 @@ export const IdeaHeader = ({ idea, actions }: IdeaHeaderProps) => {
         <DialogTitle
           className={isEditing ? "sr-only" : "min-w-0 py-2 text-lg leading-snug break-words"}
         >
-          {idea.title}
+          <InlineMarkdown markdown={idea.title} />
         </DialogTitle>
         {isEditing ? (
           <TitleEditor idea={idea} onClose={() => setIsEditing(false)} />

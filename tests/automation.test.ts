@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { automationPlanOf, RECOMMENDED_BUDGET } from "@/features/automation/level";
 import { paidAutomationBlocker } from "@/features/automation/paid-automation";
 import { createScheduler } from "@/features/automation/scheduler";
-import { canBeAutomatic, debounceOf, kindsOf, triggerOf } from "@/features/automation/triggers";
+import {
+  canBeAutomatic,
+  debounceOf,
+  isLocalOnly,
+  isOutdatedBy,
+  kindsOf,
+  triggerOf,
+} from "@/features/automation/triggers";
 import { hasEnoughPower } from "@/features/jobs/job-conditions";
 import { DISMISSED_NOTE, foundNote, SUPERSEDED_NOTE } from "@/features/jobs/job-note";
 import { describeResult } from "@/features/jobs/job-result";
@@ -21,6 +28,7 @@ describe("triggers", () => {
         "embeddings",
         "glossary",
         "idea-reply",
+        "image-description",
         "precise-description",
         "question-generation",
         "question-reply",
@@ -43,6 +51,16 @@ describe("triggers", () => {
     expect(kindsOf("decision-saved").toSorted()).toEqual(["embeddings", "glossary", "summary"]);
     expect(debounceOf("glossary")).toBeGreaterThan(0);
     expect(debounceOf("embeddings")).toBe(0);
+  });
+  test("new images start only their own notes, and only on the device", () => {
+    expect(kindsOf("images-changed")).toEqual(["image-description"]);
+    expect(isLocalOnly("image-description")).toBeTrue();
+  });
+  test("images and text do not make each other's jobs outdated", () => {
+    expect(isOutdatedBy("image-description", "decision-saved")).toBeFalse();
+    expect(isOutdatedBy("title", "images-changed")).toBeFalse();
+    expect(isOutdatedBy("image-description", "images-changed")).toBeTrue();
+    expect(isOutdatedBy("title", "inputs-changed")).toBeTrue();
   });
 });
 

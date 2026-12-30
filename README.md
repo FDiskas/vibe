@@ -62,7 +62,7 @@ To run two projects at once, set another `PORT` in one of them.
 | `bun run build` | Production files in `dist/` |
 | `bun run start` | Production server; needs a build first |
 | `bun run test` | Unit tests |
-| `bun run e2e` | Browser tests with a fake AI provider; needs a build, Docker and Chrome. `E2E_FIRST_PORT` moves them from port 3100. Only `e2e:devices` and `e2e:debug` need Docker. `e2e:wizard` and `e2e:budget` cover the guided path |
+| `bun run e2e` | Browser tests with a fake AI provider; needs a build, Docker and Chrome. `E2E_FIRST_PORT` moves them from port 3100. Only `e2e:devices` and `e2e:debug` need Docker. `e2e:wizard` and `e2e:budget` cover the guided path. `e2e:markdown` checks that no surface shows raw Markdown |
 | `bun run benchmark:tokens` | Tokens of one whole idea, with a simulated Gemini |
 | `bun run benchmark` | Ten-decision browser benchmark with a local test provider |
 | `bun run verify` | Type check, lint, unit tests and build |
@@ -181,11 +181,12 @@ Automation is on by default. Until the user chooses, it runs at the level **Įpr
 | 10 seconds after the last decision | Glossary and summary |
 | The questions end | Precise description, which waits for a confirmation |
 | A message in a discussion | The reply |
+| 5 seconds after the last change of the description images | Image notes, only with a local model that reads images |
 
 - [pipeline.ts](src/features/automation/pipeline.ts) decides from the state of the idea, not from the last event. A job that failed or that the user stopped does not start again by itself.
 - An automatic job shows one line in the wizard, with its time and a stop button. Glossary, summary and title run silently, and only the queue shows them.
 - A job does not start when its price is unknown or when it could exceed the budget. One notice then tells that the automation stopped, and the buttons with a price stay.
-- When a model runs on this device, it does the small jobs for free. Without one they go to the provider, inside the budget. Topic tags and embeddings run only on the device.
+- When a model runs on this device, it does the small jobs for free. Without one they go to the provider, inside the budget. Topic tags, embeddings and image notes run by themselves only on the device.
 - Local jobs run one at a time. **Išplėstiniai → Darbas šiame įrenginyje** sets whether they pause in a hidden tab and at a low battery. Jobs at a provider always continue.
 - **DI darbai** in the header shows the queue, and each job has a stop button. A job whose inputs changed is replaced by a new one.
 - **Išplėstiniai** has a trigger for each job: **Rankinis** (button only), **Automatinis** or **Išjungtas** (not offered).

@@ -1,5 +1,6 @@
 import { RotateCcwIcon } from "lucide-react";
 import { Disclosure } from "@/components/disclosure";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
@@ -23,12 +24,12 @@ const ClosedQuestion = ({ question }: { readonly question: Question }) => {
   };
   return (
     <li className="flex flex-wrap items-center gap-x-2 py-1 text-sm">
-      <span className="min-w-40 flex-1 [overflow-wrap:anywhere]">
-        {question.title}
+      <div className="min-w-40 flex-1 [overflow-wrap:anywhere]">
+        <InlineMarkdown markdown={question.title} />
         {question.decisionMarkdown && (
-          <span className="block text-muted-foreground">{question.decisionMarkdown}</span>
+          <MarkdownView markdown={question.decisionMarkdown} className="text-muted-foreground" />
         )}
-      </span>
+      </div>
       <Button variant="ghost" onClick={reopen}>
         <RotateCcwIcon />
         Atverti iš naujo
@@ -60,7 +61,7 @@ export const IdeaHistory = ({ rows }: { readonly rows: IdeaScreenRows }) => {
           <Disclosure title={`Pradiniai klausimai ir atsakymai (${talked.length})`}>
             <div className="grid min-w-0 pl-6">
               {talked.map(({ id, title, bodyMarkdown }) => (
-                <Disclosure key={id} title={title}>
+                <Disclosure key={id} title={<InlineMarkdown markdown={title} />}>
                   <div className="grid min-w-0 gap-3 pb-3">
                     {bodyMarkdown && <MarkdownView markdown={bodyMarkdown} />}
                     <CommentThread comments={comments.get(id) ?? []} attachments={attachments} />

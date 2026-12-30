@@ -1,5 +1,6 @@
 import { EyeIcon, PencilIcon, RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
@@ -39,10 +40,14 @@ export const DecisionCard = ({ question, onChange, mark }: DecisionCardProps) =>
   };
   return (
     <li data-decision={id} className="grid min-w-0 gap-1 px-4 py-3 text-sm">
-      <p className="text-muted-foreground [overflow-wrap:anywhere]">{title}</p>
+      <p className="text-muted-foreground [overflow-wrap:anywhere]">
+        <InlineMarkdown markdown={title} />
+      </p>
       <MarkdownView markdown={decisionMarkdown ?? ""} className="font-medium" />
       {reason && (
-        <p className="text-muted-foreground [overflow-wrap:anywhere]">Priežastis: {reason}</p>
+        <p className="text-muted-foreground [overflow-wrap:anywhere]">
+          Priežastis: <InlineMarkdown markdown={reason} />
+        </p>
       )}
       {isRecommendationAccepted ? (
         <p className="text-xs text-muted-foreground">Priimta rekomendacija, nieko nekeičiant</p>

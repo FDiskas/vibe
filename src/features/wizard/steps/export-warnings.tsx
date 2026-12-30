@@ -1,5 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
 import { describeWarning, type ExportWarning } from "@/features/export/build-export";
@@ -92,7 +93,10 @@ export const ExportWarnings = ({
           const text = describeWarning(warning);
           return (
             <li key={text} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
-              <span className="min-w-40 flex-1 [overflow-wrap:anywhere]">{text}</span>
+              <InlineMarkdown
+                markdown={text}
+                className="min-w-40 flex-1 [overflow-wrap:anywhere]"
+              />
               <Fix warning={warning} />
             </li>
           );

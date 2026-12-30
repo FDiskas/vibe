@@ -1,4 +1,5 @@
-import { shortenText, toPlainText } from "@/lib/text";
+import { toPlainText } from "@/components/markdown/plain-text";
+import { shortenText } from "@/lib/text";
 
 const TITLE_CHARS = 60;
 

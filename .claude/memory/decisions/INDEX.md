@@ -9,6 +9,7 @@
 - [automation-budget](automation-budget.md) — automation on by default under a monthly cap, levels, blockers. tags: automation, budget, pipeline, trigger
 - [image-strip](image-strip.md) — one tray for all image inputs, staged or stored; equal images, undo and focus rules. tags: attachment, image, thumbnail, undo, paste
 - [description-diff](description-diff.md) — word diff in one block, what counts as a change, a move or formatting. tags: diff, proposal, markdown, summary
+- [markdown-display](markdown-display.md) — one sanitized renderer, view for blocks, lines, links and excerpts, stray marks. tags: markdown, render, sanitize, inline, xss
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay
 - [local-models](local-models.md) — two libraries and why, live catalog, fit is advice, failure and crash rules. tags: webgpu, webllm, transformers, qwen, gemma, vram
 - [model-download](model-download.md) — one progress place plus a chip, resume by parts, one download per browser, notes. tags: download, progress, chip, resume, queue

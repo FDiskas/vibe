@@ -1,4 +1,4 @@
-/** Finds letters that a box cuts off, also when only the ink of a letter leaves its own box. */
+/** Finds text that does not fit: letters that a box cuts off, also when only the ink of a letter leaves its own box. */
 import type { Page } from "playwright";
 
 export const findClippedText = (page: Page): Promise<string[]> =>
@@ -65,3 +65,17 @@ export const findClippedText = (page: Page): Promise<string[]> =>
     }
     return [...found];
   });
+
+export const findSidewaysScroll = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("html, body, main, [role=dialog], [role=dialog] *")]
+      .filter((element) => {
+        const { overflowX } = getComputedStyle(element);
+        const canScroll = overflowX === "auto" || overflowX === "scroll";
+        const isPage = element === document.documentElement;
+        return (canScroll || isPage) && element.scrollWidth > element.clientWidth + 1;
+      })
+      // A phone moves between the columns of the board with a swipe.
+      .filter((element) => !element.closest("pre, .markdown, .tiptap, [data-column-pager]"))
+      .map((element) => `${element.tagName}.${element.className.toString().slice(0, 40)}`),
+  );

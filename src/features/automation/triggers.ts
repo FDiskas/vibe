@@ -10,7 +10,7 @@ export const TRIGGER_LABELS: Record<Trigger, string> = {
 };
 
 export type AutomationEvent =
-  "decision-saved" | "idea-created" | "idea-message" | "question-message";
+  "decision-saved" | "idea-created" | "idea-message" | "images-changed" | "question-message";
 
 interface AutomaticKind {
   /** Null when the state of the idea starts the job, see `pipelineJobs`. */
@@ -24,6 +24,8 @@ interface AutomaticKind {
 const DECISION_DEBOUNCE_MS = 10_000;
 /** A check of each single answer would cost more than one check of several answers. */
 const CHECK_DEBOUNCE_MS = 30_000;
+/** Several images are often added one after the other. */
+const IMAGES_DEBOUNCE_MS = 5_000;
 
 const fromIdeaState = { event: null, debounceMs: 0 } as const;
 
@@ -34,6 +36,11 @@ const AUTOMATIC_KINDS: Partial<Record<JobKind, AutomaticKind>> = {
   summary: { event: "decision-saved", debounceMs: DECISION_DEBOUNCE_MS },
   title: { event: "idea-created", debounceMs: 0 },
   topics: { event: "idea-created", debounceMs: 0, isLocalOnly: true },
+  "image-description": {
+    event: "images-changed",
+    debounceMs: IMAGES_DEBOUNCE_MS,
+    isLocalOnly: true,
+  },
   "idea-reply": { event: "idea-message", debounceMs: 0 },
   "question-reply": { event: "question-message", debounceMs: 0 },
   "question-generation": fromIdeaState,
@@ -51,6 +58,10 @@ export const debounceOf = (kind: JobKind): number => AUTOMATIC_KINDS[kind]?.debo
 
 /** False for a job that the state of the idea starts. */
 export const hasEvent = (kind: JobKind): boolean => Boolean(AUTOMATIC_KINDS[kind]?.event);
+
+/** The notes about images read no text, and no other job reads the images themselves. */
+export const isOutdatedBy = (kind: JobKind, event: string): boolean =>
+  (kind === "image-description") === (event === "images-changed");
 
 export const kindsOf = (event: string): JobKind[] =>
   (Object.keys(AUTOMATIC_KINDS) as JobKind[]).filter(

@@ -1,5 +1,6 @@
 import { Link } from "@/app/link";
 import { ideaPath } from "@/app/router";
+import { UnlinkedMarkdown } from "@/components/markdown/inline-markdown";
 import type { Idea } from "@/db/rows";
 import { plural } from "@/lib/plural";
 import type { CardSummary } from "./card-summary";
@@ -29,7 +30,10 @@ export const WaitingLine = ({ ideas, summaryOf }: WaitingLineProps) => {
         href={ideaPath(first.id)}
         className="inline-flex min-h-11 max-w-full items-center font-medium text-primary underline underline-offset-4"
       >
-        {first.title} – {summaryOf(first.id).next.label.toLocaleLowerCase("lt")}
+        <span>
+          <UnlinkedMarkdown markdown={first.title} /> –{" "}
+          {summaryOf(first.id).next.label.toLocaleLowerCase("lt")}
+        </span>
       </Link>
     </p>
   );

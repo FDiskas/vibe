@@ -1,4 +1,5 @@
 import { ArrowRightIcon } from "lucide-react";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
 import { useIdeaQuestionComments } from "@/db/queries";
@@ -48,7 +49,7 @@ export const QuestionThread = ({ question, jobs, attachments, onChoose }: Questi
   return (
     <div className="grid min-w-0 gap-4">
       <h3 className="text-lg leading-snug font-semibold [overflow-wrap:anywhere]">
-        {question.title}
+        <InlineMarkdown markdown={question.title} />
       </h3>
       <CommentThread comments={comments} attachments={attachments} />
       <JobStatus jobs={jobs} kind="question-reply" targetId={questionId} />

@@ -5,13 +5,14 @@ import type { IdeaId } from "@/db/schema";
 import { SUPERSEDED_NOTE } from "@/features/jobs/job-note";
 import { cancelJobs, enqueueJob, whenIdle, type JobRequest } from "@/features/jobs/job-runner";
 import { isJobUnfinished } from "@/features/jobs/job-view";
+import { needsImageNotes } from "@/features/routing/context";
 import { isAutomatic, parseRoute } from "@/features/routing/route";
 import type { AutomationSignal, ProgressEvent } from "./events";
 import type { AutomationBlocker } from "./paid-automation";
 import { createPipelineRunner } from "./pipeline-runner";
 import { planAutomaticJob } from "./plan-job";
 import { createScheduler } from "./scheduler";
-import { debounceOf, hasEvent, kindsOf } from "./triggers";
+import { debounceOf, hasEvent, isOutdatedBy, kindsOf } from "./triggers";
 
 const isSameWork = (job: JobLog, { kind, ideaId, targetId }: JobRequest): boolean =>
   job.jobKind === kind && job.ideaId === ideaId && job.targetId === targetId;
@@ -34,6 +35,10 @@ const KEEPS_INPUTS: ReadonlySet<AutomationSignal["event"]> = new Set<ProgressEve
   "question-postponed",
 ]);
 
+/** The user can remove the last image, or bring back images that already have their notes. */
+const hasWork = async (db: Db, { kind, ideaId }: JobRequest): Promise<boolean> =>
+  kind !== "image-description" || ideaId === null || needsImageNotes(db, ideaId);
+
 const logError = (error: unknown): void => console.error("Automation failed", error);
 
 /** Starts jobs on events and moves ideas along. Returns a function that ends it. */
@@ -44,6 +49,7 @@ export const startAutomation = (db: Db, onBlocked: (blocker: AutomationBlocker) 
     await whenIdle(request);
     // A newer event came while the outdated job was stopping. Its own run follows.
     if (scheduler.isScheduled(keyOf(request))) return;
+    if (!(await hasWork(db, request))) return;
     const { route } = await planAutomaticJob(db, request.kind);
     if (route) await enqueueJob(db, { ...request, route });
   };
@@ -72,7 +78,9 @@ export const startAutomation = (db: Db, onBlocked: (blocker: AutomationBlocker) 
   const renewJobs = async ({ event, ideaId, targetId = null }: AutomationSignal): Promise<void> => {
     const started = kindsOf(event).map((kind): JobRequest => ({ kind, ideaId, targetId }));
     const isStarted = (request: JobRequest) => started.some((s) => keyOf(s) === keyOf(request));
-    const outdated = (await localAutomaticJobsOf(ideaId)).filter((request) => !isStarted(request));
+    const outdated = (await localAutomaticJobsOf(ideaId)).filter(
+      (request) => isOutdatedBy(request.kind, event) && !isStarted(request),
+    );
     await Promise.all([...started, ...outdated].map(renew));
   };
 

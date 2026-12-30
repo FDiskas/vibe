@@ -6,13 +6,15 @@ import {
   CircleXIcon,
   ExternalLinkIcon,
 } from "lucide-react";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { MarkdownView } from "@/components/markdown/markdown-view";
+import { toPlainText } from "@/components/markdown/plain-text";
 import { Button } from "@/components/ui/button";
 import { countOpenFindings } from "@/features/verification/completion";
 import { sortVerificationItems } from "@/features/verification/prompts";
 import { listTechnologyDecisions } from "@/features/technology/technology-decisions";
 import { plural } from "@/lib/plural";
-import { shortenText, toPlainText } from "@/lib/text";
+import { shortenText } from "@/lib/text";
 import { VERIFICATION_STATUS_LABELS, type VerificationStatus } from "@/shared/statuses";
 import { StepFrame } from "../step-frame";
 import { useWizard } from "../use-wizard";
@@ -39,7 +41,7 @@ const Checklist = () => {
               className={status === "done" ? "size-5 text-primary" : "size-5 text-muted-foreground"}
               aria-hidden
             />
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{title}</span>
+            <InlineMarkdown markdown={title} className="min-w-0 flex-1 [overflow-wrap:anywhere]" />
             <span className="shrink-0 text-muted-foreground">
               {VERIFICATION_STATUS_LABELS[status]}
             </span>
@@ -80,7 +82,8 @@ export const DoneStep = () => {
     >
       <section aria-label="Rezultatas" className="grid min-w-0 gap-3 rounded-lg border p-4">
         <p className="text-sm text-pretty [overflow-wrap:anywhere]">
-          {shortenText(toPlainText(idea.descriptionMarkdown), SUMMARY_CHARS) || idea.title}
+          {shortenText(toPlainText(idea.descriptionMarkdown), SUMMARY_CHARS) ||
+            toPlainText(idea.title)}
         </p>
         {technologies && <MarkdownView markdown={technologies} />}
         {url ? (

@@ -1,4 +1,5 @@
 import { CheckIcon, XIcon } from "lucide-react";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
@@ -41,7 +42,9 @@ export const SuggestedQuestions = ({ idea, questions, onAccepted }: SuggestedQue
           data-question-status="suggested"
           className="grid min-w-0 gap-2 px-4 py-3"
         >
-          <p className="text-sm font-medium [overflow-wrap:anywhere]">{question.title}</p>
+          <p className="text-sm font-medium [overflow-wrap:anywhere]">
+            <InlineMarkdown markdown={question.title} />
+          </p>
           {question.bodyMarkdown && <MarkdownView markdown={question.bodyMarkdown} />}
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void accept(question)}>

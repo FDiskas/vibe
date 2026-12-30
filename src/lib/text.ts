@@ -5,20 +5,6 @@ export const normalizeText = (text: string): string =>
     .replace(/[\s\p{P}\p{S}]+/gu, " ")
     .trim();
 
-const MARKDOWN_SYNTAX: ReadonlyArray<readonly [pattern: RegExp, replacement: string]> = [
-  [/```[\s\S]*?```/g, " "],
-  [/!\[[^\]]*\]\([^)]*\)/g, " "],
-  [/\[([^\]]*)\]\([^)]*\)/g, "$1"],
-  [/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, ""],
-  [/^\s*\|?[\s:|-]+\|?\s*$/gm, " "],
-  [/[*_`~|]/g, ""],
-  [/<[^>]+>/g, " "],
-  [/\s+/g, " "],
-];
-
-export const toPlainText = (markdown: string): string =>
-  MARKDOWN_SYNTAX.reduce((text, [pattern, value]) => text.replace(pattern, value), markdown).trim();
-
 const ELLIPSIS = "…";
 
 /** Cuts at the last whole sentence, or at the last whole word when the first sentence is too long. */

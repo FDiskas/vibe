@@ -2,6 +2,7 @@ import { useEvolu } from "@/db/evolu";
 import { automationPlanOf } from "@/features/automation/level";
 import {
   canBeAutomatic,
+  isLocalOnly,
   TRIGGER_LABELS,
   triggerOf,
   TRIGGERS,
@@ -68,7 +69,7 @@ const useRowNotes = (kind: JobKind): string[] => {
   if (!isPaid || triggerOf(kind, settings.triggers) !== "auto") return notes;
   return [
     ...notes,
-    level !== "off" && cap > 0
+    level !== "off" && cap > 0 && !isLocalOnly(kind)
       ? "Automatiškai naudos mokamą API, kol užteks biudžeto"
       : "Automatiškai veiks tik su pakopa „Lokalus“",
   ];

@@ -1,4 +1,5 @@
 import { CheckIcon, CircleHelpIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
@@ -37,8 +38,12 @@ export const ConflictCard = ({ conflict, rows }: ConflictCardProps) => {
         )}
         {(["A", "B"] as const).map((side) => (
           <div key={side} className="grid gap-1">
-            <p className="font-medium break-words">{conflict[`statement${side}`]}</p>
-            <p className="text-xs">{nameSource(conflict[`source${side}`], rows)}</p>
+            <p className="font-medium break-words">
+              <InlineMarkdown markdown={conflict[`statement${side}`]} />
+            </p>
+            <p className="text-xs">
+              <InlineMarkdown markdown={nameSource(conflict[`source${side}`], rows)} />
+            </p>
             {!review && (
               <Button
                 variant="outline"

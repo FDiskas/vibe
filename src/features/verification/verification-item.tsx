@@ -11,6 +11,7 @@ import { useState } from "react";
 import { cn } from "cn";
 import { CopyIconButton } from "@/components/copy-button";
 import { IconButton } from "@/components/icon-button";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -65,7 +66,7 @@ export const VerificationItemCard = ({ item, attachments }: VerificationItemCard
     <Card className={cn("py-3", status !== "waiting" && "bg-muted/50")} data-item-status={status}>
       <CardContent className="grid min-w-0 gap-3 px-4">
         <h4 className={cn("text-sm font-medium break-words", status === "done" && "line-through")}>
-          {item.title}
+          <InlineMarkdown markdown={item.title} />
         </h4>
         {item.detailMarkdown && <MarkdownView markdown={item.detailMarkdown} />}
         <StoredImageStrip stored={images} />

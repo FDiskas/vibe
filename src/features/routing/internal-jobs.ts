@@ -90,7 +90,7 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
     return { found: ranked.length };
   }
   const visual = kind === "image-description";
-  const hintKey = visual ? await imageKey(db, idea) : key;
+  const hintKey = visual ? await imageKey(db, ideaId) : key;
   const images = visual ? await loadIdeaImages(db, ideaId) : [];
   if (visual && !images.length) throw new Error("Nėra tinkamų vaizdų.");
   const changed =

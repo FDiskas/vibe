@@ -4,6 +4,7 @@ import { loadAllRows, loadChunks, loadIdeaRows } from "@/db/queries";
 import type { Attachment } from "@/db/rows";
 import type { AttachmentId, IdeaId } from "@/db/schema";
 import { toFlag, toNumber } from "@/db/values";
+import { announce } from "@/features/automation/events";
 import { hashBytes } from "@/lib/hash";
 import { THUMBNAIL_MAX_DIMENSION } from "@/shared/limits";
 import type { AttachmentOwnerKind } from "@/shared/statuses";
@@ -90,19 +91,26 @@ const addThumbnail = async (
   });
 };
 
+/** Only the images of the description are reference images. */
+const announceImages = ({ ideaId, ownerKind }: Pick<Attachment, "ideaId" | "ownerKind">): void => {
+  if (ownerKind === "description") announce({ event: "images-changed", ideaId });
+};
+
 export const addAttachment = async (
   db: Db,
   { file, size, sha256, originalByteSize, originalSha256 }: PreparedImage,
   owner: AttachmentOwner,
 ): Promise<AttachmentId> => {
   const isReduced = sha256 !== originalSha256;
-  return insertAttachment(db, file, {
+  const id = await insertAttachment(db, file, {
     ...owner,
     size,
     thumbnailAttachmentId: await addThumbnail(db, file, owner),
     originalByteSize: isReduced ? toNumber(originalByteSize) : null,
     originalSha256: isReduced ? originalSha256 : null,
   });
+  announceImages(owner);
+  return id;
 };
 
 /** The files of one idea, comment or item, without the thumbnails that belong to them. */
@@ -159,6 +167,7 @@ export const removeAttachment = async (db: Db, attachment: Attachment): Promise<
         });
       }
     }
+    announceImages(attachment);
   };
   setDeleted(true);
   return () => setDeleted(false);

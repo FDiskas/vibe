@@ -1,6 +1,7 @@
 import { ListTodoIcon } from "lucide-react";
 import { useState } from "react";
 import { HEADER_ITEM } from "@/app/header-item";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { useAllRows } from "@/db/queries";
@@ -40,7 +41,9 @@ export const JobQueueButton = () => {
           {active.map(({ job, view }) => (
             <li key={job.id} className="py-2 text-sm">
               <p className="font-medium [overflow-wrap:anywhere]">
-                {ideas.find(({ id }) => id === job.ideaId)?.title ?? "Pašalinta idėja"}
+                <InlineMarkdown
+                  markdown={ideas.find(({ id }) => id === job.ideaId)?.title ?? "Pašalinta idėja"}
+                />
               </p>
               <ActiveJob job={job} view={view} now={now} />
             </li>

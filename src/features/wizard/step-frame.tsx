@@ -1,12 +1,13 @@
 import { ArrowLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { Button } from "@/components/ui/button";
 import { AutomationLine } from "./automation-line";
 import { useWizard } from "./use-wizard";
 import { stepKey } from "./wizard-step";
 
 interface StepFrameProps {
-  /** What the user decides or reads here. */
+  /** What the user decides or reads here. It can be a question, so it is Markdown. */
   readonly title: string;
   /** Small text above the title, for example the topic of a contradiction. */
   readonly kicker?: ReactNode;
@@ -36,7 +37,7 @@ export const StepFrame = ({ title, kicker, children, primary, secondary }: StepF
               id="wizard-step-title"
               className="text-xl leading-snug font-semibold text-pretty [overflow-wrap:anywhere]"
             >
-              {title}
+              <InlineMarkdown markdown={title} />
             </h3>
           </div>
           {children}

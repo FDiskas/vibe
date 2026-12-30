@@ -40,11 +40,15 @@ export async function restoreImages(
   );
 }
 
-/** The reference images of an idea in a size that every provider accepts. */
-export const loadIdeaImages = async (db: Db, ideaId: IdeaId): Promise<AiImage[]> => {
-  const attachments = (await loadIdeaRows(db, "attachment", ideaId))
+/** The reference images of an idea that a model can read, at most as many as one request takes. */
+export const readableImagesOf = (attachments: ReadonlyArray<Attachment>): Attachment[] =>
+  attachments
     .filter((attachment) => isIdeaImage(attachment) && canResize(attachment.mimeType))
     .slice(0, MAX_AI_IMAGES);
+
+/** The reference images of an idea in a size that every provider accepts. */
+export const loadIdeaImages = async (db: Db, ideaId: IdeaId): Promise<AiImage[]> => {
+  const attachments = readableImagesOf(await loadIdeaRows(db, "attachment", ideaId));
   const images = await Promise.all(attachments.map((attachment) => prepare(db, attachment)));
   return images.filter((image) => image !== null);
 };

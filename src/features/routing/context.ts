@@ -1,11 +1,13 @@
 import type { Db } from "@/db/evolu";
 import { loadIdeaRows } from "@/db/queries";
 import type { Idea, Question } from "@/db/rows";
+import type { IdeaId } from "@/db/schema";
 import {
   buildCompactContext,
   resolvedQuestions,
   type ContextTerm,
 } from "@/features/ai/idea-context";
+import { readableImagesOf } from "@/features/attachments/ai-images";
 import { isIdeaImage } from "@/features/attachments/attachment-store";
 import { hashText } from "@/lib/hash";
 import { INTERNAL_KINDS } from "@/shared/statuses";
@@ -21,18 +23,26 @@ export const currentKey = async (idea: Idea, questions: readonly Question[]) =>
       questions.map((q) => [q.id, q.status, decisionLine(q)]),
     ]),
   );
-export const imageKey = async (db: Db, idea: Idea) => {
-  const images = (await loadIdeaRows(db, "attachment", idea.id)).filter(isIdeaImage);
-  return hashText(idea.id + images.map((a) => a.sha256).join(","));
+export const imageKey = async (db: Db, ideaId: IdeaId) => {
+  const images = (await loadIdeaRows(db, "attachment", ideaId)).filter(isIdeaImage);
+  return hashText(ideaId + images.map((a) => a.sha256).join(","));
 };
 export const storeHint = async (kind: string, key: string, text: string) => {
   const cache = await caches.open(contextCache);
   await cache.put("/hint/" + kind + "/" + key, new Response(text));
 };
+const findHint = (kind: string, key: string) =>
+  caches.match("/hint/" + kind + "/" + key, { cacheName: contextCache });
 async function readHint(kind: string, key: string) {
-  const response = await caches.match("/hint/" + kind + "/" + key, { cacheName: contextCache });
+  const response = await findHint(kind, key);
   return response?.text() ?? "";
 }
+/** False without a readable image, and when this device already has the notes of these images. */
+export const needsImageNotes = async (db: Db, ideaId: IdeaId): Promise<boolean> => {
+  const images = readableImagesOf(await loadIdeaRows(db, "attachment", ideaId));
+  if (images.length === 0) return false;
+  return !(await findHint("image-description", await imageKey(db, ideaId)));
+};
 const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu));
 export function related(
   questions: readonly Question[],
@@ -78,7 +88,10 @@ export async function focusedContext(
   const order = JSON.parse((await readHint("embeddings", key)) || "[]") as number[];
   const hints = await Promise.all(
     INTERNAL_KINDS.filter((k) => k !== "embeddings").map(async (k) => {
-      const value = await readHint(k, k === "image-description" ? await imageKey(db, idea) : key);
+      const value = await readHint(
+        k,
+        k === "image-description" ? await imageKey(db, idea.id) : key,
+      );
       return value ? `${k}: ${k === "glossary" ? withoutDefinitions(value) : value}` : "";
     }),
   );

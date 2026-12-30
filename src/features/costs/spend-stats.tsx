@@ -1,4 +1,5 @@
 import { Disclosure } from "@/components/disclosure";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { useAllRows } from "@/db/queries";
 import type { JobLog, Question } from "@/db/rows";
 import { JOB_KIND_LABELS } from "@/features/jobs/job-view";
@@ -60,7 +61,11 @@ const IdeaSplit = ({
         return (
           <Disclosure
             key={id}
-            title={`${title} · ${totalOf(ideaJobs, eurPerUsd)}`}
+            title={
+              <>
+                <InlineMarkdown markdown={title} /> · {totalOf(ideaJobs, eurPerUsd)}
+              </>
+            }
             className="pl-4"
           >
             <IdeaCosts

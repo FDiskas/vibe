@@ -68,7 +68,7 @@ const auditLayout = (page: Page) =>
         // A label or a stretched link makes the touch area larger than the control itself.
         if (element.closest("label"))
           return element.closest("label")!.getBoundingClientRect().height < minimum;
-        if (element.closest(".markdown, .tiptap")) return false;
+        if (element.closest(".markdown, .markdown-inline, .tiptap")) return false;
         const isStretched = getComputedStyle(element, "::after").position === "absolute";
         return !isStretched && (height < minimum - 0.5 || width < minimum - 0.5);
       })

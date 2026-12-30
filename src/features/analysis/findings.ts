@@ -1,12 +1,13 @@
-import { shortenText, toPlainText } from "@/lib/text";
+import { toPlainText } from "@/components/markdown/plain-text";
+import { shortenText } from "@/lib/text";
 
 export interface AnalysisFinding {
-  /** Null for the text before the first heading. */
+  /** Markdown of the heading, or null for the text before the first one. */
   readonly title: string | null;
   readonly bodyMarkdown: string;
   /** The gist in one or two lines. */
   readonly gist: string;
-  /** False when the gist already says everything. */
+  /** False when the whole text is as short as a gist. */
   readonly hasMore: boolean;
 }
 
@@ -18,7 +19,7 @@ const toFinding = (title: string | null, lines: ReadonlyArray<string>): Analysis
   const bodyMarkdown = lines.join("\n").trim();
   const text = toPlainText(bodyMarkdown);
   return {
-    title: title && toPlainText(title),
+    title,
     bodyMarkdown,
     gist: shortenText(text, GIST_CHARS),
     hasMore: text.length > GIST_CHARS,

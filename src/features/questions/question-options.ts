@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { toPlainText } from "@/components/markdown/plain-text";
 import type { Question } from "@/db/rows";
-import { normalizeText, shortenText, toPlainText } from "@/lib/text";
+import { normalizeText, shortenText } from "@/lib/text";
 
 const optionSchema = z.object({
   /** A few words that name the choice. */

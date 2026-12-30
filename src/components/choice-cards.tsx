@@ -1,10 +1,13 @@
 import { CheckIcon } from "lucide-react";
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { cn } from "cn";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
+import { toPlainText } from "@/components/markdown/plain-text";
 import { Badge } from "@/components/ui/badge";
 
 export interface Choice {
   readonly id: string;
+  /** Markdown, like the other texts of a choice. */
   readonly label: string;
   /** What the choice gains and costs, in one line. */
   readonly detail?: string | undefined;
@@ -15,7 +18,7 @@ export interface Choice {
 }
 
 interface ChoiceCardsProps {
-  /** Names the group for a screen reader. */
+  /** Names the group for a screen reader, which hears the words without the marks. */
   readonly legend: string;
   readonly choices: ReadonlyArray<Choice>;
   readonly value: string | null;
@@ -90,7 +93,7 @@ export const ChoiceCards = ({
   });
   return (
     <fieldset className="relative min-w-0" data-choice-cards>
-      <legend className="sr-only">{legend}</legend>
+      <legend className="sr-only">{toPlainText(legend)}</legend>
       <div className={cn("grid min-w-0 gap-2", isSideBySide && "sm:grid-cols-2")}>
         {choices.map(({ id, label, detail, recommendation = null, isCurrent = false }, index) => (
           <label
@@ -117,12 +120,16 @@ export const ChoiceCards = ({
             </span>
             <span className="grid min-w-0 flex-1 gap-1 text-sm [overflow-wrap:anywhere]">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="text-base leading-snug font-medium">{label}</span>
+                <InlineMarkdown markdown={label} className="text-base leading-snug font-medium" />
                 {recommendation !== null && <Badge variant="outline">Rekomenduojama</Badge>}
                 {isCurrent && <Badge variant="secondary">Dabartinis</Badge>}
               </span>
-              {detail && <span className="text-muted-foreground">{detail}</span>}
-              {recommendation && <span>Kodėl: {recommendation}</span>}
+              {detail && <InlineMarkdown markdown={detail} className="text-muted-foreground" />}
+              {recommendation && (
+                <span>
+                  Kodėl: <InlineMarkdown markdown={recommendation} />
+                </span>
+              )}
             </span>
           </label>
         ))}

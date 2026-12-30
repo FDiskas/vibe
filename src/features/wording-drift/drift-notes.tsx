@@ -1,3 +1,4 @@
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import type { WordingDifference } from "@/features/consistency/check-record";
 
 interface DriftNotesProps {
@@ -21,10 +22,20 @@ export const DriftNotes = ({ differences }: DriftNotesProps) =>
             key={`${decision}${description}${note}`}
             className="grid gap-1 py-2 [overflow-wrap:anywhere]"
           >
-            <p>{note}</p>
-            <p className="text-xs text-muted-foreground">Sprendimas: {decision}</p>
+            <p>
+              <InlineMarkdown markdown={note} />
+            </p>
             <p className="text-xs text-muted-foreground">
-              {description === null ? "Aprašyme to nėra" : `Aprašyme: ${description}`}
+              Sprendimas: <InlineMarkdown markdown={decision} />
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {description === null ? (
+                "Aprašyme to nėra"
+              ) : (
+                <>
+                  Aprašyme: <InlineMarkdown markdown={description} />
+                </>
+              )}
             </p>
           </li>
         ))}

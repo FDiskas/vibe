@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Disclosure } from "@/components/disclosure";
+import { UnlinkedMarkdown } from "@/components/markdown/inline-markdown";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -67,7 +68,7 @@ export const IdeaInternals = () => {
           <SelectContent>
             {ideas.map(({ id, title }) => (
               <SelectItem key={id} value={id}>
-                {title}
+                <UnlinkedMarkdown markdown={title} />
               </SelectItem>
             ))}
           </SelectContent>

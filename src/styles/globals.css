@@ -142,9 +142,24 @@
   }
 }
 
+/* The parts of Markdown that stand inside a line. Labels and titles use only these. */
+@utility markdown-inline {
+  /* "Bolder" inside a semibold title would be the heaviest weight there is. */
+  & strong,
+  & b {
+    @apply font-bold;
+  }
+  & a[href] {
+    @apply text-primary underline underline-offset-4;
+  }
+  & code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
+  }
+}
+
 /* Markdown looks the same in the editor and in read-only text. */
 @utility markdown {
-  @apply text-sm leading-relaxed break-words;
+  @apply markdown-inline text-sm leading-relaxed break-words;
 
   & > * + * {
     @apply mt-3;
@@ -165,12 +180,6 @@
   }
   & blockquote {
     @apply border-l-2 border-primary/40 pl-3 text-muted-foreground;
-  }
-  & a {
-    @apply text-primary underline underline-offset-4;
-  }
-  & code {
-    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
   }
   & pre {
     @apply rounded-md bg-muted p-3 whitespace-pre-wrap [overflow-wrap:anywhere];

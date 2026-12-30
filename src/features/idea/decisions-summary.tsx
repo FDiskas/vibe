@@ -1,4 +1,6 @@
 import { PencilIcon } from "lucide-react";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
+import { MarkdownView } from "@/components/markdown/markdown-view";
 import { Button } from "@/components/ui/button";
 import type { Question } from "@/db/rows";
 import { ConflictMark, isInConflict } from "@/features/consistency/conflict-mark";
@@ -23,9 +25,11 @@ const OtherQuestion = ({
   if (role === "product") return null;
   return (
     <li data-question-role={role} className="grid min-w-0 gap-1 pt-3 text-sm">
-      <p className="px-4 font-medium [overflow-wrap:anywhere]">{question.title}</p>
+      <p className="px-4 font-medium [overflow-wrap:anywhere]">
+        <InlineMarkdown markdown={question.title} />
+      </p>
       {question.decisionMarkdown ? (
-        <p className="px-4 [overflow-wrap:anywhere]">{question.decisionMarkdown}</p>
+        <MarkdownView markdown={question.decisionMarkdown} className="px-4" />
       ) : (
         <Button variant="ghost" className="ml-1 justify-self-start" onClick={onAnswer}>
           <PencilIcon />

@@ -6,6 +6,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { TextAlign } from "@tiptap/extension-text-align";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { escapeHtml } from "./entities";
 
 const ALIGNED_BLOCKS = ["paragraph", "heading"];
 const SAVED_ALIGNMENTS = new Set(["center", "right"]);
@@ -15,13 +16,6 @@ const MARK_TAGS: Record<string, string> = {
   strike: "s",
   code: "code",
 };
-
-const escapeHtml = (text: string): string =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 
 const inlineToHtml = (node: JSONContent): string => {
   if (node.type === "hardBreak") return "<br>";

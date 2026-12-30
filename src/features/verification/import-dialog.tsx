@@ -2,6 +2,8 @@ import { CheckIcon, FileUpIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ReactElement } from "react";
 import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
+import { toPlainText } from "@/components/markdown/plain-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -44,12 +46,12 @@ const FindingPreview = ({ finding, isKnown, isChosen, onChoose }: FindingPreview
       />
       <span className="grid min-w-0 flex-1 gap-1 [overflow-wrap:anywhere]">
         <span className="flex flex-wrap items-center gap-2 font-medium">
-          {finding.title}
+          <InlineMarkdown markdown={finding.title} />
           {isKnown && <Badge variant="outline">Atnaujinamas</Badge>}
           {finding.isDone && <Badge variant="secondary">Padaryta</Badge>}
         </span>
         {finding.detail && (
-          <span className="line-clamp-3 text-muted-foreground">{finding.detail}</span>
+          <span className="line-clamp-3 text-muted-foreground">{toPlainText(finding.detail)}</span>
         )}
       </span>
     </Label>

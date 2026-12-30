@@ -3,7 +3,9 @@ import { useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { EmptyState } from "@/components/empty-state";
 import { IconButton } from "@/components/icon-button";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { MarkdownView } from "@/components/markdown/markdown-view";
+import { toPlainText } from "@/components/markdown/plain-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -102,19 +104,21 @@ export const GlossarySection = ({ ideaId, glossary }: GlossarySectionProps) => {
             ) : (
               <div className="flex items-start gap-1">
                 <div className="min-w-0 flex-1 py-1.5">
-                  <p className="text-sm font-medium break-words">{term.term}</p>
+                  <p className="text-sm font-medium break-words">
+                    <InlineMarkdown markdown={term.term} />
+                  </p>
                   <MarkdownView
                     markdown={term.definitionMarkdown}
                     className="text-muted-foreground"
                   />
                 </div>
                 <IconButton
-                  label={`Redaguoti „${term.term}“`}
+                  label={`Redaguoti „${toPlainText(term.term)}“`}
                   icon={<PencilIcon />}
                   onClick={() => setEditedId(term.id)}
                 />
                 <IconButton
-                  label={`Pašalinti „${term.term}“`}
+                  label={`Pašalinti „${toPlainText(term.term)}“`}
                   icon={<Trash2Icon />}
                   onClick={() => {
                     setTermDeleted(db, term.id, true);

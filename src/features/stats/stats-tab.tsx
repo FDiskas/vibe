@@ -12,6 +12,7 @@ import { usePublicConfig } from "@/app/public-config";
 import { CopyIconButton } from "@/components/copy-button";
 import { EmptyState } from "@/components/empty-state";
 import { IconButton } from "@/components/icon-button";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,7 +34,12 @@ import { SYNC_LABELS, useLastSyncedAt, useSyncType } from "./use-sync-info";
 const LARGEST_FILES = 5;
 const REFRESH_MS = 10_000;
 
-const Fact = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
+interface FactProps {
+  readonly label: ReactNode;
+  readonly children: ReactNode;
+}
+
+const Fact = ({ label, children }: FactProps) => (
   <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
     <dt className="text-muted-foreground">{label}</dt>
     <dd className="min-w-0 font-medium break-all tabular-nums">{children}</dd>
@@ -189,7 +195,7 @@ const AttachmentsBlock = () => {
         <h3 className="text-sm font-medium">Pagal idėją</h3>
         <dl className="mt-2 grid gap-2">
           {bytesPerIdea(attachments, ideas).map(({ ideaId, title, bytes }) => (
-            <Fact key={ideaId} label={title}>
+            <Fact key={ideaId} label={<InlineMarkdown markdown={title} />}>
               {formatBytes(bytes)}
             </Fact>
           ))}

@@ -1,6 +1,6 @@
 /** Opens every dialog, menu and page at desktop and phone width and looks for cut-off letters. */
 import type { Page } from "playwright";
-import { findClippedText } from "./clipping";
+import { findClippedText, findSidewaysScroll } from "./clipping";
 import { optionsFor, QUESTION_TITLES } from "./fake-ai";
 import { installFakeLocal } from "./fake-local";
 import { check, DESKTOP, newDevice, outDir, PHONE } from "./harness";
@@ -43,20 +43,6 @@ const RECOMMENDATION = [
     sources: [],
   },
 ];
-
-const findSidewaysScroll = (page: Page): Promise<string[]> =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("html, body, main, [role=dialog], [role=dialog] *")]
-      .filter((element) => {
-        const { overflowX } = getComputedStyle(element);
-        const canScroll = overflowX === "auto" || overflowX === "scroll";
-        const isPage = element === document.documentElement;
-        return (canScroll || isPage) && element.scrollWidth > element.clientWidth + 1;
-      })
-      // A phone moves between the columns of the board with a swipe.
-      .filter((element) => !element.closest("pre, .markdown, .tiptap, [data-column-pager]"))
-      .map((element) => `${element.tagName}.${element.className.toString().slice(0, 40)}`),
-  );
 
 /** The page hides or scrolls away a group that is wider than its place, so the page width does not show it. */
 const findWideGroups = (page: Page): Promise<string[]> =>

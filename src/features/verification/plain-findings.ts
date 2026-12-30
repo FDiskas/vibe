@@ -1,4 +1,4 @@
-import { toPlainText } from "@/lib/text";
+import { toPlainText } from "@/components/markdown/plain-text";
 
 interface PlainFinding {
   readonly title: string;

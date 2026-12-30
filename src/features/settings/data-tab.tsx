@@ -1,4 +1,5 @@
 import { ArchiveRestoreIcon, Trash2Icon } from "lucide-react";
+import { UnlinkedMarkdown } from "@/components/markdown/inline-markdown";
 import { Button } from "@/components/ui/button";
 import { useEvolu, useEvoluApp } from "@/db/evolu";
 import { useDeletedIdeas } from "@/db/queries";
@@ -24,7 +25,7 @@ const TrashList = () => {
     <ul className="divide-y">
       {ideas.map(({ id, title }) => (
         <li key={id} className="flex items-center gap-2 text-sm">
-          <span className="-ml-1 min-w-0 flex-1 truncate pl-1">{title}</span>
+          <UnlinkedMarkdown markdown={title} className="-ml-1 min-w-0 flex-1 truncate pl-1" />
           <Button
             variant="ghost"
             onClick={() => {

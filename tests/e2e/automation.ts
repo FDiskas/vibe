@@ -3,6 +3,7 @@ import type { Page } from "playwright";
 import { readDebugEntries } from "./debug-entries";
 import { installFakeLocal, usualAnswer, type FakeLocal } from "./fake-local";
 import { check, createCamera, newDevice } from "./harness";
+import { pick, pngOf, removeButton, undoLast, waitForPreviews } from "./image-actions";
 import {
   addQuestionByHand,
   button,
@@ -35,6 +36,7 @@ const MARKERS = {
   preCheck: "Compare the changed decisions",
   embeddings: "Rank the four",
   reply: "proposedDescription",
+  images: "Describe the reference images",
 };
 const countOf = ({ calls }: FakeLocal, marker: string): number =>
   calls.filter(({ system }) => system.includes(marker)).length;
@@ -158,6 +160,36 @@ const decideInARow = async (page: Page, stack: Stack, local: FakeLocal): Promise
   check("local jobs never run at the same time", local.mostAtOnce === 1, local.mostAtOnce);
 };
 
+/** Waits longer than the quiet time after an image, so a run that should not come would show. */
+const IMAGES_SETTLED_MS = 8000;
+
+const describeImages = async (page: Page, stack: Stack, local: FakeLocal): Promise<void> => {
+  const runs = () => countOf(local, MARKERS.images);
+  const paidBefore = stack.ai.requests.length;
+  await openTab(page, "Visa idėja");
+  const idea = page.getByRole("dialog");
+  await pick(idea, [await pngOf(stack, "pirmas.png", 800), await pngOf(stack, "antras.png", 500)]);
+  await waitForPreviews(idea, 2);
+  await waitForCalls(page, () => runs() > 0);
+  await page.waitForTimeout(IMAGES_SETTLED_MS);
+  check("two new images get their notes in one local run", runs() === 1, runs());
+
+  await removeButton(idea, "antras.png").click();
+  await undoLast(page);
+  await waitForPreviews(idea, 2);
+  await page.waitForTimeout(IMAGES_SETTLED_MS);
+  check("an undo uses the notes that exist", runs() === 1, runs());
+  await removeButton(idea, "antras.png").click();
+  await waitForCalls(page, () => runs() > 1);
+  check("the image that is left gets new notes", runs() === 2, runs());
+
+  await removeButton(idea, "pirmas.png").click();
+  await page.waitForTimeout(IMAGES_SETTLED_MS);
+  const failures = await page.getByText(/Vaizdo aprašymas: nepavyko/).count();
+  check("an idea without images starts nothing and shows no error", runs() === 2 && failures === 0);
+  check("notes about images are never paid", stack.ai.requests.length === paidBefore);
+};
+
 const stopFromQueue = async (page: Page, { url }: Stack, local: FakeLocal): Promise<void> => {
   local.delayMs = SLOW_MS;
   await page.goto(url);
@@ -207,6 +239,7 @@ await runWithStack({ name: "automation", portOffset: 9, hasRelay: false }, async
   await failByItself(page, stack, local);
   await waitWhileHidden(page, local);
   await decideInARow(page, stack, local);
+  await describeImages(page, stack, local);
   await stopFromQueue(page, stack, local);
   await readMarks(page, stack);
   check(

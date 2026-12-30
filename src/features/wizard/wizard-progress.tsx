@@ -1,6 +1,7 @@
 import { CheckIcon, ListIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "cn";
+import { UnlinkedMarkdown } from "@/components/markdown/inline-markdown";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAllRows } from "@/db/queries";
@@ -27,12 +28,17 @@ const useUsualRange = (ideaId: IdeaId) => {
 
 const useStepName = () => {
   const { rows, facts } = useWizard();
-  return (step: WizardStep): string => {
+  return (step: WizardStep): ReactNode => {
     if (step.stage !== "questions") return STAGE_LABELS[step.stage];
     const question = rows.questions.find(({ id }) => id === step.questionId);
     const number = facts.answered.findIndex(({ id }) => id === step.questionId) + 1;
     if (!question) return "Kitas klausimas";
-    return `${number > 0 ? `${number}. ` : ""}${question.title}`;
+    return (
+      <>
+        {number > 0 && `${number}. `}
+        <UnlinkedMarkdown markdown={question.title} />
+      </>
+    );
   };
 };
 

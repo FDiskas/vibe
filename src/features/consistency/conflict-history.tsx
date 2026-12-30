@@ -1,5 +1,6 @@
 import { Undo2Icon } from "lucide-react";
 import { Disclosure } from "@/components/disclosure";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useEvolu } from "@/db/evolu";
@@ -40,9 +41,11 @@ const SettledConflict = ({ conflict, rows }: SettledConflictProps) => {
       </Badge>
       {(["A", "B"] as const).map((side) => (
         <div key={side} className="min-w-0 [overflow-wrap:anywhere]">
-          <p>{conflict[`statement${side}`]}</p>
+          <p>
+            <InlineMarkdown markdown={conflict[`statement${side}`]} />
+          </p>
           <p className="text-xs text-muted-foreground">
-            {nameSource(conflict[`source${side}`], rows)}
+            <InlineMarkdown markdown={nameSource(conflict[`source${side}`], rows)} />
           </p>
         </div>
       ))}

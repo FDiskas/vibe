@@ -1,4 +1,5 @@
 import { Disclosure } from "@/components/disclosure";
+import { InlineMarkdown } from "@/components/markdown/inline-markdown";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { ConflictCard } from "@/features/consistency/conflict-card";
 import { groupConflicts } from "@/features/consistency/open-conflicts";
@@ -32,7 +33,9 @@ export const WholeIdea = ({ onOpenStep }: { readonly onOpenStep: (step: WizardSt
             <dl className="grid min-w-0 gap-2 pb-3 pl-6 text-sm">
               {glossary.map(({ id, term, definitionMarkdown }) => (
                 <div key={id} className="min-w-0 [overflow-wrap:anywhere]">
-                  <dt className="font-medium">{term}</dt>
+                  <dt className="font-medium">
+                    <InlineMarkdown markdown={term} />
+                  </dt>
                   <dd>
                     <MarkdownView markdown={definitionMarkdown} className="text-muted-foreground" />
                   </dd>

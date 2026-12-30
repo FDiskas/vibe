@@ -6,6 +6,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import type { ReactElement } from "react";
+import { toPlainText } from "@/components/markdown/plain-text";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -92,7 +93,11 @@ export const IdeaMenu = ({ idea, actions }: IdeaMenuProps) => (
     idea={idea}
     actions={actions}
     trigger={
-      <Button variant="ghost" size="icon" aria-label={`Idėjos „${idea.title}“ veiksmai`}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Idėjos „${toPlainText(idea.title)}“ veiksmai`}
+      >
         <EllipsisVerticalIcon />
       </Button>
     }

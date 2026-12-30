@@ -1,4 +1,5 @@
 import type { Token, Tokens } from "marked";
+import { decodeEntities } from "@/components/markdown/entities";
 
 export type Mark = "bold" | "italic" | "strike" | "code" | "link";
 
@@ -25,21 +26,6 @@ const TAG_MARKS: Readonly<Record<string, Mark>> = {
   code: "code",
   a: "link",
 };
-const ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  nbsp: " ",
-};
-const MAX_CODE_POINT = 0x10ffff;
-
-const decodeEntities = (text: string): string =>
-  text
-    .replace(/&#(\d{1,7});/g, (source, code: string) =>
-      Number(code) <= MAX_CODE_POINT ? String.fromCodePoint(Number(code)) : source,
-    )
-    .replace(/&(amp|lt|gt|quot|nbsp);/g, (_, name: string) => ENTITIES[name]!);
 
 const withMark = (marks: ReadonlyArray<Mark>, mark: Mark): ReadonlyArray<Mark> =>
   marks.includes(mark) ? marks : [...marks, mark].toSorted();
