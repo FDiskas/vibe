@@ -1,5 +1,5 @@
 import { CheckIcon, PencilIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { cn } from "cn";
 import { ActionButton } from "@/components/action-button";
 import { DraftNote } from "@/components/draft-note";
@@ -10,34 +10,13 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useEvolu } from "@/db/evolu";
 import type { Idea, Proposal } from "@/db/rows";
-import { diffLines } from "@/lib/diff";
+import { ChangesView } from "@/features/description-diff/changes-view";
 import { useDraft } from "@/lib/use-draft";
 import { acceptProposal, rejectProposal } from "./proposal-store";
 
-const PART_STYLES = {
-  same: "text-muted-foreground",
-  added: "bg-primary/10",
-  removed: "bg-destructive/10 line-through decoration-destructive/60",
-} as const;
-const PART_SIGNS = { same: " ", added: "+", removed: "−" } as const;
-
-const DiffView = ({ before, after }: { readonly before: string; readonly after: string }) => {
-  const parts = useMemo(() => diffLines(before, after), [before, after]);
-  return (
-    <div className="grid rounded-md border text-sm">
-      {parts.map(({ kind, text }, index) => (
-        <p key={index} className={cn("flex gap-2 px-3 py-1 break-words", PART_STYLES[kind])}>
-          <span
-            aria-label={kind === "added" ? "Pridėta" : kind === "removed" ? "Pašalinta" : undefined}
-          >
-            {PART_SIGNS[kind]}
-          </span>
-          <span className="min-w-0 flex-1">{text}</span>
-        </p>
-      ))}
-    </div>
-  );
-};
+/** Three tabs with their usual padding are wider than the smallest phone. */
+const NARROW_TAB = "max-[22rem]:px-1";
+const NARROW_CARD = "max-[22rem]:px-4";
 
 interface ProposalPanelProps {
   readonly idea: Idea;
@@ -54,10 +33,10 @@ export const ProposalPanel = ({ idea, proposal, title, original }: ProposalPanel
   const isEmpty = draft.text.trim() === "";
   return (
     <Card className="border-primary/40">
-      <CardHeader>
+      <CardHeader className={NARROW_CARD}>
         <CardTitle className="text-base">{title}</CardTitle>
       </CardHeader>
-      <CardContent className="min-w-0">
+      <CardContent className={cn("min-w-0", NARROW_CARD)}>
         {isEditing ? (
           <div className="grid gap-2">
             <MarkdownEditor label={title} value={draft.text} onChange={draft.setText} />
@@ -66,15 +45,21 @@ export const ProposalPanel = ({ idea, proposal, title, original }: ProposalPanel
         ) : (
           <Tabs defaultValue="result" className="min-w-0">
             <TabsList>
-              <TabsTrigger value="result">Rezultatas</TabsTrigger>
-              <TabsTrigger value="changes">Pakeitimai</TabsTrigger>
-              <TabsTrigger value="original">Dabartinis</TabsTrigger>
+              <TabsTrigger value="result" className={NARROW_TAB}>
+                Rezultatas
+              </TabsTrigger>
+              <TabsTrigger value="changes" className={NARROW_TAB}>
+                Pakeitimai
+              </TabsTrigger>
+              <TabsTrigger value="original" className={NARROW_TAB}>
+                Dabartinis
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="result">
               <MarkdownView markdown={draft.text} />
             </TabsContent>
             <TabsContent value="changes">
-              <DiffView before={original} after={draft.text} />
+              <ChangesView before={original} after={draft.text} />
             </TabsContent>
             <TabsContent value="original">
               <MarkdownView markdown={original} />
@@ -82,7 +67,7 @@ export const ProposalPanel = ({ idea, proposal, title, original }: ProposalPanel
           </Tabs>
         )}
       </CardContent>
-      <CardFooter className="flex-wrap gap-2">
+      <CardFooter className={cn("flex-wrap gap-2", NARROW_CARD)}>
         <ActionButton
           variant="outline"
           disabledReason={isEmpty ? "Aprašymas tuščias" : null}

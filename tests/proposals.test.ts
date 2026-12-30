@@ -6,7 +6,6 @@ import {
   isPreciseConfirmed,
   isRejectedBefore,
 } from "@/features/proposals/proposal-store";
-import { diffLines } from "@/lib/diff";
 import { buildProposal, buildQuestion, buildTerm } from "./builders";
 
 test("a rejected proposal is recognised and not offered again", () => {
@@ -33,15 +32,6 @@ test("a precise description is confirmed only for the current decisions", () => 
     false,
   );
   expect(isPreciseConfirmed([{ ...accepted, status: "pending" }], questions)).toBe(false);
-});
-
-test("the diff marks changed lines and ignores empty ones", () => {
-  expect(diffLines("a\n\nb\nc", "a\nx\nc")).toEqual([
-    { kind: "same", text: "a" },
-    { kind: "removed", text: "b" },
-    { kind: "added", text: "x" },
-    { kind: "same", text: "c" },
-  ]);
 });
 
 describe("findNewTerms", () => {

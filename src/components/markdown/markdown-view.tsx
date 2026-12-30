@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useMemo } from "react";
 import { cn } from "cn";
+import { MARKDOWN_OPTIONS } from "./markdown-options";
 
 const purifier = DOMPurify(window);
 purifier.addHook("afterSanitizeAttributes", (node) => {
@@ -28,10 +29,7 @@ const PURIFY_OPTIONS = {
 };
 
 export const renderMarkdown = (markdown: string): string =>
-  purifier.sanitize(
-    marked.parse(markdown, { async: false, gfm: true, breaks: true }),
-    PURIFY_OPTIONS,
-  );
+  purifier.sanitize(marked.parse(markdown, { async: false, ...MARKDOWN_OPTIONS }), PURIFY_OPTIONS);
 
 interface MarkdownViewProps {
   readonly markdown: string;
