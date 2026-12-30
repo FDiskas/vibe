@@ -1,4 +1,5 @@
 import type { JobLog } from "@/db/rows";
+import { checkRecordOf } from "@/features/consistency/check-record";
 import type { JobKind } from "@/shared/statuses";
 import { foundIn } from "./job-note";
 
@@ -20,13 +21,18 @@ const RESULT_TEXTS: Partial<Record<JobLog["jobKind"], ResultText>> = {
   "question-batch": { finished: "Klausimų ruošimas baigtas", none: "naujų klausimų nėra" },
   "question-generation": { finished: "Klausimo ruošimas baigtas", none: "naujų klausimų nėra" },
   consistency: { finished: "Prieštaravimų patikra baigta", none: "prieštaravimų nerasta" },
+  "wording-drift": { finished: "Formuluočių patikra baigta", none: "skirtumų nerasta" },
   technology: { finished: "Technologijų palyginimas baigtas", none: "naujų pasiūlymų nėra" },
 } satisfies Partial<Record<JobKind, ResultText>>;
 
 /** Says that a job is done, or null when its result is already plain to see. */
-export const describeResult = ({ jobKind, note }: JobLog): string | null => {
+export const describeResult = (job: JobLog): string | null => {
+  const { jobKind, note } = job;
   const text = RESULT_TEXTS[jobKind];
   const found = foundIn(note);
   if (!text || found === null) return null;
-  return `${text.finished}: ${found === 0 ? text.none : `rasta ${found}`}`;
+  const record = checkRecordOf(job);
+  const toVerify = record?.check === "contradictions" ? record.toVerify : 0;
+  const result = found === 0 ? text.none : `rasta ${found}`;
+  return `${text.finished}: ${result}${toVerify > 0 ? `, patikrinti patiems: ${toVerify}` : ""}`;
 };

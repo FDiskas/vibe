@@ -32,8 +32,8 @@ export const IdeaMain = ({ rows, openConflicts, onOpenConflicts }: IdeaMainProps
   const conflictMarks = { openConflicts, onOpenConflicts };
   return (
     <div className="grid min-w-0 gap-6 pb-6">
-      <DescriptionSection {...rows} {...conflictMarks} />
-      <PreciseSection {...rows} />
+      <DescriptionSection {...rows} />
+      <PreciseSection {...rows} onOpenConflicts={onOpenConflicts} />
       {suggested.length > 0 && (
         <SectionBlock title="Siūlomi klausimai">
           <SuggestedQuestions idea={idea} questions={suggested} />

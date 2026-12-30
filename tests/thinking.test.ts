@@ -75,7 +75,7 @@ test("the budgets of the jobs stay inside the agreed ranges", () => {
   expect(budgets).toMatchObject({
     "idea-discussion": 1024,
     suggestion: 1024,
-    consistency: 2048,
+    consistency: 4096,
     "precise-description": 4096,
     analysis: 8192,
   });

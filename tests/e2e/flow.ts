@@ -178,6 +178,8 @@ const answerQuestions = async (page: Page): Promise<void> => {
   await page.waitForTimeout(1500);
   const framesGone = await stopWatching();
   check("a new question does not reload the window", framesGone === 0, `${framesGone} frames`);
+  await button(page, "Priimti").click();
+  await page.locator('[data-question-status="resolved"]').nth(1).waitFor();
   check("the consistency check does not start by itself", consistencyRequests().length === 0);
   await chooseAction(page, CHECK);
   const mark = page.getByRole("button", { name: "1 prieštaravimas" });
@@ -190,10 +192,11 @@ const answerQuestions = async (page: Page): Promise<void> => {
       ({ user }) =>
         !user.includes("Supratau") &&
         !user.includes("Tik nariai.\n") &&
-        !user.includes("Idėja verta"),
+        !user.includes("Idėja verta") &&
+        !user.includes("Klientai rezervuoja laiką internetu"),
     );
   check(
-    "5 the consistency request has no transcript",
+    "5 the consistency request has no transcript and no description",
     isClean,
     `${checks.length} request, ${checks.at(-1)?.user.length} chars`,
   );
@@ -206,8 +209,6 @@ const answerQuestions = async (page: Page): Promise<void> => {
   await button(page, "Tai ne prieštaravimas").click();
   await mark.waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
-  await button(page, "Priimti").click();
-  await page.locator('[data-question-status="resolved"]').nth(1).waitFor();
   await next.click();
   await button(page, PREPARE).waitFor();
   check("the description is the next step when no question is left", true);
@@ -228,7 +229,11 @@ const exportText = async (page: Page): Promise<void> => {
   await page.getByText("Aprašymas patvirtintas ir atitinka").waitFor();
   const checksBefore = consistencyRequests().length;
   await button(page, "Eksportuoti").click();
-  await page.getByText("Idėja keitėsi po paskutinės prieštaravimų patikros").waitFor();
+  await page.getByText("Technologijos nepasirinktos").waitFor();
+  check(
+    "a new description does not make the check out of date",
+    (await page.getByText(/keitėsi po paskutinės prieštaravimų patikros/).count()) === 0,
+  );
   const download = page.waitForEvent("download");
   await page
     .getByRole("dialog")

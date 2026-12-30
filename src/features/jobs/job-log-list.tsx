@@ -1,4 +1,5 @@
 import { Disclosure } from "@/components/disclosure";
+import { CheckDetails } from "@/features/consistency/check-details";
 import { CallCosts, Reasons } from "@/features/costs/cost-view";
 import { callsOf, isFromCache, totalOf } from "@/features/costs/ledger";
 import { useExchangeRate } from "@/features/costs/use-exchange-rate";
@@ -89,6 +90,7 @@ const JobLogEntry = ({ job, now, eurPerUsd }: JobLogEntryProps) => {
         <Metric label="Atsako laikas" value={describeResponseTime(job, view, now)} />
       </dl>
       {result && <p>{result}</p>}
+      <CheckDetails job={job} />
       <Reasons job={job} />
       {callsOf(job).length > 0 && (
         <Disclosure title="Modeliai, žetonai ir tarifai">

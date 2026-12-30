@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import type { AnalysisReport, Idea, Question, TechnologyItem } from "@/db/rows";
 import { analyzeIdea, cleanCorrection } from "@/features/analysis/analysis-job";
 import { describeBlockers } from "@/features/analysis/analysis-context";
-import { buildConsistencyContext } from "@/features/consistency/consistency-context";
 import { buildExport } from "@/features/export/build-export";
 import type { JobContext } from "@/features/jobs/job-runner";
 import { preparePreciseDescription } from "@/features/proposals/precise-description-job";
@@ -323,10 +322,6 @@ describe("the technology section of a text", () => {
   test("never touches a text or a code block of the user", () => {
     const own = "## Technologijos\n\nReact\n\n```\n## Pasirinktos technologijos\n```\n";
     expect(withoutTechnologySection(own)).toBe(own);
-  });
-  test("is no source of contradictions with the decision that it repeats", () => {
-    const input = { idea: { descriptionMarkdown: withSection }, questions: [], glossary: [] };
-    expect(buildConsistencyContext(input).text).not.toContain("React");
   });
 });
 

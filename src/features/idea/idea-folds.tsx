@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { AnalysisSection } from "@/features/analysis/analysis-section";
 import { ConflictHistory } from "@/features/consistency/conflict-history";
-import { isSettled } from "@/features/consistency/conflict-identity";
+import { groupConflicts } from "@/features/consistency/open-conflicts";
 import { GlossarySection } from "@/features/glossary/glossary-section";
 import { JobLogList } from "@/features/jobs/job-log-list";
 import { pendingProposal } from "@/features/proposals/proposal-store";
@@ -35,6 +35,7 @@ const countNote = (label: string, count: number): string | null =>
 export const IdeaFolds = ({ rows, choices, onChoose }: IdeaFoldsProps) => {
   const { idea, items, comments, proposals, questions, glossary, conflicts } = rows;
   const report = rows.reports.at(-1);
+  const { closed } = groupConflicts(conflicts, questions);
   const isBuildable = idea.status === "ready" || idea.status === "done";
   const waiting = items.filter(({ status }) => status === "waiting").length;
   const hasDescriptionProposal = pendingProposal(proposals, "description") !== null;
@@ -94,7 +95,7 @@ export const IdeaFolds = ({ rows, choices, onChoose }: IdeaFoldsProps) => {
       <FoldSection {...fold("context")} title="Vidinis kontekstas" icon={CpuIcon}>
         <h4 className="text-sm font-semibold">Žodynas</h4>
         <GlossarySection ideaId={idea.id} glossary={glossary} />
-        <ConflictHistory conflicts={conflicts.filter(isSettled)} rows={{ questions, glossary }} />
+        <ConflictHistory conflicts={closed} rows={{ questions, glossary }} />
         <h4 className="text-sm font-semibold">DI pagalbiniai duomenys</h4>
         <InternalTools {...rows} />
       </FoldSection>

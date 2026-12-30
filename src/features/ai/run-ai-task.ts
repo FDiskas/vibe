@@ -19,6 +19,8 @@ export interface AiTask<Schema extends z.ZodObject> {
   readonly check?: (result: z.infer<Schema>) => string | null;
   /** Runs after the check. It drops a bad part, so a paid answer is not lost for it. */
   readonly clean?: (result: z.infer<Schema>) => CleanAnswer<z.infer<Schema>>;
+  /** True when the user will verify an unsure answer, so it needs no second attempt. */
+  readonly acceptsUnsure?: (result: z.infer<Schema>) => boolean;
   /** The part of the context that decides the answer. Two equal ones share a stored answer. */
   readonly cacheContext?: string;
   readonly name: string;
@@ -29,7 +31,7 @@ export interface AiTask<Schema extends z.ZodObject> {
   readonly webSearch?: boolean;
 }
 
-const MIN_CONFIDENCE = 0.6;
+export const MIN_CONFIDENCE = 0.6;
 
 const LANGUAGE_RULES = {
   lt: "Write every text value in clear, natural Lithuanian.",
@@ -146,7 +148,8 @@ const checkAnswer = <S extends z.ZodObject>(
 ): CleanAnswer<z.infer<S>> | Failure => {
   const validation = validate(task.schema, text);
   const problem = "problem" in validation ? validation.problem : task.check?.(validation.value);
-  const isLow = !problem && isUnsure(text);
+  const isAccepted = "value" in validation && task.acceptsUnsure?.(validation.value);
+  const isLow = !problem && !isAccepted && isUnsure(text);
   if ("value" in validation && !problem && !isLow)
     return task.clean?.(validation.value) ?? { value: validation.value, dropped: [] };
   const reason = isLow ? reasons.confidence : reasons.schema;

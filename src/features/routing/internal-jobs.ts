@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
+import type { Question } from "@/db/rows";
 import { LENGTHS } from "@/features/ai/answer-lengths";
 import {
   buildCompactContext,
@@ -13,6 +14,8 @@ import { loadIdeaImages } from "@/features/attachments/ai-images";
 import { loadIdea } from "@/features/board/idea-store";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import type { JobKind } from "@/shared/statuses";
+import { CONTRADICTION_RULE } from "@/features/consistency/consistency-answer";
+import { buildDecisionSet, labelsOfQuestions } from "@/features/consistency/decision-set";
 import { changedDecisionIds } from "@/features/consistency/consistency-freshness";
 import {
   related as relatedDecisions,
@@ -30,8 +33,7 @@ const instructions: Record<string, string> = {
   summary: "Summarize constraints and edge cases for future prompts.",
   duplicate: "List duplicate question topics by title. Empty if none.",
   topics: "Return tags for the topics already covered.",
-  "pre-check":
-    "Compare the marked changes against previous decisions. List possible contradictions for review.",
+  "pre-check": `Compare the changed decisions with the others. List possible contradictions for review.\n${CONTRADICTION_RULE}`,
   "image-description":
     "Describe the reference images once. Preserve concrete layout, text and interaction details.",
 };
@@ -43,6 +45,16 @@ const contextBuilders: Partial<Record<JobKind, (input: IdeaContextInput) => stri
   topics: buildCompactContext,
   glossary: buildDecisionContext,
   summary: buildDecisionContext,
+};
+
+/** Like the full check, it compares only decisions. */
+const preCheckContext = (
+  questions: ReadonlyArray<Question>,
+  changedIds: ReadonlyArray<string>,
+): string => {
+  const set = buildDecisionSet(questions);
+  const labels = labelsOfQuestions(set, changedIds);
+  return set.text + (labels.length > 0 ? `\n\nChanged labels: ${labels.join(", ")}` : "");
 };
 
 export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
@@ -96,15 +108,16 @@ export const internalJob: JobHandler = async ({ db, ideaId, kind, ask }) => {
         ]),
       ]
     : questions;
-  const context = visual
-    ? "Reference images"
-    : (contextBuilders[kind] ?? buildIdeaContext)({ idea, questions: subset, glossary }) +
-      (changes.length ? "\nChanged: " + changes.map((q) => q.title).join(", ") : "");
+  const contextOf = (): string => {
+    if (visual) return "Reference images";
+    if (kind === "pre-check") return preCheckContext(subset, changed);
+    return (contextBuilders[kind] ?? buildIdeaContext)({ idea, questions, glossary });
+  };
   const { notes } = await ask({
     name: kind.replaceAll("-", "_"),
     images,
     instructions: instructions[kind]!,
-    context,
+    context: contextOf(),
     schema: z.object({ notes: z.array(z.string().describe(LENGTHS.note)) }),
   });
   const found = notes.filter((note) => note.trim());

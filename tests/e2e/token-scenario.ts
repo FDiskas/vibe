@@ -69,7 +69,7 @@ export const TOPICS = [
   topic(
     "Ką rodyti, kai nėra vietų?",
     "Nesant vietų rodoma artimiausia laisva diena",
-    "Jei jos nėra 60 dienų, siūlomas laukimo sąrašas",
+    `Jei jos nėra 60 dienų, siūlomas laukimo sąrašas. ${CONTRADICTION.statementA}`,
   ),
 ];
 

@@ -5,6 +5,7 @@ import type { IdeaId, JobLogId } from "@/db/schema";
 import { nowIso, toNumber } from "@/db/values";
 import { forgetInBackground } from "@/features/ai/background/ask-in-background";
 import type { AiTask } from "@/features/ai/run-ai-task";
+import type { CheckRecord } from "@/features/consistency/check-record";
 import type { Route } from "@/features/routing/route";
 import { loadAiSetup, type AiSetup } from "@/features/settings/setting-store";
 import { queryClient } from "@/lib/api";
@@ -32,6 +33,10 @@ export interface JobContext extends JobRequest {
 /** Lets the app say that a job is done, also when it found nothing. */
 export interface JobResult {
   readonly found: number;
+  /** What a check keeps in the log, so that a later check of the same input repeats it. */
+  readonly record?: CheckRecord;
+  /** True when a stored result answered, so the job cost nothing. */
+  readonly isWithoutModel?: boolean;
 }
 
 /**

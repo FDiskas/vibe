@@ -26,6 +26,13 @@ export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 export const DECISION_SOURCES = ["ai-suggested", "manual"] as const;
 export type DecisionSource = (typeof DECISION_SOURCES)[number];
 
+/**
+ * What a decision counts as when its question alone does not tell. "product" means that the user
+ * confirmed a decision that does not answer its title. "resolution" means that the answer went into
+ * the decisions that contradicted each other, so the question only keeps the record.
+ */
+export const DECISION_ROLES = ["product", "resolution"] as const;
+
 export const AUTHORS = ["user", "ai"] as const;
 export type Author = (typeof AUTHORS)[number];
 
@@ -97,6 +104,7 @@ export const JOB_KINDS = [
   "question-batch",
   "question-reply",
   "consistency",
+  "wording-drift",
   "precise-description",
   "export-regeneration",
   "analysis",

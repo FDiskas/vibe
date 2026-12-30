@@ -6,7 +6,16 @@ import { JOB_LIMITS } from "@/features/routing/job-limits";
 import type { AiSetup } from "@/features/settings/setting-store";
 import { hashBytes } from "@/lib/hash";
 import { JOB_KINDS, type JobKind } from "@/shared/statuses";
-import { asId, buildIdea, buildJob, buildQuestion, buildTerm, NO_PRICING } from "./builders";
+import { decisionSetVersion } from "@/features/consistency/decision-set";
+import {
+  asId,
+  buildIdea,
+  buildJob,
+  buildProposal,
+  buildQuestion,
+  buildTerm,
+  NO_PRICING,
+} from "./builders";
 import { withFakeProvider } from "./fake-provider";
 
 const MODEL = "gemini-4-neon";
@@ -16,25 +25,34 @@ const LONG_DECISION = `${"Planą keičia tik bėgikas, kai praleidžia treniruot
 /** The text of the confidence field, which stands once in every answer schema. */
 const SCHEMA_MARK = "How sure you are";
 /** These jobs apply or quote the terms and the decisions, so they get all of the text. */
-const FULL_TEXT: ReadonlyArray<JobKind> = [
-  "pre-check",
-  "consistency",
-  "export-regeneration",
-  "precise-description",
-  "analysis",
-  "technology",
+const FULL_TEXT: ReadonlyArray<JobKind> = ["precise-description", "analysis", "technology"];
+/** They compare decisions, so nothing else may reach them. */
+const DECISIONS_ONLY: ReadonlyArray<JobKind> = ["pre-check", "consistency", "export-regeneration"];
+/** They compare or collect from the decisions, and do not need the definitions. */
+const FULL_DECISIONS: ReadonlyArray<JobKind> = [
+  ...FULL_TEXT,
+  ...DECISIONS_ONLY,
+  "wording-drift",
+  "glossary",
+  "summary",
 ];
-/** They collect terms or constraints from the decisions, and do not need the definitions. */
-const FULL_DECISIONS: ReadonlyArray<JobKind> = [...FULL_TEXT, "glossary", "summary"];
 
 const IMAGE = new Uint8Array([1, 2, 3]);
 const SHA256 = await hashBytes(IMAGE);
 const created = { createdAt: "2026-01-01T10:00:00.000Z" };
 
+const decided = buildQuestion({ decisionMarkdown: LONG_DECISION });
 const rows: Record<string, object[]> = {
   idea: [buildIdea()],
+  proposal: [
+    buildProposal({
+      kind: "precise",
+      status: "accepted",
+      decisionsKey: decisionSetVersion([decided]),
+    }),
+  ],
   question: [
-    buildQuestion({ decisionMarkdown: LONG_DECISION }),
+    decided,
     buildQuestion({
       id: asId("question-2"),
       title: "Kiek kainuos?",
@@ -128,6 +146,7 @@ const inspect = async (kind: JobKind, structuredOutput = true) => {
 };
 
 interface GeminiBody {
+  readonly contents: readonly [{ readonly parts: ReadonlyArray<{ readonly text: string }> }];
   readonly systemInstruction: { readonly parts: ReadonlyArray<{ readonly text: string }> };
   readonly generationConfig: Record<string, unknown>;
 }
@@ -154,6 +173,9 @@ describe("the raw request of each job kind", () => {
     expect(raw).not.toMatch(/thoughtSignature/i);
     expect(raw.includes(DEFINITION)).toBe(FULL_TEXT.includes(kind));
     expect(raw.includes(DECISION_END)).toBe(FULL_DECISIONS.includes(kind));
+    if (!DECISIONS_ONLY.includes(kind)) return;
+    const [{ parts }] = body.contents;
+    expect(parts.map(({ text }) => text).join("")).toBe(`[Q1] ${LONG_DECISION}`);
   });
 });
 

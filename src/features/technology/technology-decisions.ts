@@ -7,7 +7,8 @@ import { TECHNOLOGY_AREA_LABELS, TECHNOLOGY_AREAS } from "@/shared/statuses";
 export type TechnologyQuestion = Pick<
   Question,
   "id" | "title" | "bodyMarkdown" | "status" | "decisionMarkdown" | "technologyArea" | "position"
->;
+> &
+  Partial<Pick<Question, "decisionRole">>;
 
 /** Only the app writes a section with this heading, so the app can also replace it. */
 export const TECHNOLOGY_HEADING = "Pasirinktos technologijos";

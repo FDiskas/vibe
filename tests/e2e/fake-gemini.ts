@@ -55,7 +55,7 @@ const createAnswers = (isContradictionOpen: () => boolean) => {
         return {
           conflicts:
             isVisible && isContradictionOpen()
-              ? [{ statementA, labelA: "D", statementB, labelB: "Q1" }]
+              ? [{ statementA, labelA: "Q10", statementB, labelB: "Q1" }]
               : [],
           affectedLabels: [],
         };

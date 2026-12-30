@@ -1,8 +1,9 @@
 /** An OpenAI-compatible provider with scripted answers, so the flow test needs no key and no credits. */
 
+/** Two quotes of the decisions that the flow accepts. */
 export const PLANTED_CONFLICT = {
-  statementA: "Rezervuoti galima be paskyros",
-  labelA: "D",
+  statementA: "Tik nariai, 30 minučių",
+  labelA: "Q2",
   statementB: "Rezervuoja tik registruoti nariai",
   labelB: "Q1",
 };
@@ -47,6 +48,7 @@ const TASK_MARKERS: Record<string, string> = {
   next_question: "The recommended answer as a self-contained decision",
   question_reply: "cancelReason",
   consistency_check: "affectedLabels",
+  wording_drift: "The code of the decision",
   precise_description: "The full new description",
   feasibility_analysis: "missingFromDescription",
   technology_recommendation: "another variant that is really different",
@@ -133,6 +135,8 @@ export const startFakeAi = (port: number): FakeAi => {
           conflicts: fake.plantConflict ? [PLANTED_CONFLICT] : [],
           affectedLabels: [],
         };
+      case "wording_drift":
+        return { differences: [] };
       case "precise_description":
         return { description: PRECISE_DESCRIPTION };
       case "feasibility_analysis":

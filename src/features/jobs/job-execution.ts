@@ -25,6 +25,9 @@ export const registerJobHandlers = (jobHandlers: JobHandlers): void => {
   handlers = jobHandlers;
 };
 
+/** A finished job without any saved calls would count as an unknown price. */
+const NO_CALLS = "[]";
+
 const NO_API: AiSetup = {
   credential: { provider: "custom", secret: "", baseUrl: null },
   capabilities: { vision: true, webSearch: false, structuredOutput: false },
@@ -158,7 +161,12 @@ export const executeJob = async (
       },
       work,
     );
-    finish({ status: "done", note: result ? foundNote(result.found) : null });
+    finish({
+      status: "done",
+      note: result ? foundNote(result.found) : null,
+      ...(result?.record && { resultJson: JSON.stringify(result.record) }),
+      ...(result?.isWithoutModel && { callsJson: NO_CALLS }),
+    });
   } catch (error) {
     // Another tab can stop the request before this tab reads the changed row.
     if (error instanceof JobCancelledError) abort.abort(error);

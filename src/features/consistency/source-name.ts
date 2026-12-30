@@ -1,4 +1,4 @@
-import { parseSource } from "./consistency-context";
+import { parseSource } from "./conflict-source";
 import type { ConflictRows } from "./resolve-conflict";
 
 const REMOVED = "pašalintas";

@@ -25,6 +25,7 @@ export const defaults: Record<JobKind, [Tier, string]> = {
   "question-batch": ["main", "Vienu kartu sudaromas skirtingų, dar neaptartų klausimų rinkinys."],
   "question-generation": ["main", "Klausimas turi atsižvelgti į visas aptartas temas."],
   consistency: ["main", "Galutinė patikra apima visus sprendimus."],
+  "wording-drift": ["main", "Lyginama viso aprašymo ir visų sprendimų reikšmė."],
   "export-regeneration": ["main", "Prieš eksportą tikrinamas visas tekstas."],
   "precise-description": ["main", "Reikia tiksliai sujungti sprendimus ir išimtis."],
   analysis: ["main", "Vertinamos įgyvendinimo sąlygos, technologijos ir rizikos."],

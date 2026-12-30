@@ -132,7 +132,7 @@ const dismissAndRepeat = async (page: Page, stack: Stack): Promise<void> => {
   check(
     "after a new decision the model runs, and knows the dismissed pair",
     stack.ai.requests.length === sent + 1 &&
-      Boolean(stack.ai.requests.at(-1)?.user.includes("Already reviewed, not contradictions: Q")),
+      Boolean(stack.ai.requests.at(-1)?.user.includes("Settled pairs: Q")),
   );
   check("the reported pair does not come back", (await mark(page).count()) === 0);
 };
@@ -170,6 +170,9 @@ const cancelMeta = async (page: Page): Promise<void> => {
 };
 
 const stopLocalLoop = async (page: Page, stack: Stack, local: FakeLocal): Promise<void> => {
+  // The app keeps the result for the present decisions, so only a new one starts a model.
+  await addQuestionByHand(page, "Ar reikia žymų?");
+  await decideByHand(page, "Ar reikia žymų?", "Žymas rašo naudotojas.");
   const localChecks = () => local.calls.filter(({ system }) => system.includes(LOCAL_CHECK_MARKER));
   const sent = stack.ai.requests.length;
   local.answer = () => ({

@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { buildReport, NO_SEARCH_NOTE } from "@/features/analysis/analysis-job";
 import { findNewTerms } from "@/features/glossary/glossary-store";
-import {
-  decisionsKeyOf,
-  isPreciseConfirmed,
-  isRejectedBefore,
-} from "@/features/proposals/proposal-store";
+import { decisionSetVersion } from "@/features/consistency/decision-set";
+import { isPreciseConfirmed } from "@/features/proposals/description-state";
+import { isRejectedBefore } from "@/features/proposals/proposal-store";
 import { buildProposal, buildQuestion, buildTerm } from "./builders";
 
 test("a rejected proposal is recognised and not offered again", () => {
@@ -15,9 +13,9 @@ test("a rejected proposal is recognised and not offered again", () => {
 });
 
 test("the decisions key changes only with a decision", () => {
-  const key = decisionsKeyOf([buildQuestion()]);
-  expect(decisionsKeyOf([buildQuestion({ title: "Kitas pavadinimas" })])).toBe(key);
-  expect(decisionsKeyOf([buildQuestion({ decisionMarkdown: "Kitaip" })])).not.toBe(key);
+  const key = decisionSetVersion([buildQuestion()]);
+  expect(decisionSetVersion([buildQuestion({ title: "Kitas pavadinimas" })])).toBe(key);
+  expect(decisionSetVersion([buildQuestion({ decisionMarkdown: "Kitaip" })])).not.toBe(key);
 });
 
 test("a precise description is confirmed only for the current decisions", () => {
@@ -25,7 +23,7 @@ test("a precise description is confirmed only for the current decisions", () => 
   const accepted = buildProposal({
     kind: "precise",
     status: "accepted",
-    decisionsKey: decisionsKeyOf(questions),
+    decisionsKey: decisionSetVersion(questions),
   });
   expect(isPreciseConfirmed([accepted], questions)).toBe(true);
   expect(isPreciseConfirmed([accepted], [buildQuestion({ decisionMarkdown: "Kitas" })])).toBe(

@@ -3,7 +3,7 @@ import { normalizeText } from "@/lib/text";
 
 /** The state of the work is known to the app, so a model must not ask for it. */
 export const NO_META_QUESTIONS =
-  "Never ask what is already decided, or about the status, the progress or a summary of the decisions. The app already knows it.";
+  "Never ask what is already decided, or about the status, the progress or a summary of the decisions, the glossary or the implementation. The app already knows it.";
 
 const toWords = (text: string): ReadonlySet<string> => new Set(text.split(/\s+/));
 
@@ -28,6 +28,14 @@ const META_TITLES: ReadonlyArray<RegExp> = [
   /^(?:(?:kokia|koks) )?sprendimų (?:būsena|būklė|statusas|eiga|pažanga|progresas|santrauka)$/u,
   /^(?:kokia|koks) (?:būsena|būklė|statusas|eiga|pažanga|progresas)$/u,
   /^(?:būsenos|eigos|pažangos) santrauka$/u,
+  /^(?:(?:kokia|koks) )?(?:žodyno|terminų|įgyvendinimo) (?:būsena|būklė|statusas|eiga|pažanga|progresas|santrauka)$/u,
+  /^ar žodynas (?:užpildytas|patvirtintas|baigtas|paruoštas|sudarytas)$/u,
+  /^ar įgyvendinimas (?:pradėtas|baigtas)$/u,
+  /^(?:kas|kiek) įgyvendinta$/u,
+  /^(?:what )?(?:glossary|implementation) (?:status|state|progress|summary)$/u,
+  /^(?:what )?(?:status|state|progress|summary) (?:glossary|implementation)$/u,
+  /^(?:glossary|implementation) (?:complete|completed|confirmed|finished|done|ready|started)$/u,
+  /^what implemented$/u,
   /^(?:kokie|kurie) klausimai (?:atsakyti|neatsakyti|liko)$/u,
   /^kiek klausimų (?:atsakyta|neatsakyta|liko)$/u,
   /^what (?:decided|agreed|done|decisions)$/u,
@@ -69,11 +77,41 @@ const saysNothingIsDecided = (decision: string): boolean => {
   );
 };
 
-type AskedQuestion = Pick<Question, "title"> & Partial<Pick<Question, "decisionMarkdown">>;
+/** What a status report talks about. A decision without any of it decides something else. */
+const STATUS_TOPIC =
+  /(?<!\p{L})(?:sprendim|klausim|nuspręs|nutar|žodyn|įgyvendin|decision|decided|question|glossary|implement)/u;
+const SHORT_ANSWER_WORDS = 3;
 
-/** True for a question about the work itself. Its answer goes out of date and is no product decision. */
-export const isMetaQuestion = ({ title, decisionMarkdown }: AskedQuestion): boolean =>
-  asksAboutProgress(title) || saysNothingIsDecided(decisionMarkdown ?? "");
+const reportsStatus = (decision: string): boolean => {
+  const text = normalizeText(decision);
+  return STATUS_TOPIC.test(text) || text.split(" ").length <= SHORT_ANSWER_WORDS;
+};
+
+type AskedQuestion = Pick<Question, "title"> &
+  Partial<Pick<Question, "decisionMarkdown" | "decisionRole">>;
+
+/**
+ * "product" takes part in every text and check. "meta" asks about the work itself, so its answer
+ * goes out of date. "mismatched" asks about the work, but holds a decision about something else.
+ * "resolution" only records an answer that other decisions hold.
+ */
+export type QuestionRole = "product" | "meta" | "mismatched" | "resolution";
+
+/** Read from the text each time. Only a choice of the user is stored. */
+export const questionRole = ({
+  title,
+  decisionMarkdown,
+  decisionRole,
+}: AskedQuestion): QuestionRole => {
+  if (decisionRole) return decisionRole;
+  const decision = decisionMarkdown?.trim() ?? "";
+  if (saysNothingIsDecided(decision)) return "meta";
+  if (!asksAboutProgress(title)) return "product";
+  return decision === "" || reportsStatus(decision) ? "meta" : "mismatched";
+};
+
+export const isMetaQuestion = (question: AskedQuestion): boolean =>
+  questionRole(question) === "meta";
 
 export const productQuestions = <Q extends AskedQuestion>(questions: ReadonlyArray<Q>): Q[] =>
-  questions.filter((question) => !isMetaQuestion(question));
+  questions.filter((question) => questionRole(question) === "product");

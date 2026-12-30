@@ -1,38 +1,11 @@
-import { createIdFromString } from "@evolu/common";
 import type { Db } from "@/db/evolu";
 import { loadIdeaRows } from "@/db/queries";
-import type { Idea, Proposal, Question } from "@/db/rows";
+import type { Idea, Proposal } from "@/db/rows";
 import type { IdeaId } from "@/db/schema";
 import { toFlag } from "@/db/values";
-import { resolvedQuestions } from "@/features/ai/idea-context";
 import { updateDescription } from "@/features/board/idea-store";
 import { normalizeText } from "@/lib/text";
 import type { ProposalKind } from "@/shared/statuses";
-
-/** Changes when any decision changes, so the app knows when a new proposal is due. */
-export const decisionsKeyOf = (
-  questions: ReadonlyArray<
-    Pick<Question, "id" | "title" | "bodyMarkdown" | "status" | "decisionMarkdown">
-  >,
-): string =>
-  createIdFromString(
-    resolvedQuestions(questions)
-      .map(({ id, decisionMarkdown }) => `${id}=${decisionMarkdown}`)
-      .toSorted()
-      .join("\n"),
-  );
-
-/** True when the user accepted a precise description made from the current decisions. */
-export const isPreciseConfirmed = (
-  proposals: ReadonlyArray<Pick<Proposal, "kind" | "status" | "decisionsKey">>,
-  questions: Parameters<typeof decisionsKeyOf>[0],
-): boolean => {
-  const currentKey = decisionsKeyOf(questions);
-  return proposals.some(
-    ({ kind, status, decisionsKey }) =>
-      kind === "precise" && status === "accepted" && decisionsKey === currentKey,
-  );
-};
 
 export const isRejectedBefore = (
   proposals: ReadonlyArray<Pick<Proposal, "kind" | "status" | "bodyMarkdown">>,

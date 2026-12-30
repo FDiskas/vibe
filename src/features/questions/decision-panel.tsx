@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useEvolu } from "@/db/evolu";
 import type { Question } from "@/db/rows";
+import { answerQuestion } from "@/features/consistency/answer-question";
 import { notifyWithUndo } from "@/lib/notify";
 import { useDraft } from "@/lib/use-draft";
 import { ReasonField } from "./decision-reason";
-import { cancelQuestion, decideQuestion, isHardToReverse, reopenQuestion } from "./question-store";
+import { cancelQuestion, isHardToReverse, reopenQuestion } from "./question-store";
 
 export const useCancelQuestion = (question: Question): (() => void) => {
   const db = useEvolu();
@@ -47,7 +48,7 @@ export const SuggestedDecision = ({ question }: { readonly question: Question })
         variant="outline"
         className="justify-self-start"
         onClick={() =>
-          decideQuestion(db, question, {
+          answerQuestion(db, question, {
             markdown: suggestedDecisionMarkdown,
             source: "ai-suggested",
           })
@@ -96,7 +97,7 @@ export const ManualDecision = ({ question, children }: ManualDecisionProps) => {
             variant="outline"
             disabledReason={text === "" ? "Įrašykite sprendimą" : unchanged}
             onClick={() => {
-              void decideQuestion(db, question, {
+              void answerQuestion(db, question, {
                 markdown: text,
                 source: "manual",
                 ...(hasReason && { adrReason: reason || null }),

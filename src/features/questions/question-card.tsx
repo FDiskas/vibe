@@ -22,7 +22,7 @@ import { CommentThread } from "@/features/comments/comment-thread";
 import { JobSignal } from "@/features/jobs/job-signal";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
-import { isMetaQuestion } from "./meta-question";
+import { isMetaQuestion, questionRole, type QuestionRole } from "./meta-question";
 import { MetaQuestionNote } from "./meta-question-note";
 import { DecisionMarks, DecisionReason } from "./decision-reason";
 import { ManualDecision, SuggestedDecision, useCancelQuestion } from "./decision-panel";
@@ -39,6 +39,12 @@ const STATUS_LABELS = {
   resolved: "Atsakyta",
   cancelled: "Atšauktas",
   suggested: "Siūlomas",
+};
+
+const ROLE_LABELS: Record<Exclude<QuestionRole, "product">, string> = {
+  meta: "Meta",
+  mismatched: "Neatsako į klausimą",
+  resolution: "Įrašyta į sprendimus",
 };
 
 interface QuestionThreadProps {
@@ -154,7 +160,7 @@ export const QuestionCard = ({
   const { question, jobs } = thread;
   const [isExpanded, setIsExpanded] = useState(isInitiallyExpanded);
   const StatusIcon = STATUS_ICONS[question.status];
-  const isMeta = isMetaQuestion(question);
+  const role = questionRole(question);
   return (
     <Collapsible
       open={isExpanded}
@@ -173,7 +179,7 @@ export const QuestionCard = ({
               className={question.status === "resolved" ? "text-primary" : "text-muted-foreground"}
             />
             <span className="min-w-0 flex-1 break-words">{question.title}</span>
-            {isMeta && <Badge variant="outline">Meta</Badge>}
+            {role !== "product" && <Badge variant="outline">{ROLE_LABELS[role]}</Badge>}
             <DecisionMarks question={question} />
             {!isExpanded && <QuestionMarks question={question} jobs={jobs} />}
             <ChevronDownIcon className="text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
@@ -181,7 +187,9 @@ export const QuestionCard = ({
         </CollapsibleTrigger>
         {mark}
       </div>
-      {isMeta && question.status !== "cancelled" && <MetaQuestionNote question={question} />}
+      {role !== "product" && question.status !== "cancelled" && (
+        <MetaQuestionNote question={question} role={role} />
+      )}
       <CollapsibleContent className="grid min-w-0 gap-4 px-4 pt-1 pb-4">
         {question.bodyMarkdown && <MarkdownView markdown={question.bodyMarkdown} />}
         {question.status === "resolved" && question.decisionMarkdown && (

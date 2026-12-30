@@ -30,7 +30,7 @@ const MARKERS = {
   topics: "Return tags for",
   glossary: "canonical domain terms",
   summary: "Summarize constraints",
-  preCheck: "Compare the marked changes",
+  preCheck: "Compare the changed decisions",
   embeddings: "Rank the four",
   reply: "proposedDescription",
 };

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { loadIdeaRows } from "@/db/queries";
 import { buildIdeaContext } from "@/features/ai/idea-context";
 import { loadIdea } from "@/features/board/idea-store";
+import { buildDecisionSet, decisionSetVersion } from "@/features/consistency/decision-set";
 import type { JobHandler } from "@/features/jobs/job-runner";
 import {
   listTechnologyDecisions,
@@ -9,7 +10,8 @@ import {
   withoutTechnologySection,
   withTechnologySection,
 } from "@/features/technology/technology-decisions";
-import { decisionsKeyOf, offerProposal } from "./proposal-store";
+import { offerProposal } from "./proposal-store";
+import { withoutSupersededStatements } from "./superseded-statements";
 
 export const SELF_CONTAINED_RULES = `The text must stand alone:
 - Describe the product, its behaviour and its edge cases. A stranger must be able to build it.
@@ -26,16 +28,21 @@ const preciseSchema = z.object({
 });
 
 export const preparePreciseDescription: JobHandler = async ({ db, ideaId, ask }) => {
-  const [idea, questions, glossary] = await Promise.all([
+  const [idea, questions, glossary, conflicts] = await Promise.all([
     loadIdea(db, ideaId),
     loadIdeaRows(db, "question", ideaId),
     loadIdeaRows(db, "glossaryTerm", ideaId),
+    loadIdeaRows(db, "conflict", ideaId),
   ]);
   if (!idea) return;
   const technologies = listTechnologyDecisions(questions);
   const product = {
     title: idea.title,
-    descriptionMarkdown: withoutTechnologySection(idea.descriptionMarkdown),
+    descriptionMarkdown: withoutSupersededStatements(
+      withoutTechnologySection(idea.descriptionMarkdown),
+      conflicts,
+      [...buildDecisionSet(questions).decisions.values()],
+    ),
   };
   const { description } = await ask({
     name: "precise_description",
@@ -49,6 +56,6 @@ export const preparePreciseDescription: JobHandler = async ({ db, ideaId, ask })
   await offerProposal(db, ideaId, {
     kind: "precise",
     bodyMarkdown: withTechnologySection(description.trim(), questions),
-    decisionsKey: decisionsKeyOf(questions),
+    decisionsKey: decisionSetVersion(questions),
   });
 };

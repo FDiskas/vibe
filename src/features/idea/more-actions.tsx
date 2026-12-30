@@ -10,6 +10,7 @@ import {
   MessagesSquareIcon,
   MicroscopeIcon,
   PlusIcon,
+  SpellCheckIcon,
   TextQuoteIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -23,11 +24,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { isPreciseConfirmed } from "@/features/proposals/description-state";
 import { currentQuestion } from "@/features/questions/question-flow";
 import { findMissingInput } from "@/features/routing/missing-input";
 import { JobMenuItem } from "@/features/routing/job-menu-item";
 import type { TierChoice } from "@/features/routing/tier-menu";
 import { TierSubmenu } from "@/features/routing/tier-submenu";
+import { DRIFT_NEEDS_CONFIRMED } from "@/features/wording-drift/latest-drift";
 import type { PrimaryAction } from "./primary-action";
 import type { IdeaScreenRows } from "./use-idea-rows";
 
@@ -41,7 +44,7 @@ interface MoreActionsProps {
 }
 
 const AiItems = ({ rows, primary }: Pick<MoreActionsProps, "rows" | "primary">) => {
-  const { idea, jobs, questions } = rows;
+  const { idea, jobs, questions, proposals } = rows;
   // The menu unmounts when it closes, so the choice is valid for one action only.
   const [tier, setTier] = useState<TierChoice>("auto");
   const shared = { ideaId: idea.id, jobs, tier };
@@ -71,6 +74,15 @@ const AiItems = ({ rows, primary }: Pick<MoreActionsProps, "rows" | "primary">) 
         icon={TriangleAlertIcon}
         label="Tikrinti prieštaravimus"
       />
+      {idea.status === "ready" && (
+        <JobMenuItem
+          {...shared}
+          kind="wording-drift"
+          icon={SpellCheckIcon}
+          label="Tikrinti aprašymo formuluotes"
+          disabledReason={isPreciseConfirmed(proposals, questions) ? null : DRIFT_NEEDS_CONFIRMED}
+        />
+      )}
       {open && (
         <JobMenuItem
           {...shared}

@@ -56,6 +56,7 @@ export const buildQuestion = (changes: Partial<Question> = {}): Question => ({
   resolvedAt: CREATED_AT,
   technologyArea: null,
   adrReason: null,
+  decisionRole: null,
   ...changes,
 });
 
@@ -75,10 +76,11 @@ export const buildConflict = (changes: Partial<Conflict> = {}): Conflict => ({
   ideaId: asId("idea-1"),
   statementA: "Programėlė nemokama",
   statementB: "Programėlė kainuoja 5 €",
-  sourceA: "description",
+  sourceA: "question:question-2",
   sourceB: "question:question-1",
   status: "open",
   resolutionJson: null,
+  isUncertain: null,
   ...changes,
 });
 

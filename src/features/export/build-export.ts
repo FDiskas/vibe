@@ -128,7 +128,7 @@ export const describeWarning = (warning: ExportWarning): string => {
     case "unchecked-conflicts":
       return warning.state === "unchecked"
         ? "Prieštaravimai dar netikrinti"
-        : "Idėja keitėsi po paskutinės prieštaravimų patikros";
+        : "Sprendimai keitėsi po paskutinės prieštaravimų patikros";
   }
 };
 

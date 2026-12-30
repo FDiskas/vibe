@@ -1,11 +1,12 @@
 import type { Comment, GlossaryTerm, Idea, IdeaComment, Question } from "@/db/rows";
-import { isMetaQuestion, productQuestions } from "@/features/questions/meta-question";
+import { productQuestions } from "@/features/questions/meta-question";
 import { shortenText } from "@/lib/text";
 
 export type DecidedQuestion = Pick<
   Question,
   "id" | "title" | "bodyMarkdown" | "status" | "decisionMarkdown"
->;
+> &
+  Partial<Pick<Question, "decisionRole">>;
 export type ContextTerm = Pick<GlossaryTerm, "term" | "definitionMarkdown">;
 
 const NONE = "(none)";
@@ -19,11 +20,8 @@ const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 /** The decisions about the product. An answer about the work itself is not one of them. */
 export const resolvedQuestions = <Q extends DecidedQuestion>(questions: ReadonlyArray<Q>): Q[] =>
-  questions.filter(
-    (question) =>
-      question.status === "resolved" &&
-      Boolean(question.decisionMarkdown) &&
-      !isMetaQuestion(question),
+  productQuestions(questions).filter(
+    ({ status, decisionMarkdown }) => status === "resolved" && Boolean(decisionMarkdown),
   );
 
 const describeDecisions = (questions: ReadonlyArray<DecidedQuestion>): string =>

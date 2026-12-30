@@ -2,8 +2,9 @@ import type { Db } from "@/db/evolu";
 import { loadIdeaRows } from "@/db/queries";
 import type { ConflictId, IdeaId } from "@/db/schema";
 import { toFlag } from "@/db/values";
-import type { FoundConflict } from "./conflict-identity";
-import { planConflicts } from "./conflict-plan";
+import type { ContradictionsRecord } from "./check-record";
+import { withoutSettled } from "./conflict-identity";
+import { hasUnknownSource, planConflicts } from "./conflict-plan";
 import type { Resolution } from "./resolution";
 
 /** The user says that both statements hold. The pair never comes back for this idea. */
@@ -30,13 +31,37 @@ export const settleConflict = (
   db.update("conflict", { id, status, resolutionJson: JSON.stringify(resolution) });
 };
 
-export const applyFoundConflicts = async (
+interface AppliedCheck {
+  /** The contradictions that wait for the user. */
+  readonly open: ContradictionsRecord["findings"];
+  readonly excluded: number;
+  readonly toVerify: number;
+}
+
+/** Applies a check. Equal findings change nothing, so an earlier result can be applied again. */
+export const applyFindings = async (
   db: Db,
   ideaId: IdeaId,
-  found: ReadonlyArray<FoundConflict>,
-): Promise<void> => {
-  const plan = planConflicts(await loadIdeaRows(db, "conflict", ideaId), found);
-  for (const { statementA, statementB, sourceA, sourceB } of plan.added)
-    db.insert("conflict", { ideaId, status: "open", statementA, statementB, sourceA, sourceB });
-  for (const id of plan.solvedIds) db.update("conflict", { id, isDeleted: toFlag(true) });
+  findings: ContradictionsRecord["findings"],
+): Promise<AppliedCheck> => {
+  // The user can settle a conflict while the model works, so the rows are read only now.
+  const stored = await loadIdeaRows(db, "conflict", ideaId);
+  const { added, solvedIds, confirmedIds } = planConflicts(stored, findings);
+  for (const { isUncertain, ...conflict } of added)
+    db.insert("conflict", {
+      ideaId,
+      status: "open",
+      ...conflict,
+      isUncertain: toFlag(isUncertain),
+    });
+  for (const id of solvedIds) db.update("conflict", { id, isDeleted: toFlag(true) });
+  for (const id of confirmedIds) db.update("conflict", { id, isUncertain: toFlag(false) });
+
+  const waiting = withoutSettled(findings, stored);
+  const open = waiting.filter((finding) => !finding.isUncertain && !hasUnknownSource(finding));
+  return {
+    open,
+    excluded: findings.length - waiting.length,
+    toVerify: waiting.length - open.length,
+  };
 };

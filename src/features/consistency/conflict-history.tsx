@@ -6,11 +6,13 @@ import { useEvolu } from "@/db/evolu";
 import type { Conflict } from "@/db/rows";
 import { notifyInfo } from "@/lib/notify";
 import type { ConflictStatus } from "@/shared/statuses";
+import { isSettled } from "./conflict-identity";
 import type { ConflictRows } from "./resolve-conflict";
 import { nameSource } from "./source-name";
 import { undoResolution } from "./undo-resolution";
 
-const SETTLED_LABELS: Record<Exclude<ConflictStatus, "open">, string> = {
+const CLOSED_LABELS: Record<ConflictStatus, string> = {
+  open: "Nebegalioja, nes lyginami tik priimti sprendimai",
   dismissed: "Ne prieštaravimas",
   resolved: "Išspręsta",
   "turned-into-question": "Paversta klausimu",
@@ -33,11 +35,9 @@ const SettledConflict = ({ conflict, rows }: SettledConflictProps) => {
   };
   return (
     <li className="grid min-w-0 gap-2 py-3 text-sm">
-      {status !== "open" && (
-        <Badge variant="secondary" className="justify-self-start">
-          {SETTLED_LABELS[status]}
-        </Badge>
-      )}
+      <Badge variant="secondary" className="justify-self-start whitespace-normal">
+        {CLOSED_LABELS[status]}
+      </Badge>
       {(["A", "B"] as const).map((side) => (
         <div key={side} className="min-w-0 [overflow-wrap:anywhere]">
           <p>{conflict[`statement${side}`]}</p>
@@ -46,16 +46,18 @@ const SettledConflict = ({ conflict, rows }: SettledConflictProps) => {
           </p>
         </div>
       ))}
-      <Button variant="outline" className="justify-self-start" onClick={undo}>
-        <Undo2Icon />
-        Grąžinti
-      </Button>
+      {isSettled(conflict) && (
+        <Button variant="outline" className="justify-self-start" onClick={undo}>
+          <Undo2Icon />
+          Grąžinti
+        </Button>
+      )}
     </li>
   );
 };
 
 interface ConflictHistoryProps {
-  /** Conflicts that are no longer open. */
+  /** Settled conflicts, and those about something that is no decision now. */
   readonly conflicts: ReadonlyArray<Conflict>;
   readonly rows: ConflictRows;
 }

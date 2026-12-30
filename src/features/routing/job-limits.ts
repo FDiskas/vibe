@@ -25,8 +25,10 @@ export const JOB_LIMITS: Record<JobKind, JobLimits> = {
   "idea-discussion": { thinking: 1024, answer: 2048 },
   "question-batch": { thinking: 2048, answer: 3072 },
   "question-generation": { thinking: 1536, answer: 1536 },
-  consistency: { thinking: 2048, answer: 3072 },
-  "export-regeneration": { thinking: 2048, answer: 3072 },
+  // A comparison of meanings needs more than the low effort that 2048 stands for.
+  consistency: { thinking: 4096, answer: 3072 },
+  "export-regeneration": { thinking: 4096, answer: 3072 },
+  "wording-drift": { thinking: 4096, answer: 3072 },
   "precise-description": { thinking: 4096, answer: 8192 },
   analysis: { thinking: 8192, answer: 7680 },
   technology: { thinking: 4096, answer: 4096 },

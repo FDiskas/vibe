@@ -36,7 +36,7 @@ import { consistencyStateOf } from "@/features/consistency/consistency-freshness
 import { openConflicts } from "@/features/consistency/open-conflicts";
 import { JobStatus, useJob } from "@/features/jobs/job-status";
 import { JOB_BUSY } from "@/features/jobs/job-view";
-import { isPreciseConfirmed } from "@/features/proposals/proposal-store";
+import { isPreciseConfirmed } from "@/features/proposals/description-state";
 import { productQuestions } from "@/features/questions/meta-question";
 import { isTechnologyChosen } from "@/features/technology/technology-decisions";
 import { useAiSetup } from "@/features/settings/setting-store";
@@ -93,7 +93,7 @@ const ExportContent = (props: ExportDialogProps) => {
   const regeneration = useJob(jobs, "export-regeneration");
   const images = attachments.filter(isIdeaImage);
   const clean = buildExport({ idea, questions, glossary, images });
-  const consistency = consistencyStateOf({ idea, questions, glossary }, jobs);
+  const consistency = consistencyStateOf(questions, jobs);
   const check = useJob(jobs, "consistency");
   const warnings = findExportWarnings({
     idea,

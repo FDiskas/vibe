@@ -24,8 +24,8 @@ export const ConflictsDialog = ({
       <DialogHeader>
         <DialogTitle>Prieštaravimai</DialogTitle>
         <DialogDescription>
-          Pasirinkite teisingą teiginį. Kitas tekstas pasikeis pagal jį, o pakeitimą galėsite
-          grąžinti.
+          Lyginami tik priimti sprendimai. Pasirinkite teisingą teiginį. Kitas sprendimas pasikeis
+          pagal jį, o pakeitimą galėsite grąžinti.
         </DialogDescription>
       </DialogHeader>
       <ConflictsSection {...section} />

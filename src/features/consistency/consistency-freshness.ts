@@ -1,17 +1,12 @@
-import type { GlossaryTerm, Idea, JobLog, Question } from "@/db/rows";
-import { productQuestions } from "@/features/questions/meta-question";
+import type { JobLog, Question } from "@/db/rows";
+import type { DecidedQuestion } from "@/features/ai/idea-context";
+import { lastCheck } from "./check-record";
+import { decisionSetVersion } from "./decision-set";
 
-export interface CheckedContent {
-  readonly idea: Pick<Idea, "createdAt" | "updatedAt">;
-  readonly questions: ReadonlyArray<
-    Pick<Question, "createdAt" | "updatedAt" | "title" | "decisionMarkdown">
-  >;
-  readonly glossary: ReadonlyArray<Pick<GlossaryTerm, "createdAt" | "updatedAt">>;
-}
+type CheckJob = Pick<JobLog, "jobKind" | "status" | "startedAt" | "queuedAt"> &
+  Partial<Pick<JobLog, "resultJson">>;
 
-type CheckJob = Pick<JobLog, "jobKind" | "status" | "startedAt">;
-
-/** The user starts each check, so the app tells whether the last one still covers the idea. */
+/** The user starts each check, so the app tells whether the last one still covers the decisions. */
 export type ConsistencyState = "unchecked" | "outdated" | "fresh";
 
 /** When the last finished check started. What changed later is not checked. */
@@ -25,16 +20,13 @@ export const lastCheckTime = (jobs: ReadonlyArray<CheckJob>): string | null =>
     .toSorted()
     .at(-1) ?? null;
 
+/** A new description or definition is no input of the check, so only a changed decision counts. */
 export const consistencyStateOf = (
-  { idea, questions, glossary }: CheckedContent,
+  questions: ReadonlyArray<DecidedQuestion>,
   jobs: ReadonlyArray<CheckJob>,
 ): ConsistencyState => {
-  const checkedAt = lastCheckTime(jobs);
-  if (checkedAt === null) return "unchecked";
-  const isChanged = [idea, ...productQuestions(questions), ...glossary].some(
-    ({ createdAt, updatedAt }) => (updatedAt ?? createdAt) > checkedAt,
-  );
-  return isChanged ? "outdated" : "fresh";
+  if (lastCheckTime(jobs) === null) return "unchecked";
+  return lastCheck(jobs)?.version === decisionSetVersion(questions) ? "fresh" : "outdated";
 };
 
 /** Decisions that no check has seen yet. Without an earlier check there is nothing to compare. */

@@ -7,6 +7,7 @@ import { announce } from "@/features/automation/events";
 import { loadIdea, markPromptStale, moveIdeaToStatus } from "@/features/board/idea-store";
 import { normalizeText } from "@/lib/text";
 import type { DecisionSource } from "@/shared/statuses";
+import { isMetaQuestion } from "./meta-question";
 import { acceptedMarkChanges, findAcceptedComment } from "./question-flow";
 
 export interface NewQuestion {
@@ -54,7 +55,7 @@ export const suggestQuestions = async (
   const known = new Set(questions.map(({ title }) => normalizeText(title)));
   for (const suggestion of suggestions) {
     const title = normalizeText(suggestion.title);
-    if (known.has(title)) continue;
+    if (known.has(title) || isMetaQuestion(suggestion)) continue;
     known.add(title);
     await addQuestion(db, ideaId, { ...suggestion, status: "suggested" });
   }
@@ -192,10 +193,19 @@ export const reopenQuestion = async (db: Db, question: Question): Promise<void> 
     decisionSource: null,
     resolvedAt: null,
     suggestedDecisionMarkdown: question.decisionMarkdown ?? question.suggestedDecisionMarkdown,
+    ...(question.decisionRole === "resolution" && { decisionRole: null }),
   });
   await markAcceptedComment(db, question.id, null);
   announce({ event: "inputs-changed", ideaId: question.ideaId });
   await markDecisionChanged(db, question);
+};
+
+export const setDecisionRole = (
+  db: Db,
+  id: QuestionId,
+  decisionRole: Question["decisionRole"],
+): void => {
+  db.update("question", { id, decisionRole });
 };
 
 export const setNeedsReview = (db: Db, id: QuestionId, needsReview: boolean): void => {

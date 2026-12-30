@@ -6,15 +6,14 @@ import { JOB_BUSY } from "@/features/jobs/job-view";
 import { Generate } from "@/features/routing/generate";
 import { ConflictCard } from "./conflict-card";
 import { ConflictHistory } from "./conflict-history";
-import { isSettled } from "./conflict-identity";
 import { consistencyStateOf, type ConsistencyState } from "./consistency-freshness";
-import { openConflicts } from "./open-conflicts";
+import { groupConflicts } from "./open-conflicts";
 import type { ConflictRows } from "./resolve-conflict";
 
 const NO_CONFLICT_TITLES: Record<ConsistencyState, string> = {
   unchecked: "Prieštaravimai dar netikrinti. Patikrą paleidžiate patys",
-  outdated: "Nuo paskutinės patikros idėja keitėsi. Patikrinkite iš naujo",
-  fresh: "Atvirų prieštaravimų nėra",
+  outdated: "Nuo paskutinės patikros sprendimai keitėsi. Patikrinkite iš naujo",
+  fresh: "Sprendimai vienas kitam neprieštarauja",
 };
 
 export interface ConflictsSectionProps extends ConflictRows {
@@ -35,8 +34,8 @@ export const ConflictsSection = ({
     .filter(({ jobKind }) => jobKind === "consistency")
     .map((job) => ({ ...job, targetId: null }));
   const check = useJob(checks, "consistency");
-  const state = consistencyStateOf({ idea, questions, glossary }, jobs);
-  const open = openConflicts(conflicts, questions);
+  const state = consistencyStateOf(questions, jobs);
+  const { open, toVerify, closed } = groupConflicts(conflicts, questions);
   const rows = { questions, glossary };
 
   return (
@@ -45,7 +44,7 @@ export const ConflictsSection = ({
       {open.length === 0 && !check.isVisible && (
         <EmptyState icon={ShieldCheckIcon} title={NO_CONFLICT_TITLES[state]} />
       )}
-      {open.map((conflict) => (
+      {[...open, ...toVerify].map((conflict) => (
         <ConflictCard key={conflict.id} conflict={conflict} rows={rows} />
       ))}
       <Generate
@@ -54,7 +53,7 @@ export const ConflictsSection = ({
         label="Tikrinti prieštaravimus"
         disabledReason={check.isActive ? JOB_BUSY : null}
       />
-      <ConflictHistory conflicts={conflicts.filter(isSettled)} rows={rows} />
+      <ConflictHistory conflicts={closed} rows={rows} />
     </div>
   );
 };

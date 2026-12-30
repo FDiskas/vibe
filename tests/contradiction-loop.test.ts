@@ -1,110 +1,48 @@
 /** The idea "Notes" from the debug logs, where the same warning came back after each answer. */
 import { describe, expect, test } from "bun:test";
-import type { Conflict, Question } from "@/db/rows";
+import type { Conflict } from "@/db/rows";
 import { RepeatedFailureError } from "@/features/ai/answer-cache";
 import { InvalidAiAnswerError } from "@/features/ai/run-ai-task";
 import { dismissConflict } from "@/features/consistency/conflict-store";
-import { checkConsistency } from "@/features/consistency/consistency-job";
 import { openConflicts } from "@/features/consistency/open-conflicts";
 import { chooseWinner, turnIntoQuestion } from "@/features/consistency/resolve-conflict";
 import { undoResolution } from "@/features/consistency/undo-resolution";
 import { isFromCache } from "@/features/costs/ledger";
-import { createJobAsk, type JobUsage } from "@/features/jobs/job-ai";
-import type { FollowUp } from "@/features/routing/route";
-import { asId, buildIdea, buildJob, buildQuestion, buildTerm, NO_PRICING } from "./builders";
+import { asId, buildQuestion } from "./builders";
 import { useFakeWorker } from "./fake-worker";
 import { createMemoryDb } from "./memory-db";
+import {
+  conflict,
+  conflictsOf,
+  createNotes,
+  decisionOf,
+  IDEA_ID,
+  NO_CONFLICT,
+  OFFLINE,
+  openOf,
+  privacy,
+  questionsOf,
+  REAL_CONFLICT,
+  rowsOf,
+  runCheck,
+  SYNC,
+  sync,
+} from "./notes-idea";
 
-const LOCAL_MODEL = "onnx-community/Qwen3.5-4B-ONNX-OPT";
-const IDEA_ID = buildIdea().id;
-
-const SYNC = "Užrašai sinchronizuojami per serverį.";
-const OFFLINE = "Užrašai niekada nepalieka įrenginio.";
 const NOTHING_DECIDED = "No decisions have been made yet.";
-
-const sync = buildQuestion({
-  id: asId("sync"),
-  title: "Kaip sinchronizuoti?",
-  decisionMarkdown: SYNC,
-});
-const privacy = buildQuestion({
-  id: asId("privacy"),
-  title: "Kur saugomi užrašai?",
-  decisionMarkdown: OFFLINE,
-});
 const meta = buildQuestion({
   id: asId("meta"),
   title: "Kokie sprendimai jau priimti?",
   decisionMarkdown: NOTHING_DECIDED,
 });
-const conflict = { statementA: SYNC, labelA: "Q1", statementB: OFFLINE, labelB: "Q2" };
-const REAL_CONFLICT = { conflicts: [conflict], affectedLabels: [], confidence: 0.9 };
-
-const createNotes = (questions: ReadonlyArray<Question>) =>
-  createMemoryDb({
-    idea: [buildIdea({ title: "Notes", descriptionMarkdown: "Paprasti užrašai." })],
-    question: questions,
-    glossaryTerm: [buildTerm()],
-    conflict: [],
-  });
-type Notes = ReturnType<typeof createNotes>;
-
-const conflictsOf = ({ read }: Notes): Conflict[] => read<Conflict>("conflict");
-const openOf = (notes: Notes): Conflict[] =>
-  openConflicts(conflictsOf(notes), notes.read<Question>("question"));
-const rowsOf = ({ read }: Notes) => ({
-  questions: read<Question>("question"),
-  glossary: read<ReturnType<typeof buildTerm>>("glossaryTerm"),
-});
-const decisionOf = (notes: Notes, { id }: Question) =>
-  notes.read<Question>("question").find((question) => question.id === id)?.decisionMarkdown;
-
-let jobs = 0;
-/** Starts one consistency job, as one click does. */
-const runCheck = async ({ db }: Notes, repair?: FollowUp, changed: string[] = []) => {
-  let usage: JobUsage | null = null;
-  let followUp: FollowUp | undefined;
-  const ask = createJobAsk({
-    jobId: asId(`job-${++jobs}`),
-    ideaId: IDEA_ID,
-    ideaTitle: "Notes",
-    owner: "test",
-    secrets: [],
-    kind: "consistency",
-    signal: new AbortController().signal,
-    setup: {
-      credential: { provider: "custom", secret: "", baseUrl: null },
-      model: "",
-      language: "lt",
-      capabilities: { vision: false, webSearch: false, structuredOutput: false },
-    },
-    route: {
-      provider: null,
-      models: { local: LOCAL_MODEL, cheap: "", main: "" },
-      tier: "local",
-      reasons: [],
-      estimate: 0,
-      language: "lt",
-      ...(repair && { repair }),
-    },
-    pricing: NO_PRICING,
-    onUsage: (current) => (usage = structuredClone(current)),
-    onFollowUp: (next) => (followUp = next),
-  });
-  const result = await checkConsistency({ db, ideaId: IDEA_ID, ask }, changed).catch(
-    (error: unknown) => error,
-  );
-  const { calls } = usage ?? { calls: [] };
-  return { result, followUp, job: buildJob({ callsJson: JSON.stringify(calls) }) };
-};
 
 describe("a stale meta decision", () => {
   const worker = useFakeWorker();
 
   test("does not reach the model and makes no conflict", async () => {
     const notes = createNotes([meta, sync]);
-    worker.answer = { conflicts: [], affectedLabels: [], confidence: 0.9 };
-    expect((await runCheck(notes)).result).toBe(0);
+    worker.answer = NO_CONFLICT;
+    expect((await runCheck(notes)).found).toBe(0);
     expect(worker.inputs[0]!.user).not.toContain(NOTHING_DECIDED);
     expect(openOf(notes)).toEqual([]);
     expect(decisionOf(notes, meta)).toBe(NOTHING_DECIDED);
@@ -121,7 +59,8 @@ describe("a stale meta decision", () => {
       sourceB: "question:sync",
     });
     expect(openConflicts(read<Conflict>("conflict"), [meta, sync])).toEqual([]);
-    expect(openConflicts(read<Conflict>("conflict"), [sync])).toHaveLength(1);
+    const real = { ...meta, title: "Kas svarbu?", decisionMarkdown: OFFLINE };
+    expect(openConflicts(read<Conflict>("conflict"), [real, sync])).toHaveLength(1);
   });
 });
 
@@ -140,16 +79,14 @@ describe("a dismissed conflict", () => {
       conflicts: [{ statementA: OFFLINE, labelA: "[q2]", statementB: `„${SYNC}“`, labelB: "Q1" }],
       affectedLabels: ["Q2"],
     };
-    const { result } = await runCheck(notes, undefined, ["sync"]);
+    const { found } = await runCheck(notes, undefined, ["sync"]);
 
-    expect(result).toBe(0);
+    expect(found).toBe(0);
     expect(worker.inputs).toHaveLength(2);
-    expect(worker.inputs[1]!.user).toContain(
-      `Already reviewed, not contradictions: Q1 vs Q2 ("${SYNC}" / "${OFFLINE}")`,
-    );
+    expect(worker.inputs[1]!.user).toContain(`Settled pairs: Q1 vs Q2 ("${SYNC}" / "${OFFLINE}")`);
     expect(openOf(notes)).toEqual([]);
     expect(conflictsOf(notes)).toHaveLength(1);
-    expect(notes.read<Question>("question").some(({ needsReview }) => needsReview)).toBeFalse();
+    expect(questionsOf(notes).some(({ needsReview }) => needsReview)).toBeFalse();
   });
 
   test("does not hide a new contradiction of the same two decisions", async () => {
@@ -181,7 +118,7 @@ describe("a resolved conflict", () => {
     expect(decisionOf(notes, sync)).toBe(OFFLINE);
     expect(conflictsOf(notes)).toMatchObject([{ status: "resolved" }]);
 
-    expect((await runCheck(notes)).result).toBe(0);
+    expect((await runCheck(notes)).found).toBe(0);
     expect(worker.inputs).toHaveLength(2);
     expect(openOf(notes)).toEqual([]);
   });
@@ -226,7 +163,7 @@ describe("a resolved conflict", () => {
     await turnIntoQuestion(notes.db, found);
     expect(notes.read("question")).toHaveLength(3);
     await undoResolution(notes.db, conflictsOf(notes)[0]!, rowsOf(notes));
-    expect(notes.read<Question>("question").at(-1)?.status).toBe("cancelled");
+    expect(questionsOf(notes).at(-1)?.status).toBe("cancelled");
   });
 });
 
@@ -238,7 +175,7 @@ describe("identical input", () => {
     confidence: 0,
   };
 
-  test("four checks call the model once, and the others are cache hits", async () => {
+  test("four checks call the model once, and the others repeat its result", async () => {
     const notes = createNotes([sync, privacy]);
     worker.answer = REAL_CONFLICT;
     const runs = [
@@ -249,31 +186,31 @@ describe("identical input", () => {
     ];
     expect(worker.inputs).toHaveLength(1);
     expect(runs.map(({ job }) => isFromCache(job))).toEqual([false, true, true, true]);
-    expect(runs.map(({ result }) => result)).toEqual([1, 1, 1, 1]);
+    expect(runs.map(({ found }) => found)).toEqual([1, 1, 1, 1]);
     expect(openOf(notes)).toHaveLength(1);
   });
 
   test("a self-conflict stops after one attempt, for its text and not for its confidence", async () => {
     const notes = createNotes([sync, privacy]);
     worker.answer = SELF_CONFLICT;
-    const { result } = await runCheck(notes);
-    expect(result).toBeInstanceOf(InvalidAiAnswerError);
-    expect(String(result)).toContain("same text");
+    const { error } = await runCheck(notes);
+    expect(error).toBeInstanceOf(InvalidAiAnswerError);
+    expect(String(error)).toContain("same text");
     expect(worker.inputs).toHaveLength(1);
     expect(openOf(notes)).toEqual([]);
 
-    expect((await runCheck(notes)).result).toBeInstanceOf(RepeatedFailureError);
+    expect((await runCheck(notes)).error).toBeInstanceOf(RepeatedFailureError);
     expect(worker.inputs).toHaveLength(1);
   });
 
   test("a correction allows one more attempt, and no third one", async () => {
     const notes = createNotes([sync, privacy]);
-    worker.answer = { ...REAL_CONFLICT, confidence: 0 };
+    worker.answer = { ...NO_CONFLICT, confidence: 0 };
     const first = await runCheck(notes);
     const second = await runCheck(notes, first.followUp);
     const third = await runCheck(notes, second.followUp);
-    expect(second.result).toBeInstanceOf(InvalidAiAnswerError);
-    expect(third.result).toBeInstanceOf(RepeatedFailureError);
+    expect(second.error).toBeInstanceOf(InvalidAiAnswerError);
+    expect(third.error).toBeInstanceOf(RepeatedFailureError);
     const [one, two] = worker.inputs.map(({ user }) => user);
     expect(worker.inputs).toHaveLength(2);
     expect(one).not.toBe(two);
@@ -284,8 +221,8 @@ describe("identical input", () => {
     worker.answer = SELF_CONFLICT;
     await runCheck(notes);
     notes.db.update("question", { id: sync.id, decisionMarkdown: "Sinchronizuoja Bluetooth." });
-    worker.answer = { conflicts: [], affectedLabels: [], confidence: 0.9 };
-    expect((await runCheck(notes)).result).toBe(0);
+    worker.answer = NO_CONFLICT;
+    expect((await runCheck(notes)).found).toBe(0);
     expect(worker.inputs).toHaveLength(2);
   });
 });

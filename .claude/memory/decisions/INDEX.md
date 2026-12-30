@@ -1,7 +1,7 @@
 - [stack-decisions](stack-decisions.md) — Bun only, cn package, secrets sync via Evolu, Dokploy; these win over the spec. tags: vite, tailwind, spec
 - [ai-access](ai-access.md) — AI runs in the browser (jobs in the service worker) with own keys; why no subscriptions and no AI on the server. tags: claude, background, chatgpt, openrouter, oauth, cors, tanstack
 - [ai-rejected-options](ai-rejected-options.md) — provider terms on subscriptions, AI on the server, ai-react. tags: claude, chatgpt, google, siwc, terms
-- [manual-ai-checks](manual-ai-checks.md) — the final consistency check starts only by hand; export warnings never block. tags: consistency, conflicts, export
+- [manual-ai-checks](manual-ai-checks.md) — both checks start only by hand; one stored result per decision version. tags: consistency, wording, export
 - [token-limits](token-limits.md) — thought and answer caps per job, one schema copy, compact context, derived usage. tags: tokens, thinking, budget, schema, usage, gemini
 - [binding-cost-label](binding-cost-label.md) — a button's tier, model and price are binding; escalation asks; local automation. tags: cost, free, budget, trigger
 - [openrouter-prices](openrouter-prices.md) — catalog, price snapshots, real charge in USD, ECB rate, ranges. tags: openrouter, price, usd, eur, ecb, estimate
@@ -11,6 +11,6 @@
 - [infrastructure](infrastructure.md) — Docker, Dokploy and `bun dev` match filmai; shared relay, quota, Ctrl+C test. tags: docker, compose, relay
 - [local-models](local-models.md) — two libraries and why, live catalog, fit is advice, failure and crash rules. tags: webgpu, webllm, transformers, qwen, gemma, vram
 - [model-download](model-download.md) — one progress place plus a chip, resume by parts, one download per browser, notes. tags: download, progress, chip, resume, queue
-- [settled-contradictions](settled-contradictions.md) — conflict identity, meta questions, stored answers, one local retry. tags: consistency, conflicts, meta, cache, loop
+- [settled-contradictions](settled-contradictions.md) — check input, conflict identity by claim, meta and resolution questions. tags: conflicts, meta, loop
 - [status-translation](status-translation.md) — old seven statuses are translated on read, no bulk write; the way back. tags: migration, archive, status
 - [technology-decisions](technology-decisions.md) — proposal to ADR decision to export; guards in code, blockers, variants. tags: technology, analysis, adr, export

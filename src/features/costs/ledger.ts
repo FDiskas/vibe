@@ -1,4 +1,5 @@
 import type { JobLog } from "@/db/rows";
+import { checkRecordOf } from "@/features/consistency/check-record";
 import { parseRoute, type Tier } from "@/features/routing/route";
 import { plural } from "@/lib/plural";
 import { DEFAULT_EUR_PER_USD } from "./exchange-rate";
@@ -37,7 +38,7 @@ export interface Call {
   hit?: boolean;
 }
 
-type CostJob = Pick<JobLog, "callsJson"> & Partial<Pick<JobLog, "routeJson">>;
+type CostJob = Pick<JobLog, "callsJson"> & Partial<Pick<JobLog, "routeJson" | "resultJson">>;
 
 const parseCalls = (callsJson: string | null): Call[] => {
   if (!callsJson) return [];
@@ -81,6 +82,8 @@ export const dollarsOfJobs = (jobs: ReadonlyArray<JobLog>): number =>
 
 /** True when an earlier result answered the job, so no model ran. */
 export const isFromCache = (job: CostJob): boolean => {
+  const record = checkRecordOf(job);
+  if (record?.check === "contradictions" && record.isRepeated) return true;
   const calls = callsOf(job);
   return calls.length > 0 && calls.every(({ hit }) => hit === true);
 };

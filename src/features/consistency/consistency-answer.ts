@@ -1,36 +1,59 @@
 import { z } from "zod";
-import { LENGTHS } from "@/features/ai/answer-lengths";
-import type { ConsistencyContext } from "./consistency-context";
 import type { Conflict } from "@/db/rows";
-import type { CleanAnswer } from "@/features/ai/run-ai-task";
-import { isSelfConflict, normalizeQuote, type FoundConflict } from "./conflict-identity";
+import { LENGTHS } from "@/features/ai/answer-lengths";
+import { MIN_CONFIDENCE, type CleanAnswer } from "@/features/ai/run-ai-task";
+import type { Finding } from "./check-record";
+import { anchorStatement, normalizeQuote } from "./claim";
+import {
+  isSelfConflict,
+  isSettled,
+  uniqueConflicts,
+  type FoundConflict,
+} from "./conflict-identity";
+import { UNVERIFIED_SOURCE } from "./conflict-source";
+import type { DecisionSet } from "./decision-set";
 
-const instructions =
-  "Find real contradictions only. Copy the two conflicting quotes. They must be different texts. Use the exact source codes without brackets or translation. Repeat a code only for conflicting quotes within one source. Do not report the pairs that are already reviewed. Prioritize changed labels. In affectedLabels use only codes from the reported conflicts, and leave it empty when nothing changed.";
+/** The pre-check looks for the same thing, so it gets the same border. */
+export const CONTRADICTION_RULE = `Two decisions contradict only when a product cannot follow both at once. Decisions that explain the same mechanism at different levels of detail complement each other and are not a contradiction.
+Not a contradiction: "Notes sync between the devices of one user" and "Sync sends encrypted changes through a relay server every 30 seconds". The second one only tells how the first one works.
+A contradiction: "Notes sync through a server" and "Notes never leave the device".`;
 
-/** The pairs that the user dismissed, with their quotes, so a new contradiction still counts. */
-export function reviewedPairs(
-  { sources }: ConsistencyContext,
+const instructions = `Compare the accepted product decisions with each other. Each one stands after its code.
+${CONTRADICTION_RULE}
+Copy the two conflicting quotes. They must be different texts. Use the exact source codes without brackets or translation. Repeat a code only for conflicting quotes within one decision. The user already settled the pairs that are listed as settled, so do not report them again in any wording. Prioritize changed labels. In affectedLabels use only codes from the reported conflicts, and leave it empty when nothing changed.`;
+
+/**
+ * The pairs that the user resolved or rejected. A quote stands here only while the decision still
+ * holds it, so the text that a resolution replaced never comes back to the model.
+ */
+export function settledPairs(
+  { sources, decisions }: DecisionSet,
   conflicts: ReadonlyArray<FoundConflict & Pick<Conflict, "status">>,
 ): string[] {
   const labels = new Map([...sources].map(([label, source]) => [source, label]));
-  return conflicts.flatMap(({ status, sourceA, sourceB, statementA, statementB }) => {
-    const [a, b] = [labels.get(sourceA), labels.get(sourceB)];
-    if (status !== "dismissed" || !a || !b) return [];
-    return [`${a} vs ${b} (${JSON.stringify(statementA)} / ${JSON.stringify(statementB)})`];
-  });
+  const isCurrent = (source: string, statement: string) =>
+    normalizeQuote(decisions.get(source) ?? "").includes(normalizeQuote(statement));
+  const pairs = conflicts
+    .filter(isSettled)
+    .flatMap(({ sourceA, sourceB, statementA, statementB }) => {
+      const [a, b] = [labels.get(sourceA), labels.get(sourceB)];
+      if (!a || !b) return [];
+      const isQuoted = isCurrent(sourceA, statementA) && isCurrent(sourceB, statementB);
+      const quotes = ` (${JSON.stringify(statementA)} / ${JSON.stringify(statementB)})`;
+      return [`${a} vs ${b}${isQuoted ? quotes : ""}`];
+    });
+  return [...new Set(pairs)];
 }
 
-interface ReviewHints {
+interface CheckHints {
   /** The labels of the decisions made after the last check. */
   readonly changed: readonly string[];
-  readonly reviewed: readonly string[];
+  readonly settled: readonly string[];
 }
 
-export function consistencyTask(
-  { text, sources }: ConsistencyContext,
-  { changed, reviewed }: ReviewHints,
-) {
+const confidence = z.number().nullish();
+
+export function consistencyTask({ text, sources }: DecisionSet, { changed, settled }: CheckHints) {
   // Constrain the provider when supported. Parse strings locally so a model that
   // echoes the prompt's brackets can still be resolved without another call.
   const label = sources.size <= 100 ? z.string().meta({ enum: [...sources.keys()] }) : z.string();
@@ -39,11 +62,13 @@ export function consistencyTask(
     instructions,
     context:
       text +
-      (changed.length ? "\nChanged labels: " + changed.join(", ") : "") +
-      (reviewed.length ? "\nAlready reviewed, not contradictions: " + reviewed.join(", ") : ""),
-    // The hints steer the model, but only the texts decide what contradicts.
+      (changed.length ? "\n\nChanged labels: " + changed.join(", ") : "") +
+      (settled.length ? "\n\nSettled pairs: " + settled.join(", ") : ""),
+    // The hints steer the model, but only the decisions decide what contradicts.
     cacheContext: text,
     check: rejectSelfConflicts,
+    // The user verifies an unsure finding. Without a finding there is nothing to verify.
+    acceptsUnsure: ({ conflicts }: ConsistencyAnswer) => conflicts.length > 0,
     clean: cleanFindings,
     schema: z.object({
       conflicts: z.array(
@@ -52,32 +77,36 @@ export function consistencyTask(
           labelA: label,
           statementB: z.string().trim().min(1).describe(LENGTHS.quote),
           labelB: label,
+          confidence: confidence.describe(
+            "From 0 to 1: how certain it is that a product cannot follow both decisions.",
+          ),
         }),
       ),
       affectedLabels: z.array(z.string()).describe("Question codes for decisions needing review"),
+      confidence,
     }),
   };
 }
 
-interface Finding {
+interface CitedFinding {
   readonly statementA: string;
   readonly labelA: string;
   readonly statementB: string;
   readonly labelB: string;
+  readonly confidence?: number | null | undefined;
 }
 interface ConsistencyAnswer {
-  conflicts: Finding[];
+  conflicts: CitedFinding[];
   affectedLabels: string[];
+  confidence?: number | null | undefined;
 }
 
-export function sourceLabel(value: string) {
-  const code = value
+export const sourceLabel = (value: string): string =>
+  value
     .trim()
     .toUpperCase()
-    .replace(/^\[\s*(.*?)\s*\]$/, "$1");
-  if (code === "DESCRIPTION" || code === "APRAŠYMAS") return "D";
-  return code.replace(/^([QG])\s*0*(\d+)$/, "$1$2");
-}
+    .replace(/^\[\s*(.*?)\s*\]$/, "$1")
+    .replace(/^Q\s*0*(\d+)$/, "Q$1");
 
 /** An answer with nothing but self-conflicts is no result. One among others is only left out. */
 function rejectSelfConflicts({ conflicts }: ConsistencyAnswer): string | null {
@@ -86,15 +115,26 @@ function rejectSelfConflicts({ conflicts }: ConsistencyAnswer): string | null {
     : null;
 }
 
-const labelsOf = (conflicts: ReadonlyArray<Pick<Finding, "labelA" | "labelB">>) =>
+const labelsOf = (conflicts: ReadonlyArray<Pick<CitedFinding, "labelA" | "labelB">>) =>
   new Set(conflicts.flatMap(({ labelA, labelB }) => [sourceLabel(labelA), sourceLabel(labelB)]));
+
+/** A finding is never surer than the answer that holds it. */
+const withAnswerConfidence =
+  (answer: ConsistencyAnswer) =>
+  (finding: CitedFinding): CitedFinding => ({
+    ...finding,
+    confidence: Math.min(finding.confidence ?? 1, answer.confidence ?? 1),
+  });
 
 function cleanFindings(answer: ConsistencyAnswer): CleanAnswer<ConsistencyAnswer> {
   const conflicts = answer.conflicts.filter((conflict) => !isSelfConflict(conflict));
   const known = labelsOf(conflicts);
   const isStray = (label: string) => !known.has(sourceLabel(label));
   return {
-    value: { conflicts, affectedLabels: answer.affectedLabels.filter((label) => !isStray(label)) },
+    value: {
+      conflicts: conflicts.map(withAnswerConfidence(answer)),
+      affectedLabels: answer.affectedLabels.filter((label) => !isStray(label)),
+    },
     dropped: [
       ...answer.conflicts
         .filter(isSelfConflict)
@@ -106,33 +146,59 @@ function cleanFindings(answer: ConsistencyAnswer): CleanAnswer<ConsistencyAnswer
   };
 }
 
-/** A bad citation cannot invalidate unrelated findings or identify an arbitrary stored row. */
-export function resolveFindings(
-  { sources, passages }: ConsistencyContext,
-  findings: readonly Finding[],
-): FoundConflict[] {
-  if (findings.length === 0) return [];
-  const texts = [...passages].map(([label, text]) => ({ label, text: normalizeQuote(text) }));
-  const resolve = (label: string, statement: string) => {
+/** Finds the decision of a quote whose label is missing, repeated or unknown. */
+const createSourceSearch = ({ sources, decisions }: DecisionSet) => {
+  const texts = [...sources].map(([label, source]) => ({
+    label,
+    source,
+    text: normalizeQuote(decisions.get(source) ?? ""),
+  }));
+  return (label: string, statement: string): string => {
     const quote = normalizeQuote(statement);
     // Do not match the end of another word or a longer number.
     const literal = quote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, "u");
     const matches = texts.filter(({ text }) => pattern.test(text));
-    if (matches.some((m) => m.label === label)) return sources.get(label)!;
+    const cited = matches.find((match) => match.label === label);
+    if (cited) return cited.source;
     // Only recover missing or repeated codes from a sufficiently specific verbatim quote.
-    if (quote.length >= 12 && matches.length === 1) return sources.get(matches[0]!.label)!;
-    return "unverified";
+    const [only] = matches;
+    return only && quote.length >= 12 && matches.length === 1 ? only.source : UNVERIFIED_SOURCE;
   };
-  return findings.map(({ statementA, labelA, statementB, labelB }) => {
+};
+
+/** The sentence of the decision replaces the quote, so another quote of it finds the same pair. */
+const anchorFinding = (finding: Finding, { decisions }: DecisionSet): Finding => {
+  // Inside one decision both quotes could lead to the same sentence.
+  if (finding.sourceA === finding.sourceB) return finding;
+  const anchor = (source: string, statement: string): string => {
+    const decision = decisions.get(source);
+    return decision === undefined ? statement : anchorStatement(statement, decision);
+  };
+  return {
+    ...finding,
+    statementA: anchor(finding.sourceA, finding.statementA),
+    statementB: anchor(finding.sourceB, finding.statementB),
+  };
+};
+
+/** A bad citation cannot invalidate unrelated findings or identify an arbitrary stored row. */
+export function resolveFindings(set: DecisionSet, cited: readonly CitedFinding[]): Finding[] {
+  const search = createSourceSearch(set);
+  const findings = cited.map(({ statementA, labelA, statementB, labelB, ...rest }) => {
     const a = sourceLabel(labelA);
     const b = sourceLabel(labelB);
-    const repeated = a === b;
-    return {
-      statementA,
-      statementB,
-      sourceA: (!repeated ? sources.get(a) : undefined) ?? resolve(a, statementA),
-      sourceB: (!repeated ? sources.get(b) : undefined) ?? resolve(b, statementB),
-    };
+    const byLabel = (label: string) => (a === b ? undefined : set.sources.get(label));
+    return anchorFinding(
+      {
+        statementA,
+        statementB,
+        sourceA: byLabel(a) ?? search(a, statementA),
+        sourceB: byLabel(b) ?? search(b, statementB),
+        isUncertain: (rest.confidence ?? 1) < MIN_CONFIDENCE,
+      },
+      set,
+    );
   });
+  return uniqueConflicts(findings.filter((finding) => !isSelfConflict(finding)));
 }

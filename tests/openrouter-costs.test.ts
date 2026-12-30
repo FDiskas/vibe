@@ -16,6 +16,7 @@ import { loadPricing } from "@/features/costs/pricing";
 import { parseCatalog } from "@/features/openrouter/catalog";
 import { offersInForce, parseOffers } from "@/features/openrouter/offers";
 import { DAY_MS } from "@/lib/refresh";
+import { JOB_LIMITS } from "@/features/routing/job-limits";
 import { routeJob } from "@/features/routing/policy";
 import { readSettings } from "@/features/settings/setting-store";
 import { buildJob, NO_PRICING } from "./builders";
@@ -204,7 +205,7 @@ describe("the estimate of a button", () => {
   const estimate = (using: Pricing, jobs: JobLog[] = []) =>
     estimateCost({ kind: "consistency", route, jobs, pricing: using, now: Date.parse(NOW) });
   /** 3072 tokens of the answer and 2048 thoughts. */
-  const OUTPUT_CAP = 5120;
+  const OUTPUT_CAP = JOB_LIMITS.consistency.thinking + JOB_LIMITS.consistency.answer;
 
   test("is a range when the providers charge differently", () => {
     const costs = offers.map(

@@ -1,105 +1,81 @@
 import type { Db } from "@/db/evolu";
 import type { Conflict, GlossaryTerm, Question } from "@/db/rows";
-import type { QuestionId } from "@/db/schema";
-import { nowIso } from "@/db/values";
-import { announce } from "@/features/automation/events";
 import { addQuestion, decideQuestion } from "@/features/questions/question-store";
 import { reviewReason } from "./conflict-plan";
+import { parseSource } from "./conflict-source";
 import { dismissConflict, settleConflict } from "./conflict-store";
-import { parseSource } from "./consistency-context";
+import { replaceStatement } from "./replace-statement";
+import type { Resolution } from "./resolution";
 
 const WHICH_IS_TRUE = "Kuris teiginys teisingas?";
 
 export type ConflictSide = "A" | "B";
 
-const sidesOf = ({ statementA, statementB, sourceA, sourceB }: Conflict, winner: ConflictSide) =>
+const sidesOf = ({ statementA, statementB, sourceB, sourceA }: Conflict, winner: ConflictSide) =>
   winner === "A"
-    ? { winning: statementA.trim(), winningSource: sourceA, losingSource: sourceB }
-    : { winning: statementB.trim(), winningSource: sourceB, losingSource: sourceA };
-
-const addAnsweredQuestion = async (
-  db: Db,
-  { ideaId, statementA, statementB }: Conflict,
-  decision: string,
-): Promise<QuestionId> => {
-  const questionId = await addQuestion(db, ideaId, {
-    title: WHICH_IS_TRUE,
-    bodyMarkdown: `- ${statementA}\n- ${statementB}`,
-  });
-  db.update("question", {
-    id: questionId,
-    status: "resolved",
-    decisionMarkdown: decision,
-    decisionSource: "manual",
-    resolvedAt: nowIso(),
-  });
-  announce({ event: "decision-saved", ideaId });
-  return questionId;
-};
+    ? { winning: statementA, losing: statementB, losingSource: sourceB }
+    : { winning: statementB, losing: statementA, losingSource: sourceA };
 
 export interface ConflictRows {
   readonly questions: ReadonlyArray<Question>;
   readonly glossary: ReadonlyArray<GlossaryTerm>;
 }
 
-interface Choice extends ConflictRows {
+/** The accepted decision behind a source, or null when the source is none. */
+export const acceptedDecision = (
+  source: string,
+  questions: ReadonlyArray<Question>,
+): { readonly question: Question; readonly text: string } | null => {
+  const parsed = parseSource(source);
+  if (parsed.kind !== "question") return null;
+  const question = questions.find(({ id }) => id === parsed.id);
+  return question?.status === "resolved" && question.decisionMarkdown
+    ? { question, text: question.decisionMarkdown }
+    : null;
+};
+
+interface Choice extends Pick<ConflictRows, "questions"> {
   readonly conflict: Conflict;
   readonly winner: ConflictSide;
 }
 
 /**
- * Makes the chosen statement the only truth. A losing decision or term takes the winning text in
- * the same step. A losing description needs a decision, because decisions win over it. When no
- * text has to change, the pair counts as dismissed.
+ * Makes the chosen statement the only truth: the losing decision takes it in the same step, so the
+ * decisions themselves stop to contradict. When no text has to change, the pair counts as dismissed.
  */
 export const chooseWinner = async (
   db: Db,
-  { conflict, questions, glossary, winner }: Choice,
+  { conflict, questions, winner }: Choice,
 ): Promise<void> => {
   if (reviewReason(conflict)) return;
-  const { winning, winningSource, losingSource } = sidesOf(conflict, winner);
-  const loser = parseSource(losingSource);
-  if (loser.kind === "question") {
-    const question = questions.find(({ id }) => id === loser.id);
-    const before = question?.status === "resolved" ? question.decisionMarkdown : null;
-    if (question && before && before.trim() !== winning) {
-      const resolution = {
-        kind: "decision-replaced",
-        questionId: question.id,
-        before,
-        after: winning,
-      } as const;
-      settleConflict(db, conflict.id, { status: "resolved", resolution });
-      await decideQuestion(db, question, { markdown: winning, source: "manual" });
-      return;
-    }
-  } else if (loser.kind === "glossary") {
-    const term = glossary.find(({ id }) => id === loser.id);
-    if (term && term.definitionMarkdown.trim() !== winning) {
-      const resolution = {
-        kind: "definition-replaced",
-        termId: term.id,
-        before: term.definitionMarkdown,
-        after: winning,
-      } as const;
-      settleConflict(db, conflict.id, { status: "resolved", resolution });
-      db.update("glossaryTerm", { id: term.id, definitionMarkdown: winning, source: "manual" });
-      return;
-    }
-  } else if (parseSource(winningSource).kind !== "question") {
-    const questionId = await addAnsweredQuestion(db, conflict, winning);
-    const resolution = { kind: "question-added", questionId, decision: winning } as const;
-    settleConflict(db, conflict.id, { status: "resolved", resolution });
+  const { winning, losing, losingSource } = sidesOf(conflict, winner);
+  const loser = acceptedDecision(losingSource, questions);
+  const after = loser && replaceStatement(loser.text, losing, winning);
+  if (!loser || !after || after === loser.text.trim()) {
+    dismissConflict(db, conflict.id);
     return;
   }
-  dismissConflict(db, conflict.id);
+  const resolution = {
+    kind: "decision-replaced",
+    questionId: loser.question.id,
+    before: loser.text,
+    after,
+  } as const;
+  settleConflict(db, conflict.id, { status: "resolved", resolution });
+  await decideQuestion(db, loser.question, { markdown: after, source: "manual" });
 };
 
+/** The answer goes into both decisions later, see `answerQuestion`. */
 export const turnIntoQuestion = async (db: Db, conflict: Conflict): Promise<void> => {
   const questionId = await addQuestion(db, conflict.ideaId, {
     title: WHICH_IS_TRUE,
     bodyMarkdown: `Du teiginiai prieštarauja vienas kitam:\n\n- ${conflict.statementA}\n- ${conflict.statementB}`,
   });
-  const resolution = { kind: "question-added", questionId, decision: null } as const;
+  const resolution: Resolution = {
+    kind: "question-added",
+    questionId,
+    decision: null,
+    replaced: [],
+  };
   settleConflict(db, conflict.id, { status: "turned-into-question", resolution });
 };

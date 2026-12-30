@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildIdeaContext, resolvedQuestions } from "@/features/ai/idea-context";
-import { decisionsKeyOf } from "@/features/proposals/proposal-store";
-import { isMetaQuestion } from "@/features/questions/meta-question";
+import { decisionSetVersion } from "@/features/consistency/decision-set";
+import { isMetaQuestion, questionRole } from "@/features/questions/meta-question";
 import { buildIdea, buildQuestion } from "./builders";
 
 describe("isMetaQuestion", () => {
@@ -19,6 +19,11 @@ describe("isMetaQuestion", () => {
     "What is the current status of the decisions?",
     "Have any decisions been made yet?",
     "Decision status",
+    "Kokia žodyno būsena?",
+    "Ar žodynas jau užpildytas?",
+    "Kokia įgyvendinimo būsena?",
+    "What is the glossary status?",
+    "What is the current implementation status?",
   ])("the title „%s“ asks about the work", (title) => {
     expect(isMetaQuestion({ title })).toBeTrue();
   });
@@ -32,6 +37,9 @@ describe("isMetaQuestion", () => {
     "Kokia produkto būsena matoma sandėlyje?",
     "Kas nuspręsta rodyti pirmame puslapyje?",
     "Which decisions need two approvals?",
+    "Kas mato žodyno būseną?",
+    "Kokia užsakymo įgyvendinimo būsena rodoma?",
+    "Who sees the implementation status?",
     "What status does a new order get?",
     "",
   ])("the title „%s“ asks about the product", (title) => {
@@ -60,6 +68,25 @@ describe("isMetaQuestion", () => {
   });
 });
 
+describe("a decision that does not answer its question", () => {
+  const title = "Kokia dabartinė sprendimų būsena?";
+  const decisionMarkdown = "Užrašai saugomi naršyklės IndexedDB duomenų bazėje.";
+  const mismatched = buildQuestion({ title, decisionMarkdown });
+
+  test("is flagged and takes no part in the decision set", () => {
+    expect(questionRole(mismatched)).toBe("mismatched");
+    expect(resolvedQuestions([mismatched])).toEqual([]);
+  });
+  test("counts after the user confirms it", () => {
+    const confirmed = { ...mismatched, decisionRole: "product" as const };
+    expect(resolvedQuestions([confirmed])).toEqual([confirmed]);
+  });
+  test.each(["Visi sprendimai patvirtinti ir įrašyti.", "Beveik baigta", ""])(
+    "the status report „%s“ stays a meta answer",
+    (report) => expect(questionRole({ title, decisionMarkdown: report })).toBe("meta"),
+  );
+});
+
 describe("a stored meta decision", () => {
   const real = buildQuestion();
   const meta = buildQuestion({
@@ -77,6 +104,6 @@ describe("a stored meta decision", () => {
   });
   test("does not make a confirmed description out of date when the user cancels it", () => {
     const cancelled = { ...meta, status: "cancelled" as const };
-    expect(decisionsKeyOf([meta, real])).toBe(decisionsKeyOf([cancelled, real]));
+    expect(decisionSetVersion([meta, real])).toBe(decisionSetVersion([cancelled, real]));
   });
 });

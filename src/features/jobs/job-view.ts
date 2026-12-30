@@ -37,6 +37,10 @@ export const JOB_KIND_LABELS: Record<JobLog["jobKind"], { active: string; name: 
     active: "Amber tikrina prieštaravimus",
     name: "Nuoseklumo patikra",
   },
+  "wording-drift": {
+    active: "Amber lygina aprašymo formuluotes",
+    name: "Aprašymo formuluočių patikra",
+  },
   "precise-description": {
     active: "Amber ruošia tikslų aprašymą",
     name: "Tikslus aprašymas",

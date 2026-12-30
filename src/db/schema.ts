@@ -4,6 +4,7 @@ import {
   ATTACHMENT_OWNER_KINDS,
   AUTHORS,
   CONFLICT_STATUSES,
+  DECISION_ROLES,
   DECISION_SOURCES,
   GLOSSARY_SOURCES,
   JOB_KINDS,
@@ -92,6 +93,8 @@ export const Schema = {
     technologyArea: z.enum(TECHNOLOGY_AREAS).nullable(),
     /** Marks a hard-to-reverse decision (ADR) and holds its reason. */
     adrReason: NullableText,
+    /** Null while the title and the decision tell enough. */
+    decisionRole: z.enum(DECISION_ROLES).nullable(),
     ...restorable,
   },
   comment: {
@@ -127,6 +130,8 @@ export const Schema = {
     status: z.enum(CONFLICT_STATUSES),
     /** What the resolution changed, for an undo. */
     resolutionJson: NullableText,
+    /** Set when the model was not sure. Then it is a question to verify and blocks nothing. */
+    isUncertain: NullableBoolean,
     ...restorable,
   },
   verificationItem: {
@@ -228,6 +233,8 @@ export const Schema = {
     note: NullableText,
     routeJson: NullableText,
     callsJson: NullableText,
+    /** What a check found, and the version of the decision set that it ran on. */
+    resultJson: NullableText,
     ...restorable,
   },
   setting: {

@@ -5,7 +5,7 @@ import {
   isInConflict,
   type OpenConflicts,
 } from "@/features/consistency/conflict-mark";
-import { questionSource } from "@/features/consistency/consistency-context";
+import { questionSource } from "@/features/consistency/conflict-source";
 import { QuestionCard } from "./question-card";
 import { sortQuestions } from "./question-flow";
 

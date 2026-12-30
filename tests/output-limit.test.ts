@@ -75,8 +75,8 @@ function scenario(replies: object[], model = nemotron) {
 test("Nemotron gets the consistency budget on top of the answer cap, then retries once without reasoning and logs both calls", async () => {
   const { run, posts, calls } = scenario([thinking, done]);
   expect(await run()).toEqual({ conflicts: [], affectedLabels: [] });
-  expect(posts.map((p) => p.max_tokens)).toEqual([5120, 3072]);
-  expect(posts.map((p) => p.reasoning)).toEqual([{ max_tokens: 2048 }, { enabled: false }]);
+  expect(posts.map((p) => p.max_tokens)).toEqual([7168, 3072]);
+  expect(posts.map((p) => p.reasoning)).toEqual([{ max_tokens: 4096 }, { enabled: false }]);
   expect(calls).toHaveLength(2);
   expect(calls[0]).toMatchObject({
     cost: 0,
@@ -105,6 +105,6 @@ test("a truncated answer on another main model stops without resending the same 
   );
   await expect(run()).rejects.toThrow("nebaigė atsakymo");
   expect(posts).toHaveLength(1);
-  expect(posts[0]).toMatchObject({ max_tokens: 5120, reasoning: { max_tokens: 2048 } });
+  expect(posts[0]).toMatchObject({ max_tokens: 7168, reasoning: { max_tokens: 4096 } });
   expect(calls).toHaveLength(1);
 });
